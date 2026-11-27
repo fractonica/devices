@@ -13,6 +13,8 @@ using Plane = hal::Epaper::Plane;
 using Mode = cap::DisplayRefreshMode;
 
 constexpr TimeUs kNever = std::numeric_limits<TimeUs>::max();
+// An hour in TimeUs, not long long: std::min and std::max need both sides of one type, and int64_t is long on 64-bit Linux.
+constexpr TimeUs kHourUs = 3'600'000'000;
 
 constexpr TimeUs ms_us(uint32_t ms)
 {
@@ -252,7 +254,7 @@ void EpaperBackend::kick()
         dirty_ = false;
     }
     if (glass_known_ && cfg_.clean_hours > 0 &&
-        now >= last_clean_ + static_cast<TimeUs>(cfg_.clean_hours) * 3'600'000'000LL) {
+        now >= last_clean_ + static_cast<TimeUs>(cfg_.clean_hours) * kHourUs) {
         pending_ = std::max(pending_, rank_of(clean_mode()));
     }
     if (pending_ != Rank::none && (!started_once_ || now >= last_start_ + ms_us(cfg_.flush_ms))) {
@@ -303,7 +305,7 @@ void EpaperBackend::arm(TimeUs now)
         next = std::min(next, last_active_ + (sleep_soon_ ? 0 : static_cast<TimeUs>(cfg_.sleep_s) * 1'000'000));
     }
     if (glass_known_ && cfg_.clean_hours > 0) {
-        next = std::min(next, last_clean_ + static_cast<TimeUs>(cfg_.clean_hours) * 3'600'000'000LL);
+        next = std::min(next, last_clean_ + static_cast<TimeUs>(cfg_.clean_hours) * kHourUs);
     }
     if (next == kNever) {
         timer_->stop();

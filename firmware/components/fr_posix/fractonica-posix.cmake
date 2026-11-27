@@ -33,6 +33,8 @@ file(GLOB _fr_posix_srcs CONFIGURE_DEPENDS
     ${_fr_components}/fr_core/src/audio/*.cpp
     ${_fr_components}/fr_core/src/stream/*.cpp
     ${_fr_components}/fr_core/src/host/*.cpp
+    # The hub time a node keeps from WELCOME, BEACON and TIME (fr_net calls it; design face-f1 D1).
+    ${_fr_components}/fr_core/src/time/*.cpp
     ${_fr_components}/fr_net/src/core/*.cpp
     # The image GET/POST over BSD sockets (the same source on lwIP and POSIX): the audio and camera services use it.
     ${_fr_components}/fr_ota/src/http/*.cpp
