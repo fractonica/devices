@@ -102,7 +102,13 @@ public:
             }
         }
         if (wake_low != 0) {
+#if CONFIG_IDF_TARGET_ESP32
+            // The ESP32 has no "any low" wake (only all low or any high): the same for one pin, and with several it
+            // wakes only when all of them are low. No ESP32 profile carries power save today.
+            (void)esp_sleep_enable_ext1_wakeup_io(wake_low, ESP_EXT1_WAKEUP_ALL_LOW);
+#else
             (void)esp_sleep_enable_ext1_wakeup_io(wake_low, ESP_EXT1_WAKEUP_ANY_LOW);
+#endif
         }
         if (after_us != 0) {
             (void)esp_sleep_enable_timer_wakeup(after_us);
