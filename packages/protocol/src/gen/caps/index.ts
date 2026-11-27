@@ -23,6 +23,7 @@ import { RTC_CAP } from './rtc.ts';
 import { STEPPER_CAP } from './stepper.ts';
 import { BUZZER_CAP } from './buzzer.ts';
 import { FACE_CAP } from './face.ts';
+import { PIXELS_CAP } from './pixels.ts';
 import { NODE_CAP } from './node.ts';
 import { OTA_CAP } from './ota.ts';
 import { DIAG_CAP } from './diag.ts';
@@ -46,12 +47,13 @@ export * from './rtc.ts';
 export * from './stepper.ts';
 export * from './buzzer.ts';
 export * from './face.ts';
+export * from './pixels.ts';
 export * from './node.ts';
 export * from './ota.ts';
 export * from './diag.ts';
 
 /** Every capability, by id: the catalog's (CATALOG) and the test_only ones it leaves out (testOnly). */
-export const CAPS: readonly $.CapInfo[] = [BUTTON_CAP, LED_CAP, DISPLAY_CAP, AUDIO_OUT_CAP, ANALOG_IN_CAP, FIXTURE_CAP, AUDIO_IN_CAP, TOUCH_CAP, CSI_CAP, RADIO_TX_CAP, CAMERA_CAP, SCALE_CAP, BATTERY_CAP, HAPTIC_CAP, STORAGE_CAP, RTC_CAP, STEPPER_CAP, BUZZER_CAP, FACE_CAP, NODE_CAP, OTA_CAP, DIAG_CAP];
+export const CAPS: readonly $.CapInfo[] = [BUTTON_CAP, LED_CAP, DISPLAY_CAP, AUDIO_OUT_CAP, ANALOG_IN_CAP, FIXTURE_CAP, AUDIO_IN_CAP, TOUCH_CAP, CSI_CAP, RADIO_TX_CAP, CAMERA_CAP, SCALE_CAP, BATTERY_CAP, HAPTIC_CAP, STORAGE_CAP, RTC_CAP, STEPPER_CAP, BUZZER_CAP, FACE_CAP, PIXELS_CAP, NODE_CAP, OTA_CAP, DIAG_CAP];
 
 /** By id (0x0002) or name ('fr.led'). */
 export function findCap(cap: number | string): $.CapInfo | undefined {

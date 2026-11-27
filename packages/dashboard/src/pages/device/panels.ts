@@ -18,6 +18,7 @@ import { DISPLAY_PANEL } from './panels/display.tsx';
 import { GENERIC_PANEL } from './panels/generic.tsx';
 import { HAPTIC_PANEL } from './panels/haptic.tsx';
 import { LED_PANEL } from './panels/led.tsx';
+import { PIXELS_PANEL } from './panels/pixels.tsx';
 import { STEPPER_PANEL } from './panels/stepper.tsx';
 
 /** What every panel component (Lens, Headline, Quick) is given. Built once by the page (page-lens.tsx panelProps). */
@@ -57,6 +58,7 @@ export const PANELS: Readonly<Record<string, CapPanel>> = {
   'fr.stepper': STEPPER_PANEL,
   'fr.buzzer': BUZZER_PANEL,
   'fr.haptic': HAPTIC_PANEL,
+  'fr.pixels': PIXELS_PANEL,
 };
 
 /**

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:fractonica:schema:fr.pixels.bitmap.args",
+  "title": "fr.pixels.bitmap arguments",
+  "description": "A 1-bit picture over the matrix: rows of ceil(width / 8) bytes, MSB first, top row first; a 1 takes `color`, a 0 `bg`. INVALID_ARGS on a strip. Ends an effect.",
+  "type": "object",
+  "properties": {
+    "data": {
+      "type": "string",
+      "pattern": "^([0-9a-fA-F]{2}){0,128}$",
+      "contentEncoding": "base16",
+      "description": "(<= 128 bytes)"
+    },
+    "color": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "default": 16777215
+    },
+    "bg": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "data": "3c4281a581a599423c",
+      "color": 2105344
+    }
+  ]
+}

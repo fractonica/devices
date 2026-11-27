@@ -24,6 +24,7 @@ const CAP_WORDS: Readonly<Record<string, string>> = {
   'fr.rtc': 'clock',
   'fr.stepper': 'stepper',
   'fr.buzzer': 'buzzer',
+  'fr.pixels': 'pixels',
   'fr.fixture': 'test fixture',
   'fr.node': 'the board',
   'fr.ota': 'updates',

@@ -6,7 +6,7 @@
 import type { CallOptions, CapMeta, CmdResult, Sent } from '../types.ts';
 
 /** FNV-1a 32 of the canonical catalog JSON (the hub's CATALOG_HASH): what an app's hello says it was built against. */
-export const CATALOG_HASH = 0x4ba4b62a;
+export const CATALOG_HASH = 0x29cf473b;
 
 // ---- fr.button ----
 
@@ -1691,6 +1691,142 @@ export interface FaceProps {
   clicks: boolean;
 }
 
+// ---- fr.pixels ----
+
+export type PixelsColorOrder = 'grb' | 'rgb';
+
+export type PixelsLayout = 'strip' | 'progressive' | 'serpentine';
+
+export type PixelsOrigin = 'top_left' | 'top_right' | 'bottom_left' | 'bottom_right';
+
+export type PixelsEffect = 'none' | 'solid' | 'breathe' | 'rainbow' | 'rainbow_chase' | 'wipe' | 'theater' | 'comet' | 'scanner' | 'twinkle' | 'fire' | 'gradient' | 'test';
+
+/** fr.pixels.configure arguments (all optional: the device applies the defaults). */
+export interface PixelsConfigureArgs {
+  /** (1..1024) */
+  count?: number;
+  order?: PixelsColorOrder;
+  layout?: PixelsLayout;
+  /** (1..1024) */
+  width?: number;
+  /** (1..1024) */
+  height?: number;
+  origin?: PixelsOrigin;
+}
+
+/** fr.pixels.set arguments (all optional: the device applies the defaults). */
+export interface PixelsSetArgs {
+  on?: boolean;
+  brightness?: number;
+  /** (0xRRGGBB) */
+  color?: number;
+}
+
+/** fr.pixels.fill arguments (all optional: the device applies the defaults). */
+export interface PixelsFillArgs {
+  /** (default 0) */
+  start?: number;
+  /** (1..1024) */
+  len?: number;
+  /** (0xRRGGBB) */
+  color?: number;
+}
+
+/** fr.pixels.pixels arguments (all optional: the device applies the defaults). */
+export interface PixelsPixelsArgs {
+  /** (default 0) */
+  start?: number;
+  /** (hex, <= 192 bytes) */
+  data?: string;
+}
+
+/** fr.pixels.bitmap arguments (all optional: the device applies the defaults). */
+export interface PixelsBitmapArgs {
+  /** (hex, <= 128 bytes) */
+  data?: string;
+  /** (0xRRGGBB; default 16777215) */
+  color?: number;
+  /** (0xRRGGBB) */
+  bg?: number;
+}
+
+/** fr.pixels.play arguments (all optional: the device applies the defaults). */
+export interface PixelsPlayArgs {
+  effect?: PixelsEffect;
+  /** (0xRRGGBB) */
+  color?: number;
+  /** (0xRRGGBB) */
+  color2?: number;
+  /** (ms; 100..60000; default 2000) */
+  periodMs?: number;
+  /** (1..64; default 4) */
+  size?: number;
+  /** (%; 1..100; default 20) */
+  density?: number;
+  /** (default false) */
+  reverse?: boolean;
+  /** (0..1000; default 0) */
+  count?: number;
+}
+
+/** fr.pixels commands, as methods of an instance. */
+export interface PixelsClient {
+  /** The chain: its length, colour order and layout, kept across reboots. A field left out keeps its value; a strip needs no width or height. The picture is redrawn. Reliable: resolves on the RESULT ok, rejects with CommandError otherwise. */
+  configure(args?: PixelsConfigureArgs, opts?: CallOptions): Promise<CmdResult>;
+  /** On or off, brightness, and one colour over the whole chain (ends an effect). A field left out keeps its value. Fast: resolves once sent (latest wins under back-pressure). */
+  set(args?: PixelsSetArgs): Promise<Sent>;
+  /** `len` LEDs from `start` (0 is the first) take `color`; the rest keep theirs. Ends an effect. Reliable: resolves on the RESULT ok, rejects with CommandError otherwise. */
+  fill(args?: PixelsFillArgs, opts?: CallOptions): Promise<CmdResult>;
+  /** Raw colours from `start`: 3 bytes a pixel, R G B, up to 64 pixels a command. Ends an effect. BULK: TCP or serial, never over a gateway. Reliable: resolves on the RESULT ok, rejects with CommandError otherwise. */
+  pixels(args?: PixelsPixelsArgs, opts?: CallOptions): Promise<CmdResult>;
+  /** A 1-bit picture over the matrix: rows of ceil(width / 8) bytes, MSB first, top row first; a 1 takes `color`, a 0 `bg`. INVALID_ARGS on a strip. Ends an effect. Reliable: resolves on the RESULT ok, rejects with CommandError otherwise. */
+  bitmap(args?: PixelsBitmapArgs, opts?: CallOptions): Promise<CmdResult>;
+  /** Starts an animation the device runs (replacing one that runs). `color` and `color2` default to the solid colour and black; `period_ms` is one cycle; `size` a comet's or scanner's tail; `density` how many twinkle (per cent); `count` cycles before it ends (0: until stopped). Reliable: resolves on the RESULT ok, rejects with CommandError otherwise. */
+  play(args?: PixelsPlayArgs, opts?: CallOptions): Promise<CmdResult>;
+  /** Ends the effect and shows the steady picture again (OK when none runs). Reliable: resolves on the RESULT ok, rejects with CommandError otherwise. */
+  stop(opts?: CallOptions): Promise<CmdResult>;
+}
+
+/** fr.pixels.effect_done event fields (normal). An effect played with a count ran its cycles; the steady picture shows again. */
+export interface PixelsEffectDoneFields {
+  effect: PixelsEffect | number;
+}
+
+/** fr.pixels events by wire name: `pad.on('<inst>.<event>', e => ...)`. */
+export interface PixelsEvents {
+  effect_done: PixelsEffectDoneFields;
+}
+
+/** fr.pixels properties as the mirror holds them (`pad.<inst>.state`); a property a trait gates may be absent. */
+export interface PixelsState {
+  on: boolean;
+  brightness: number;
+  /** the solid colour set shows */
+  color: number;
+  /** the animation running, none when the picture is steady */
+  effect: PixelsEffect | number;
+  count: number;
+  order: PixelsColorOrder | number;
+  layout: PixelsLayout | number;
+  width: number;
+  height: number;
+  origin: PixelsOrigin | number;
+}
+
+/** fr.pixels property values by wire name: what a `<inst>.<prop>` event carries as `value`. */
+export interface PixelsProps {
+  on: boolean;
+  brightness: number;
+  color: number;
+  effect: PixelsEffect | number;
+  count: number;
+  order: PixelsColorOrder | number;
+  layout: PixelsLayout | number;
+  width: number;
+  height: number;
+  origin: PixelsOrigin | number;
+}
+
 // ---- fr.node ----
 
 /** fr.node.identify arguments (all optional: the device applies the defaults). */
@@ -1925,6 +2061,7 @@ export interface CapClients {
   'fr.stepper': StepperClient;
   'fr.buzzer': BuzzerClient;
   'fr.face': FaceClient;
+  'fr.pixels': PixelsClient;
   'fr.node': NodeClient;
   'fr.ota': OtaClient;
   'fr.diag': DiagClient;
@@ -1950,6 +2087,7 @@ export interface CapEvents {
   'fr.stepper': StepperEvents;
   'fr.buzzer': BuzzerEvents;
   'fr.face': FaceEvents;
+  'fr.pixels': PixelsEvents;
   'fr.node': NodeEvents;
   'fr.ota': OtaEvents;
   'fr.diag': DiagEvents;
@@ -1975,6 +2113,7 @@ export interface CapState {
   'fr.stepper': StepperState;
   'fr.buzzer': BuzzerState;
   'fr.face': FaceState;
+  'fr.pixels': PixelsState;
   'fr.node': NodeState;
   'fr.ota': OtaState;
   'fr.diag': DiagState;
@@ -2000,6 +2139,7 @@ export interface CapProps {
   'fr.stepper': StepperProps;
   'fr.buzzer': BuzzerProps;
   'fr.face': FaceProps;
+  'fr.pixels': PixelsProps;
   'fr.node': NodeProps;
   'fr.ota': OtaProps;
   'fr.diag': DiagProps;
@@ -2028,6 +2168,7 @@ export const CAP_META: Readonly<Record<string, CapMeta>> = {
   'fr.stepper': { commands: { move_to: { method: 'moveTo', delivery: 'reliable', args: true }, move_by: { method: 'moveBy', delivery: 'reliable', args: true }, jog: { method: 'jog', delivery: 'reliable', args: true }, stop: { method: 'stop', delivery: 'reliable' }, halt: { method: 'halt', delivery: 'reliable' }, hold: { method: 'hold', delivery: 'reliable' }, release: { method: 'release', delivery: 'reliable' }, zero: { method: 'zero', delivery: 'reliable', args: true }, configure: { method: 'configure', delivery: 'reliable', args: true }, reset_settings: { method: 'resetSettings', delivery: 'reliable' }, inject_fault: { method: 'injectFault', delivery: 'reliable', test: true } }, events: ['done', 'fault'], props: ['position', 'target', 'speed_hz', 'motion', 'position_known', 'step_mode', 'max_speed_hz', 'accel', 'start_hz', 'coil_ohm', 'run_ma', 'hold_pct', 'release_ms', 'supply_mv', 'invert', 'limits', 'limit_min', 'limit_max', 'run_duty_pct', 'steps_per_rev'] },
   'fr.buzzer': { commands: { tone: { method: 'tone', delivery: 'reliable', args: true }, beep: { method: 'beep', delivery: 'reliable', args: true }, melody: { method: 'melody', delivery: 'reliable', args: true }, stop: { method: 'stop', delivery: 'reliable' }, set_volume: { method: 'setVolume', delivery: 'reliable', args: true } }, events: ['done'], props: ['playing', 'volume'] },
   'fr.face': { commands: { show: { method: 'show', delivery: 'reliable' }, input: { method: 'input', delivery: 'reliable', args: true }, set: { method: 'set', delivery: 'reliable', args: true } }, events: [], props: ['mode', 'screen', 'focus', 'step', 'utc_offset_min', 'shown', 'time_valid', 'time_source', 'power_save', 'chime', 'clicks'] },
+  'fr.pixels': { commands: { configure: { method: 'configure', delivery: 'reliable', args: true }, set: { method: 'set', delivery: 'fast', args: true }, fill: { method: 'fill', delivery: 'reliable', args: true }, pixels: { method: 'pixels', delivery: 'reliable', args: true }, bitmap: { method: 'bitmap', delivery: 'reliable', args: true }, play: { method: 'play', delivery: 'reliable', args: true }, stop: { method: 'stop', delivery: 'reliable' } }, events: ['effect_done'], props: ['on', 'brightness', 'color', 'effect', 'count', 'order', 'layout', 'width', 'height', 'origin'] },
   'fr.node': { commands: { identify: { method: 'identify', delivery: 'reliable', args: true }, describe: { method: 'describe', delivery: 'reliable' }, reboot: { method: 'reboot', delivery: 'reliable', args: true }, set_alias: { method: 'setAlias', delivery: 'reliable', args: true }, set_groups: { method: 'setGroups', delivery: 'reliable', args: true }, net_set: { method: 'netSet', delivery: 'reliable', args: true }, get_state: { method: 'getState', delivery: 'reliable' }, bind_set: { method: 'bindSet', delivery: 'reliable', args: true }, bind_clear: { method: 'bindClear', delivery: 'reliable', args: true }, bind_list: { method: 'bindList', delivery: 'reliable' }, hubs_set: { method: 'hubsSet', delivery: 'reliable', args: true }, hubs_get: { method: 'hubsGet', delivery: 'reliable' } }, events: ['boot', 'binding_fired'], props: [] },
   'fr.ota': { commands: {}, events: [], props: [] },
   'fr.diag': { commands: { exec: { method: 'exec', delivery: 'reliable', args: true } }, events: ['mark'], props: [] },

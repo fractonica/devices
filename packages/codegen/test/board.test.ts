@@ -435,7 +435,7 @@ describe('validation', () => {
       y.caps.status.bind = 'leds.status';
     });
     expect(messages(dir)).toEqual([
-      "unknown driver 'button_touch' (known: adc_audio, adc_oneshot, button_gpio, button_pin, cst816_i2c, drv8833_stepper, ds3231_i2c, dvp_camera, espnow_tx, fixture_gpio, fixture_ws2812_rx, fractonica_face, gc9a01_spi, haptic_ledc, haptic_sdm, hx711_gpio, i2s_amp, i2s_mic, led_gpio, led_ws2812, ledc_buzzer, sdmmc_card, sdspi_card, ssd1306_i2c, ssd1683_spi, st7789_spi, tp4056, tp5000, wifi_csi)",
+      "unknown driver 'button_touch' (known: adc_audio, adc_oneshot, button_gpio, button_pin, cst816_i2c, drv8833_stepper, ds3231_i2c, dvp_camera, espnow_tx, fixture_gpio, fixture_ws2812_rx, fractonica_face, gc9a01_spi, haptic_ledc, haptic_sdm, hx711_gpio, i2s_amp, i2s_mic, led_gpio, led_ws2812, ledc_buzzer, pixels_ws2812, sdmmc_card, sdspi_card, ssd1306_i2c, ssd1683_spi, st7789_spi, tp4056, tp5000, wifi_csi)",
       "driver led_ws2812 does not accept leds.status of kind 'gpio' (accepts: ws2812)",
     ]);
   });
@@ -463,7 +463,7 @@ describe('validation', () => {
     expect(messages(dir)).toEqual([
       "instance name 'node' is reserved (spec 03 §3.6)",
       "instance name 'Status' must be snake_case, at most 31 characters",
-      'fr.ota has no service in this framework yet (services: fr.button, fr.led, fr.fixture, fr.analog_in, fr.display, fr.touch, fr.audio_in, fr.audio_out, fr.csi, fr.radio_tx, fr.camera, fr.scale, fr.battery, fr.haptic, fr.storage, fr.rtc, fr.face, fr.stepper, fr.buzzer)',
+      'fr.ota has no service in this framework yet (services: fr.button, fr.led, fr.fixture, fr.analog_in, fr.display, fr.touch, fr.audio_in, fr.audio_out, fr.csi, fr.radio_tx, fr.camera, fr.scale, fr.battery, fr.haptic, fr.storage, fr.rtc, fr.face, fr.stepper, fr.buzzer, fr.pixels)',
       'board esp32c6-supermini has no entry leds.nope',
     ]);
   });
@@ -597,6 +597,7 @@ describe('driver manifests', () => {
       'led_gpio',
       'led_ws2812',
       'ledc_buzzer',
+      'pixels_ws2812',
       'sdmmc_card',
       'sdspi_card',
       'ssd1306_i2c',
@@ -2091,6 +2092,7 @@ describe('CAM-1: the esp32 target, aithinker-esp32-cam and e32a-cam (design came
       ['status', 1, 'fr.led', 2, 'led_gpio'],
       ['flash', 2, 'fr.led', 2, 'led_gpio'],
       ['cam', 3, 'fr.camera', 11, 'dvp_camera'],
+      ['matrix', 4, 'fr.pixels', 21, 'pixels_ws2812'],
     ]);
     expect(r.manifest.caps.some((c) => c.cap === 'fr.button')).toBe(false);
     const cam = r.manifest.caps[2];
@@ -2112,7 +2114,7 @@ describe('CAM-1: the esp32 target, aithinker-esp32-cam and e32a-cam (design came
     expect(sdk).toContain("# From the bound drivers' driver.yaml `sdkconfig` (design m2-c1-hil D5).\nCONFIG_CAMERA_CORE0=y\n");
     expect(sdk).not.toMatch(/memory: small|CONFIG_FR_CORE_TASK_STACK/);
     const cpp = file(r, 'fr_board/fr_board.cpp');
-    expect(cpp).toContain('#include "fr/drv/dvp_camera.hpp"\n#include "fr/drv/led_gpio.hpp"\n#include "fr/drv/sdmmc_card.hpp"\n');
+    expect(cpp).toContain('#include "fr/drv/dvp_camera.hpp"\n#include "fr/drv/led_gpio.hpp"\n#include "fr/drv/pixels_ws2812.hpp"\n#include "fr/drv/sdmmc_card.hpp"\n');
     expect(cpp).toContain('// cam: fr.camera on port 3, driver dvp_camera on cameras.main, store sdmmc_card on sd_cards.card\n');
     expect(cpp).toContain('constexpr fr::drv::SdmmcCard::Config kStoreConfig = [] {\n    fr::drv::SdmmcCard::Config c{};\n    c.slot = 1;\n    c.width = 1;\n    c.clk = 14;\n    c.cmd = 15;\n    c.d0 = 2;\n    c.freq_khz = 20000;\n    return c;\n}();\n');
     expect(cpp).toContain('    c.reset = -1;\n');
@@ -2120,9 +2122,9 @@ describe('CAM-1: the esp32 target, aithinker-esp32-cam and e32a-cam (design came
     expect(cpp).toContain('    c.frame_size = fr::cap::CameraFrameSize::svga;\n    c.max_frame_size = fr::cap::CameraFrameSize::uxga;\n');
     expect(cpp).toContain('fr::drv::DvpCamera driver{kDriverConfig};\nfr::drv::SdmmcCard store{kStoreConfig};\nfr::CameraService service{driver, &store, kConfig};\n');
     expect(cpp).toContain('fr::drv::LedGpio driver{kDriverConfig};\nfr::LedService service{driver, kConfig};\n');
-    expect(file(r, 'fr_board/CMakeLists.txt')).toContain('PRIV_REQUIRES dvp_camera led_gpio sdmmc_card)');
+    expect(file(r, 'fr_board/CMakeLists.txt')).toContain('PRIV_REQUIRES dvp_camera led_gpio pixels_ws2812 sdmmc_card)');
     expect(file(r, 'fr_board/include/fr/board.hpp')).toContain('#include "fr/services/camera_service.hpp"\n#include "fr/services/led_service.hpp"\n');
-    expect(file(r, 'components.cmake')).toMatch(/hardware\/drivers\/dvp_camera"\n.*hardware\/drivers\/led_gpio"\n.*hardware\/drivers\/sdmmc_card"\n/);
+    expect(file(r, 'components.cmake')).toMatch(/hardware\/drivers\/dvp_camera"\n.*hardware\/drivers\/led_gpio"\n.*hardware\/drivers\/pixels_ws2812"\n.*hardware\/drivers\/sdmmc_card"\n/);
     // Four strapping pins under the camera and the card: warned, not refused (the spike booted with both).
     expect(r.warnings).toEqual([
       expect.stringMatching(/^cam: GPIO0 \(cameras\.main\) is a strapping pin and must be high at reset/),
@@ -2142,7 +2144,7 @@ describe('CAM-1: the esp32 target, aithinker-esp32-cam and e32a-cam (design came
     const r = gen(dir, CAM, false);
     expect(file(r, 'fr_board/fr_board.cpp')).toContain('fr::drv::DvpCamera driver{kDriverConfig};\nfr::CameraService service{driver, nullptr, kConfig};\n');
     expect(file(r, 'fr_board/fr_board.cpp')).not.toContain('sdmmc_card');
-    expect(file(r, 'fr_board/CMakeLists.txt')).toContain('PRIV_REQUIRES dvp_camera led_gpio)');
+    expect(file(r, 'fr_board/CMakeLists.txt')).toContain('PRIV_REQUIRES dvp_camera led_gpio pixels_ws2812)');
     expect(r.manifest.caps[2].store).toBeUndefined();
     expect(r.instances.cam.store).toBeUndefined();
 

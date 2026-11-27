@@ -104,6 +104,7 @@ describe('loading the committed schema', () => {
       [0x0012, 'fr.stepper', 'Stepper', 'standard'],
       [0x0013, 'fr.buzzer', 'Buzzer', 'standard'],
       [0x0014, 'fr.face', 'Face', 'standard'],
+      [0x0015, 'fr.pixels', 'Pixels', 'standard'],
       [0x00f0, 'fr.node', 'Node', 'system'],
       [0x00f1, 'fr.ota', 'Ota', 'system'],
       [0x00f2, 'fr.diag', 'Diag', 'system'],
@@ -589,8 +590,9 @@ describe('capability message types and bulk commands (design m2-c5-display D1, D
     expect(d.properties.map((p) => p.name)).toEqual(['brightness', 'partials', 'shown_crc', 'refresh_ms']);
     // Every other command still fits the realtime budget (bitmap's 1,200 B of pixels is BULK, design epaper-e1 D2).
     expect(d.commands.filter((c) => c.name !== 'ui_load' && c.name !== 'bitmap').every((c) => c.maxArgs <= 200)).toBe(true);
-    // The only other bulk command is fr.camera's sd_list (design camera-c1 D7: a page of 64 recordings, over one realtime frame).
-    expect(model().capabilities.filter((c) => c.name !== 'fr.display').flatMap((c) => c.commands.filter((x) => x.bulk).map((x) => `${c.name}.${x.name}`))).toEqual(['fr.camera.sd_list']);
+    // The other bulk commands: fr.camera's sd_list (design camera-c1 D7: a page of 64 recordings, over one realtime
+    // frame), and fr.pixels' pixels and bitmap (design pixels-p1 D3: raw colours and a picture).
+    expect(model().capabilities.filter((c) => c.name !== 'fr.display').flatMap((c) => c.commands.filter((x) => x.bulk).map((x) => `${c.name}.${x.name}`))).toEqual(['fr.camera.sd_list', 'fr.pixels.pixels', 'fr.pixels.bitmap']);
   });
 
   it('fr.touch is 0x0008; its down and up are realtime', () => {

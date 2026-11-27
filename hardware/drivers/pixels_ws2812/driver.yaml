@@ -1,0 +1,16 @@
+# Driver manifest (design pixels-p1 D9; spec 07 §7.8). `fr gen firmware` validates profiles against it and fills
+# fr::drv::PixelsWs2812::Config from the instance's `bind: gpio.<n>` (a pin in the board's pins.free): a chain of WS2812
+# LEDs (a strip, ring or matrix) with DIN on the pin. PixelsService renders the effects; this driver only sends frames.
+schema: fractonica/driver@1
+id: pixels_ws2812
+summary: A chain of WS2812 LEDs on one GPIO through an RMT TX channel (espressif/led_strip), up to max_count; frames only (PixelsService runs the effects).
+implements: hal.PixelOutput
+class: fr::drv::PixelsWs2812            # header: include/fr/drv/pixels_ws2812.hpp
+targets: [esp32, esp32c3, esp32c5, esp32c6, esp32s3]
+binds: gpio                             # a bare pin: bind gpio.<n> (no board section)
+accepts_kinds: [gpio]
+config:                                 # same order as PixelsWs2812::Config
+  gpio:      { type: gpio, from: bind, output: true, doc: "DIN of the chain's first LED" }
+  max_count: { type: u16, default: 64, doc: "the most LEDs it drives (the frame buffer; a frame of 64 takes about 2 ms)" }
+resources: { gpio: 1, rmt_tx: 1 }
+dependencies: { espressif/led_strip: "==3.1.0~1" }   # must match idf_component.yml

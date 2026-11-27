@@ -198,8 +198,9 @@ describe('CAM-1 capability and chip (design camera-c1 D1, D7)', () => {
     // it 0xf3b9dd7e. HAPTIC-1 (fr.haptic 1.1: tap, done) made it 0xecb03fd1. EPAPER-1 (fr.display 1.3: the epaper trait,
     // bitmap, refresh, hold, refreshed, the e-paper config and properties) made it 0xadfc0500. FACE-1 (fr.face 0x0014,
     // fr.clock renamed fr.rtc) made it 0xd7e86b68; its three keys and sounds (left, right, buzzer, chime, clicks) made
-    // it 0xc76ae4a2, and power save waking on any of its keys (the doc) 0x4ba4b62a.
-    expect(CATALOG_HASH).toBe(0x4ba4b62a);
+    // it 0xc76ae4a2, and power save waking on any of its keys (the doc) 0x4ba4b62a. PIXELS-1 (fr.pixels 0x0015) made it
+    // 0x3c70369b, and its initial layout in config (the ESP32's matrix) 0x29cf473b.
+    expect(CATALOG_HASH).toBe(0x29cf473b);
     expect(CATALOG_HASH).not.toBe(0xadfc0500); // EPAPER-1's
     expect(CATALOG_HASH).not.toBe(0x2efa5e5e); // fr.node 1.1's
     expect(CATALOG_HASH).not.toBe(0x616bf0f2); // STEPPER-1's

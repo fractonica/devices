@@ -6207,6 +6207,487 @@ export const CATALOG: Catalog = {
       "events": []
     },
     {
+      "id": 21,
+      "name": "fr.pixels",
+      "version": "1.0",
+      "section": "standard",
+      "summary": "A chain of addressable RGB LEDs (WS2812), a strip, ring or matrix, with animations that run on the device.",
+      "doc": "Design pixels-p1. A chain of `count` LEDs, the first nearest the data input. Its length, colour order and layout are\nset with `configure` and kept on the device across reboots; `max_count` (trait) is what the board can drive.\n\nThe steady picture is one colour (`set`), parts of the chain (`fill`), raw colours (`pixels`) or a 1-bit bitmap\nover the layout (`bitmap`). `play` starts an animation the device runs by itself (50 frames a second on the\nUNO Q); `stop`, `set`, `fill`, `pixels` or `bitmap` end it and show the steady picture. An effect with a `count`\nends after that many cycles of `period_ms` and emits `effect_done`; 0 runs until stopped. A new effect replaces a\nrunning one without an effect_done for it.\n\nEvery frame is scaled by `brightness` (0-255, at most config max_brightness; config brightness at boot, 64 unless\nthe board says otherwise). One WS2812 at full white draws about 60 mA: more than a few on a 3.3 V rail need their\nown 5 V supply.\n\nA matrix (`layout` progressive or serpentine, `width` x `height` = `count`) maps (x, y) to the chain: x across a\nrow, y down, from the `origin` corner; serpentine reverses every second row, as most 8x8 boards are wired.\nINVALID_ARGS for a start past the end, data that is not 3 bytes a pixel, a bitmap that is not ceil(width / 8) x\nheight bytes, or a matrix whose width x height is not count.\n",
+      "types": {
+        "ColorOrder": {
+          "grb": 0,
+          "rgb": 1
+        },
+        "Layout": {
+          "strip": 0,
+          "progressive": 1,
+          "serpentine": 2
+        },
+        "Origin": {
+          "top_left": 0,
+          "top_right": 1,
+          "bottom_left": 2,
+          "bottom_right": 3
+        },
+        "Effect": {
+          "none": 0,
+          "solid": 1,
+          "breathe": 2,
+          "rainbow": 3,
+          "rainbow_chase": 4,
+          "wipe": 5,
+          "theater": 6,
+          "comet": 7,
+          "scanner": 8,
+          "twinkle": 9,
+          "fire": 10,
+          "gradient": 11,
+          "test": 12
+        }
+      },
+      "traits": [
+        {
+          "name": "max_count",
+          "id": 1,
+          "type": "u16",
+          "doc": "the most LEDs the board drives (64 on the UNO Q's D7)"
+        }
+      ],
+      "config": [
+        {
+          "name": "max_brightness",
+          "type": "u8",
+          "default": 255,
+          "doc": "hard cap on brightness, for the board's power budget"
+        },
+        {
+          "name": "brightness",
+          "type": "u8",
+          "default": 64,
+          "doc": "brightness at boot"
+        },
+        {
+          "name": "count",
+          "type": "u16",
+          "default": 1,
+          "range": [
+            1,
+            1024
+          ],
+          "doc": "the chain's length until configure stores one"
+        },
+        {
+          "name": "layout",
+          "type": "Layout",
+          "default": "strip",
+          "doc": "the layout until configure stores one"
+        },
+        {
+          "name": "width",
+          "type": "u16",
+          "default": 0,
+          "range": [
+            0,
+            1024
+          ],
+          "doc": "a matrix's width until configure stores one (width x height = count)"
+        },
+        {
+          "name": "height",
+          "type": "u16",
+          "default": 0,
+          "range": [
+            0,
+            1024
+          ],
+          "doc": "a matrix's height until configure stores one"
+        },
+        {
+          "name": "origin",
+          "type": "Origin",
+          "default": "top_left",
+          "doc": "a matrix's first LED's corner until configure stores one"
+        }
+      ],
+      "properties": [
+        {
+          "name": "on",
+          "id": 1,
+          "type": "bool"
+        },
+        {
+          "name": "brightness",
+          "id": 2,
+          "type": "u8"
+        },
+        {
+          "name": "color",
+          "id": 3,
+          "type": "rgb",
+          "doc": "the solid colour set shows"
+        },
+        {
+          "name": "effect",
+          "id": 4,
+          "type": "Effect",
+          "doc": "the animation running, none when the picture is steady"
+        },
+        {
+          "name": "count",
+          "id": 5,
+          "type": "u16"
+        },
+        {
+          "name": "order",
+          "id": 6,
+          "type": "ColorOrder"
+        },
+        {
+          "name": "layout",
+          "id": 7,
+          "type": "Layout"
+        },
+        {
+          "name": "width",
+          "id": 8,
+          "type": "u16"
+        },
+        {
+          "name": "height",
+          "id": 9,
+          "type": "u16"
+        },
+        {
+          "name": "origin",
+          "id": 10,
+          "type": "Origin"
+        }
+      ],
+      "commands": [
+        {
+          "name": "configure",
+          "id": 1,
+          "delivery": "reliable",
+          "idempotent": true,
+          "visibility": "public",
+          "doc": "The chain: its length, colour order and layout, kept across reboots. A field left out keeps its value; a strip needs no width or height. The picture is redrawn.",
+          "fields": [
+            {
+              "name": "count",
+              "id": 1,
+              "type": "u16",
+              "optional": true,
+              "range": [
+                1,
+                1024
+              ]
+            },
+            {
+              "name": "order",
+              "id": 2,
+              "type": "ColorOrder",
+              "optional": true
+            },
+            {
+              "name": "layout",
+              "id": 3,
+              "type": "Layout",
+              "optional": true
+            },
+            {
+              "name": "width",
+              "id": 4,
+              "type": "u16",
+              "optional": true,
+              "range": [
+                1,
+                1024
+              ]
+            },
+            {
+              "name": "height",
+              "id": 5,
+              "type": "u16",
+              "optional": true,
+              "range": [
+                1,
+                1024
+              ]
+            },
+            {
+              "name": "origin",
+              "id": 6,
+              "type": "Origin",
+              "optional": true
+            }
+          ],
+          "examples": [
+            {
+              "count": 3
+            },
+            {
+              "count": 64,
+              "layout": "serpentine",
+              "width": 8,
+              "height": 8
+            }
+          ]
+        },
+        {
+          "name": "set",
+          "id": 2,
+          "delivery": "fast",
+          "idempotent": true,
+          "visibility": "public",
+          "doc": "On or off, brightness, and one colour over the whole chain (ends an effect). A field left out keeps its value.",
+          "fields": [
+            {
+              "name": "on",
+              "id": 1,
+              "type": "bool",
+              "optional": true
+            },
+            {
+              "name": "brightness",
+              "id": 2,
+              "type": "u8",
+              "optional": true
+            },
+            {
+              "name": "color",
+              "id": 3,
+              "type": "rgb",
+              "optional": true
+            }
+          ],
+          "examples": [
+            {
+              "on": true,
+              "color": 2097152
+            },
+            {
+              "brightness": 32
+            }
+          ]
+        },
+        {
+          "name": "fill",
+          "id": 3,
+          "delivery": "reliable",
+          "idempotent": false,
+          "visibility": "public",
+          "doc": "`len` LEDs from `start` (0 is the first) take `color`; the rest keep theirs. Ends an effect.",
+          "fields": [
+            {
+              "name": "start",
+              "id": 1,
+              "type": "u16",
+              "default": 0
+            },
+            {
+              "name": "len",
+              "id": 2,
+              "type": "u16",
+              "range": [
+                1,
+                1024
+              ]
+            },
+            {
+              "name": "color",
+              "id": 3,
+              "type": "rgb"
+            }
+          ],
+          "examples": [
+            {
+              "start": 0,
+              "len": 2,
+              "color": 65280
+            }
+          ]
+        },
+        {
+          "name": "pixels",
+          "id": 4,
+          "delivery": "reliable",
+          "idempotent": false,
+          "visibility": "public",
+          "bulk": true,
+          "doc": "Raw colours from `start`: 3 bytes a pixel, R G B, up to 64 pixels a command. Ends an effect. BULK: TCP or serial, never over a gateway.",
+          "fields": [
+            {
+              "name": "start",
+              "id": 1,
+              "type": "u16",
+              "default": 0
+            },
+            {
+              "name": "data",
+              "id": 2,
+              "type": "bytes",
+              "max": 192
+            }
+          ],
+          "examples": [
+            {
+              "start": 0,
+              "data": "ff000000ff000000ff"
+            }
+          ]
+        },
+        {
+          "name": "bitmap",
+          "id": 5,
+          "delivery": "reliable",
+          "idempotent": false,
+          "visibility": "public",
+          "bulk": true,
+          "doc": "A 1-bit picture over the matrix: rows of ceil(width / 8) bytes, MSB first, top row first; a 1 takes `color`, a 0 `bg`. INVALID_ARGS on a strip. Ends an effect.",
+          "fields": [
+            {
+              "name": "data",
+              "id": 1,
+              "type": "bytes",
+              "max": 128
+            },
+            {
+              "name": "color",
+              "id": 2,
+              "type": "rgb",
+              "default": 16777215
+            },
+            {
+              "name": "bg",
+              "id": 3,
+              "type": "rgb"
+            }
+          ],
+          "examples": [
+            {
+              "data": "3c4281a581a599423c",
+              "color": 2105344
+            }
+          ]
+        },
+        {
+          "name": "play",
+          "id": 6,
+          "delivery": "reliable",
+          "idempotent": false,
+          "visibility": "public",
+          "doc": "Starts an animation the device runs (replacing one that runs). `color` and `color2` default to the solid colour and black; `period_ms` is one cycle; `size` a comet's or scanner's tail; `density` how many twinkle (per cent); `count` cycles before it ends (0: until stopped).",
+          "fields": [
+            {
+              "name": "effect",
+              "id": 1,
+              "type": "Effect"
+            },
+            {
+              "name": "color",
+              "id": 2,
+              "type": "rgb",
+              "optional": true
+            },
+            {
+              "name": "color2",
+              "id": 3,
+              "type": "rgb",
+              "optional": true
+            },
+            {
+              "name": "period_ms",
+              "id": 4,
+              "type": "u16",
+              "default": 2000,
+              "range": [
+                100,
+                60000
+              ],
+              "unit": "ms"
+            },
+            {
+              "name": "size",
+              "id": 5,
+              "type": "u8",
+              "default": 4,
+              "range": [
+                1,
+                64
+              ]
+            },
+            {
+              "name": "density",
+              "id": 6,
+              "type": "u8",
+              "default": 20,
+              "range": [
+                1,
+                100
+              ],
+              "unit": "%"
+            },
+            {
+              "name": "reverse",
+              "id": 7,
+              "type": "bool",
+              "default": false
+            },
+            {
+              "name": "count",
+              "id": 8,
+              "type": "u16",
+              "default": 0,
+              "range": [
+                0,
+                1000
+              ]
+            }
+          ],
+          "examples": [
+            {
+              "effect": "rainbow",
+              "period_ms": 4000
+            },
+            {
+              "effect": "comet",
+              "color": 16639,
+              "size": 3
+            },
+            {
+              "effect": "wipe",
+              "color": 65280,
+              "count": 1
+            }
+          ]
+        },
+        {
+          "name": "stop",
+          "id": 7,
+          "delivery": "reliable",
+          "idempotent": true,
+          "visibility": "public",
+          "doc": "Ends the effect and shows the steady picture again (OK when none runs).",
+          "fields": []
+        }
+      ],
+      "events": [
+        {
+          "name": "effect_done",
+          "id": 1,
+          "priority": "normal",
+          "doc": "An effect played with a count ran its cycles; the steady picture shows again.",
+          "fields": [
+            {
+              "name": "effect",
+              "id": 1,
+              "type": "Effect"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": 240,
       "name": "fr.node",
       "version": "1.1",
@@ -6663,4 +7144,4 @@ export const CATALOG: Catalog = {
   ]
 };
 
-export const CATALOG_HASH = 0x4ba4b62a;
+export const CATALOG_HASH = 0x29cf473b;

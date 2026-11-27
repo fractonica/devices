@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:fractonica:schema:fr.pixels.configure.args",
+  "title": "fr.pixels.configure arguments",
+  "description": "The chain: its length, colour order and layout, kept across reboots. A field left out keeps its value; a strip needs no width or height. The picture is redrawn.",
+  "type": "object",
+  "properties": {
+    "count": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1024,
+      "description": "(1..1024)"
+    },
+    "order": {
+      "type": "string",
+      "enum": [
+        "grb",
+        "rgb"
+      ]
+    },
+    "layout": {
+      "type": "string",
+      "enum": [
+        "strip",
+        "progressive",
+        "serpentine"
+      ]
+    },
+    "width": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1024,
+      "description": "(1..1024)"
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1024,
+      "description": "(1..1024)"
+    },
+    "origin": {
+      "type": "string",
+      "enum": [
+        "top_left",
+        "top_right",
+        "bottom_left",
+        "bottom_right"
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "count": 3
+    },
+    {
+      "count": 64,
+      "layout": "serpentine",
+      "width": 8,
+      "height": 8
+    }
+  ]
+}

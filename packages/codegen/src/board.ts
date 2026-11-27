@@ -288,6 +288,16 @@ export const SERVICES: Readonly<Record<string, ServiceFacts>> = {
   // Design buzzer-b1 D5-D7: one timer (each step's end, the hub-silence deadline, a 1 s wake); pitched, volume, min_hz
   // and max_hz come from driver.yaml `traits:`. No settings: the volume at boot is config.
   'fr.buzzer': { implements: 'hal.ToneOutput', service: 'fr::BuzzerService', header: 'fr/services/buzzer_service.hpp', timers: 1 },
+  // Design pixels-p1 D2, D9: two timers (a counted effect's cycles; the 20 ms frames of an effect it renders itself, for
+  // a driver that sends frames only). The chain's count, order and layout kept in NVS namespace fr_pixels.
+  'fr.pixels': {
+    implements: 'hal.PixelOutput',
+    service: 'fr::PixelsService',
+    header: 'fr/services/pixels_service.hpp',
+    timers: 2,
+    settings: 'fr_pixels',
+    traits: (_c, { driverConfig }) => ({ max_count: Number(driverConfig.max_count ?? 0) }),
+  },
 };
 
 /** fr.camera's `sensor` trait by the board entry's `sensor` (design camera-c1 D7): 0 is unknown. */

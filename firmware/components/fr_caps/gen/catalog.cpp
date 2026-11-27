@@ -191,6 +191,28 @@ constexpr MemberInfo kFaceProperties[] = {
     {10, "chime"},
     {11, "clicks"},
 };
+constexpr MemberInfo kPixelsCommands[] = {
+    {1, "configure"},
+    {2, "set"},
+    {3, "fill"},
+    {4, "pixels"},
+    {5, "bitmap"},
+    {6, "play"},
+    {7, "stop"},
+};
+constexpr MemberInfo kPixelsEvents[] = {{1, "effect_done"}};
+constexpr MemberInfo kPixelsProperties[] = {
+    {1, "on"},
+    {2, "brightness"},
+    {3, "color"},
+    {4, "effect"},
+    {5, "count"},
+    {6, "order"},
+    {7, "layout"},
+    {8, "width"},
+    {9, "height"},
+    {10, "origin"},
+};
 constexpr MemberInfo kNodeCommands[] = {
     {1, "identify"},
     {2, "describe"},
@@ -229,6 +251,7 @@ constexpr CapInfo kCaps[] = {
     {0x0012, "fr.stepper", {1, 0}, kStepperCommands, kStepperEvents, kStepperProperties},
     {0x0013, "fr.buzzer", {1, 0}, kBuzzerCommands, kBuzzerEvents, kBuzzerProperties},
     {0x0014, "fr.face", {1, 0}, kFaceCommands, {}, kFaceProperties},
+    {0x0015, "fr.pixels", {1, 0}, kPixelsCommands, kPixelsEvents, kPixelsProperties},
     {0x00F0, "fr.node", {1, 1}, kNodeCommands, kNodeEvents, {}},
     {0x00F1, "fr.ota", {1, 0}, {}, {}, {}},
     {0x00F2, "fr.diag", {1, 0}, kDiagCommands, kDiagEvents, {}},

@@ -91,6 +91,7 @@ describe('fr.clock renamed fr.rtc (design face-f1 D11)', () => {
   it('moves the registry and the catalog', () => {
     expect(REGISTRY_INPUTS_HASH).toBe('5447150e8a9b');
     expect(REGISTRY_HASH).toBe('e50fc03cf302');
-    expect(CATALOG_HASH).toBe(0x4ba4b62a);  // FACE-1 first 0xd7e86b68; the keys and sounds (D18, D19) 0xc76ae4a2; then this
+    // FACE-1 first 0xd7e86b68; the keys and sounds (D18, D19) 0xc76ae4a2; then 0x4ba4b62a; PIXELS-1 (fr.pixels) since.
+    expect(CATALOG_HASH).toBe(0x29cf473b);
   });
 });

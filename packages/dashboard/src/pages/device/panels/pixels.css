@@ -1,0 +1,41 @@
+/*
+ * pixels.css - the fr.pixels panel's Pixels block (panels/pixels.tsx). Tokens only. Classes `pixels-`.
+ * The block leads the instrument page, over the generic readings (the brightness slider) and actions. One column on
+ * every width: the groups wrap their buttons.
+ */
+
+.pixels-lens {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+}
+
+.pixels {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding-top: var(--sp-3);
+  max-width: 600px;
+}
+
+.pixels-now {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  margin: 0;
+}
+
+.pixels-effect-word {
+  color: var(--c-lumen);
+}
+
+.pixels-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.pixels-label {
+  font-size: var(--fs-label);
+  color: var(--c-ash);
+}

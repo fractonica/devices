@@ -15,3 +15,7 @@ caps:
   status: { cap: fr.led,    driver: led_gpio,   bind: leds.red }
   flash:  { cap: fr.led,    driver: led_gpio,   bind: leds.flash }
   cam:    { cap: fr.camera, driver: dvp_camera, bind: cameras.main, store: { driver: sdmmc_card, bind: sd_cards.card } }
+  # Design pixels-p1 D9: an 8x8 WS2812 matrix (64 LEDs, serpentine from the top left until the bench says otherwise)
+  # with DIN on GPIO13 (a free pin: the card's unused D3 in 1-bit mode; GPIO4 is the flash LED's). Its own 5 V supply,
+  # GND shared with the board. `configure` from the hub overrides the layout and keeps it in NVS.
+  matrix: { cap: fr.pixels, driver: pixels_ws2812, bind: gpio.13, config: { count: 64, layout: serpentine, width: 8, height: 8 } }

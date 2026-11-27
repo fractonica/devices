@@ -19,6 +19,7 @@ standard:
   0x0012: fr.stepper       # design stepper-s1 D1
   0x0013: fr.buzzer        # design buzzer-b1 D1
   0x0014: fr.face          # design face-f1 D2
+  0x0015: fr.pixels        # design pixels-p1 D1
 system:
   0x00F0: fr.node
   0x00F1: fr.ota

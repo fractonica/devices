@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:fractonica:schema:fr.pixels.fill.args",
+  "title": "fr.pixels.fill arguments",
+  "description": "`len` LEDs from `start` (0 is the first) take `color`; the rest keep theirs. Ends an effect.",
+  "type": "object",
+  "properties": {
+    "start": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 0
+    },
+    "len": {
+      "anyOf": [
+        {
+          "const": 0
+        },
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1024
+        }
+      ],
+      "description": "(1..1024)"
+    },
+    "color": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "start": 0,
+      "len": 2,
+      "color": 65280
+    }
+  ]
+}

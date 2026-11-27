@@ -29,6 +29,7 @@
 #include "stepper.hpp"
 #include "buzzer.hpp"
 #include "face.hpp"
+#include "pixels.hpp"
 #include "node.hpp"
 #include "ota.hpp"
 #include "diag.hpp"
@@ -55,6 +56,7 @@ cJSON *to_json(const RtcTraits &v);
 cJSON *to_json(const StepperTraits &v);
 cJSON *to_json(const BuzzerTraits &v);
 cJSON *to_json(const FaceTraits &v);
+cJSON *to_json(const PixelsTraits &v);
 #if FR_TEST_HOOKS
 cJSON *to_json(const ButtonInjectArgs &v);
 cJSON *to_json(const ButtonDown &v);
@@ -178,6 +180,13 @@ cJSON *to_json(const BuzzerSetVolumeArgs &v);
 cJSON *to_json(const BuzzerDone &v);
 cJSON *to_json(const FaceInputArgs &v);
 cJSON *to_json(const FaceSetArgs &v);
+cJSON *to_json(const PixelsConfigureArgs &v);
+cJSON *to_json(const PixelsSetArgs &v);
+cJSON *to_json(const PixelsFillArgs &v);
+cJSON *to_json(const PixelsPixelsArgs &v);
+cJSON *to_json(const PixelsBitmapArgs &v);
+cJSON *to_json(const PixelsPlayArgs &v);
+cJSON *to_json(const PixelsEffectDone &v);
 cJSON *to_json(const NodeHub &v);
 cJSON *to_json(const NodeIdentifyArgs &v);
 cJSON *to_json(const NodeDescribeResult &v);
@@ -641,6 +650,14 @@ cJSON *to_json(const FaceTraits &v)
     ok = ok && add(o, "width", json_number(v.width));
     ok = ok && add(o, "height", json_number(v.height));
     ok = ok && add(o, "can_sleep", json_bool(v.can_sleep));
+    return finish(o, ok);
+}
+
+cJSON *to_json(const PixelsTraits &v)
+{
+    cJSON *o = cJSON_CreateObject();
+    bool ok = o != nullptr;
+    ok = ok && add(o, "max_count", json_number(v.max_count));
     return finish(o, ok);
 }
 
@@ -1936,6 +1953,103 @@ cJSON *to_json(const FaceSetArgs &v)
     if (v.has_clicks) {
         ok = ok && add(o, "clicks", json_bool(v.clicks));
     }
+    return finish(o, ok);
+}
+
+cJSON *to_json(const PixelsConfigureArgs &v)
+{
+    cJSON *o = cJSON_CreateObject();
+    bool ok = o != nullptr;
+    if (v.has_count) {
+        ok = ok && add(o, "count", json_number(v.count));
+    }
+    if (v.has_order) {
+        ok = ok && add(o, "order", json_enum(v.order));
+    }
+    if (v.has_layout) {
+        ok = ok && add(o, "layout", json_enum(v.layout));
+    }
+    if (v.has_width) {
+        ok = ok && add(o, "width", json_number(v.width));
+    }
+    if (v.has_height) {
+        ok = ok && add(o, "height", json_number(v.height));
+    }
+    if (v.has_origin) {
+        ok = ok && add(o, "origin", json_enum(v.origin));
+    }
+    return finish(o, ok);
+}
+
+cJSON *to_json(const PixelsSetArgs &v)
+{
+    cJSON *o = cJSON_CreateObject();
+    bool ok = o != nullptr;
+    if (v.has_on) {
+        ok = ok && add(o, "on", json_bool(v.on));
+    }
+    if (v.has_brightness) {
+        ok = ok && add(o, "brightness", json_number(v.brightness));
+    }
+    if (v.has_color) {
+        ok = ok && add(o, "color", json_number(v.color));
+    }
+    return finish(o, ok);
+}
+
+cJSON *to_json(const PixelsFillArgs &v)
+{
+    cJSON *o = cJSON_CreateObject();
+    bool ok = o != nullptr;
+    ok = ok && add(o, "start", json_number(v.start));
+    ok = ok && add(o, "len", json_number(v.len));
+    ok = ok && add(o, "color", json_number(v.color));
+    return finish(o, ok);
+}
+
+cJSON *to_json(const PixelsPixelsArgs &v)
+{
+    cJSON *o = cJSON_CreateObject();
+    bool ok = o != nullptr;
+    ok = ok && add(o, "start", json_number(v.start));
+    ok = ok && add(o, "data", json_bytes(v.data));
+    return finish(o, ok);
+}
+
+cJSON *to_json(const PixelsBitmapArgs &v)
+{
+    cJSON *o = cJSON_CreateObject();
+    bool ok = o != nullptr;
+    ok = ok && add(o, "data", json_bytes(v.data));
+    ok = ok && add(o, "color", json_number(v.color));
+    ok = ok && add(o, "bg", json_number(v.bg));
+    return finish(o, ok);
+}
+
+cJSON *to_json(const PixelsPlayArgs &v)
+{
+    cJSON *o = cJSON_CreateObject();
+    bool ok = o != nullptr;
+    ok = ok && add(o, "effect", json_enum(v.effect));
+    if (v.has_color) {
+        ok = ok && add(o, "color", json_number(v.color));
+    }
+    if (v.has_color2) {
+        ok = ok && add(o, "color2", json_number(v.color2));
+    }
+    ok = ok && add(o, "period_ms", json_number(v.period_ms));
+    ok = ok && add(o, "size", json_number(v.size));
+    ok = ok && add(o, "density", json_number(v.density));
+    ok = ok && add(o, "reverse", json_bool(v.reverse));
+    ok = ok && add(o, "count", json_number(v.count));
+    return finish(o, ok);
+}
+
+cJSON *to_json(const PixelsEffectDone &v)
+{
+    cJSON *o = cJSON_CreateObject();
+    bool ok = o != nullptr;
+    ok = ok && add(o, "effect", json_enum(v.effect));
     return finish(o, ok);
 }
 
@@ -3955,6 +4069,179 @@ Status args_face_set(const cJSON *obj, fr::wire::Writer &w)
     return encoded(w);
 }
 
+Status args_pixels_configure(const cJSON *obj, fr::wire::Writer &w)
+{
+    PixelsConfigureArgs v{};
+    bool ok = true;
+    for (const cJSON *it = obj != nullptr ? obj->child : nullptr; ok && it != nullptr; it = it->next) {
+        const std::string_view key = it->string != nullptr ? it->string : "";
+        if (key == "count") {
+            v.has_count = true;
+            ok = from_json_uint(it, 0xFFFF, v.count);
+        } else if (key == "order") {
+            v.has_order = true;
+            ok = from_json_enum(it, v.order);
+        } else if (key == "layout") {
+            v.has_layout = true;
+            ok = from_json_enum(it, v.layout);
+        } else if (key == "width") {
+            v.has_width = true;
+            ok = from_json_uint(it, 0xFFFF, v.width);
+        } else if (key == "height") {
+            v.has_height = true;
+            ok = from_json_uint(it, 0xFFFF, v.height);
+        } else if (key == "origin") {
+            v.has_origin = true;
+            ok = from_json_enum(it, v.origin);
+        } else {
+            ok = false;  // unknown key
+        }
+    }
+    if (!ok || !valid(v)) {
+        return std::unexpected(Err::invalid_args);
+    }
+    encode(v, w);
+    return encoded(w);
+}
+
+Status args_pixels_set(const cJSON *obj, fr::wire::Writer &w)
+{
+    PixelsSetArgs v{};
+    bool ok = true;
+    for (const cJSON *it = obj != nullptr ? obj->child : nullptr; ok && it != nullptr; it = it->next) {
+        const std::string_view key = it->string != nullptr ? it->string : "";
+        if (key == "on") {
+            v.has_on = true;
+            ok = from_json_bool(it, v.on);
+        } else if (key == "brightness") {
+            v.has_brightness = true;
+            ok = from_json_uint(it, 0xFF, v.brightness);
+        } else if (key == "color") {
+            v.has_color = true;
+            ok = from_json_uint(it, 0xFFFFFFFF, v.color);
+        } else {
+            ok = false;  // unknown key
+        }
+    }
+    if (!ok || !valid(v)) {
+        return std::unexpected(Err::invalid_args);
+    }
+    encode(v, w);
+    return encoded(w);
+}
+
+Status args_pixels_fill(const cJSON *obj, fr::wire::Writer &w)
+{
+    PixelsFillArgs v{};
+    bool ok = true;
+    for (const cJSON *it = obj != nullptr ? obj->child : nullptr; ok && it != nullptr; it = it->next) {
+        const std::string_view key = it->string != nullptr ? it->string : "";
+        if (key == "start") {
+            ok = from_json_uint(it, 0xFFFF, v.start);
+        } else if (key == "len") {
+            ok = from_json_uint(it, 0xFFFF, v.len);
+        } else if (key == "color") {
+            ok = from_json_uint(it, 0xFFFFFFFF, v.color);
+        } else {
+            ok = false;  // unknown key
+        }
+    }
+    if (!ok || !valid(v)) {
+        return std::unexpected(Err::invalid_args);
+    }
+    encode(v, w);
+    return encoded(w);
+}
+
+Status args_pixels_pixels(const cJSON *obj, fr::wire::Writer &w)
+{
+    PixelsPixelsArgs v{};
+    uint8_t data_buf[192];
+    bool ok = true;
+    for (const cJSON *it = obj != nullptr ? obj->child : nullptr; ok && it != nullptr; it = it->next) {
+        const std::string_view key = it->string != nullptr ? it->string : "";
+        if (key == "start") {
+            ok = from_json_uint(it, 0xFFFF, v.start);
+        } else if (key == "data") {
+            ok = from_json_bytes(it, data_buf, v.data);
+        } else {
+            ok = false;  // unknown key
+        }
+    }
+    if (!ok || !valid(v)) {
+        return std::unexpected(Err::invalid_args);
+    }
+    encode(v, w);
+    return encoded(w);
+}
+
+Status args_pixels_bitmap(const cJSON *obj, fr::wire::Writer &w)
+{
+    PixelsBitmapArgs v{};
+    uint8_t data_buf[128];
+    bool ok = true;
+    for (const cJSON *it = obj != nullptr ? obj->child : nullptr; ok && it != nullptr; it = it->next) {
+        const std::string_view key = it->string != nullptr ? it->string : "";
+        if (key == "data") {
+            ok = from_json_bytes(it, data_buf, v.data);
+        } else if (key == "color") {
+            ok = from_json_uint(it, 0xFFFFFFFF, v.color);
+        } else if (key == "bg") {
+            ok = from_json_uint(it, 0xFFFFFFFF, v.bg);
+        } else {
+            ok = false;  // unknown key
+        }
+    }
+    if (!ok || !valid(v)) {
+        return std::unexpected(Err::invalid_args);
+    }
+    encode(v, w);
+    return encoded(w);
+}
+
+Status args_pixels_play(const cJSON *obj, fr::wire::Writer &w)
+{
+    PixelsPlayArgs v{};
+    bool ok = true;
+    for (const cJSON *it = obj != nullptr ? obj->child : nullptr; ok && it != nullptr; it = it->next) {
+        const std::string_view key = it->string != nullptr ? it->string : "";
+        if (key == "effect") {
+            ok = from_json_enum(it, v.effect);
+        } else if (key == "color") {
+            v.has_color = true;
+            ok = from_json_uint(it, 0xFFFFFFFF, v.color);
+        } else if (key == "color2") {
+            v.has_color2 = true;
+            ok = from_json_uint(it, 0xFFFFFFFF, v.color2);
+        } else if (key == "period_ms") {
+            ok = from_json_uint(it, 0xFFFF, v.period_ms);
+        } else if (key == "size") {
+            ok = from_json_uint(it, 0xFF, v.size);
+        } else if (key == "density") {
+            ok = from_json_uint(it, 0xFF, v.density);
+        } else if (key == "reverse") {
+            ok = from_json_bool(it, v.reverse);
+        } else if (key == "count") {
+            ok = from_json_uint(it, 0xFFFF, v.count);
+        } else {
+            ok = false;  // unknown key
+        }
+    }
+    if (!ok || !valid(v)) {
+        return std::unexpected(Err::invalid_args);
+    }
+    encode(v, w);
+    return encoded(w);
+}
+
+Status args_pixels_stop(const cJSON *obj)
+{
+    if (obj != nullptr && obj->child != nullptr) {
+        return std::unexpected(Err::invalid_args);
+    }
+    return {};
+}
+
 Status args_node_identify(const cJSON *obj, fr::wire::Writer &w)
 {
     NodeIdentifyArgs v{};
@@ -5736,6 +6023,141 @@ cJSON *face_to_json(uint8_t cls, uint8_t id, std::span<const uint8_t> body)
     return nullptr;
 }
 
+cJSON *pixels_to_json(uint8_t cls, uint8_t id, std::span<const uint8_t> body)
+{
+    switch (cls) {
+    case fr::wire::kClsCmd:
+        switch (id) {
+        case Pixels::kCmdConfigure:
+            return json_of(decode_pixels_configure_args(body));
+        case Pixels::kCmdSet:
+            return json_of(decode_pixels_set_args(body));
+        case Pixels::kCmdFill:
+            return json_of(decode_pixels_fill_args(body));
+        case Pixels::kCmdPixels:
+            return json_of(decode_pixels_pixels_args(body));
+        case Pixels::kCmdBitmap:
+            return json_of(decode_pixels_bitmap_args(body));
+        case Pixels::kCmdPlay:
+            return json_of(decode_pixels_play_args(body));
+        case Pixels::kCmdStop:
+            return json_empty(body);
+        }
+        break;
+    case fr::wire::kClsResult:
+        switch (id) {
+        case Pixels::kCmdConfigure:
+            return json_empty(body);
+        case Pixels::kCmdSet:
+            return json_empty(body);
+        case Pixels::kCmdFill:
+            return json_empty(body);
+        case Pixels::kCmdPixels:
+            return json_empty(body);
+        case Pixels::kCmdBitmap:
+            return json_empty(body);
+        case Pixels::kCmdPlay:
+            return json_empty(body);
+        case Pixels::kCmdStop:
+            return json_empty(body);
+        }
+        break;
+    case fr::wire::kClsEvent:
+        switch (id) {
+        case Pixels::kEventEffectDone:
+            return json_of(decode_pixels_effect_done(body));
+        }
+        break;
+    case fr::wire::kClsState:
+        switch (id) {
+        case Pixels::kPropOn: {
+            const auto v = decode_pixels_on_state(body);
+            if (!v) {
+                return nullptr;
+            }
+            cJSON *o = cJSON_CreateObject();
+            return finish(o, o != nullptr && add(o, "on", json_bool(*v)));
+        }
+        case Pixels::kPropBrightness: {
+            const auto v = decode_pixels_brightness_state(body);
+            if (!v) {
+                return nullptr;
+            }
+            cJSON *o = cJSON_CreateObject();
+            return finish(o, o != nullptr && add(o, "brightness", json_number(*v)));
+        }
+        case Pixels::kPropColor: {
+            const auto v = decode_pixels_color_state(body);
+            if (!v) {
+                return nullptr;
+            }
+            cJSON *o = cJSON_CreateObject();
+            return finish(o, o != nullptr && add(o, "color", json_number(*v)));
+        }
+        case Pixels::kPropEffect: {
+            const auto v = decode_pixels_effect_state(body);
+            if (!v || !(is_known(*v))) {
+                return nullptr;
+            }
+            cJSON *o = cJSON_CreateObject();
+            return finish(o, o != nullptr && add(o, "effect", json_enum(*v)));
+        }
+        case Pixels::kPropCount: {
+            const auto v = decode_pixels_count_state(body);
+            if (!v) {
+                return nullptr;
+            }
+            cJSON *o = cJSON_CreateObject();
+            return finish(o, o != nullptr && add(o, "count", json_number(*v)));
+        }
+        case Pixels::kPropOrder: {
+            const auto v = decode_pixels_order_state(body);
+            if (!v || !(is_known(*v))) {
+                return nullptr;
+            }
+            cJSON *o = cJSON_CreateObject();
+            return finish(o, o != nullptr && add(o, "order", json_enum(*v)));
+        }
+        case Pixels::kPropLayout: {
+            const auto v = decode_pixels_layout_state(body);
+            if (!v || !(is_known(*v))) {
+                return nullptr;
+            }
+            cJSON *o = cJSON_CreateObject();
+            return finish(o, o != nullptr && add(o, "layout", json_enum(*v)));
+        }
+        case Pixels::kPropWidth: {
+            const auto v = decode_pixels_width_state(body);
+            if (!v) {
+                return nullptr;
+            }
+            cJSON *o = cJSON_CreateObject();
+            return finish(o, o != nullptr && add(o, "width", json_number(*v)));
+        }
+        case Pixels::kPropHeight: {
+            const auto v = decode_pixels_height_state(body);
+            if (!v) {
+                return nullptr;
+            }
+            cJSON *o = cJSON_CreateObject();
+            return finish(o, o != nullptr && add(o, "height", json_number(*v)));
+        }
+        case Pixels::kPropOrigin: {
+            const auto v = decode_pixels_origin_state(body);
+            if (!v || !(is_known(*v))) {
+                return nullptr;
+            }
+            cJSON *o = cJSON_CreateObject();
+            return finish(o, o != nullptr && add(o, "origin", json_enum(*v)));
+        }
+        }
+        break;
+    default:
+        break;
+    }
+    return nullptr;
+}
+
 cJSON *node_to_json(uint8_t cls, uint8_t id, std::span<const uint8_t> body)
 {
     switch (cls) {
@@ -5889,6 +6311,8 @@ cJSON *traits_to_json(uint16_t cap_id, std::span<const uint8_t> traits)
         return json_of(decode_buzzer_traits(traits));
     case Face::kId:
         return json_of(decode_face_traits(traits));
+    case Pixels::kId:
+        return json_of(decode_pixels_traits(traits));
     case Node::kId:
         return json_empty(traits);
     case Ota::kId:
@@ -6263,6 +6687,30 @@ Status encode_args_json(uint16_t cap_id, const char *cmd, const cJSON *args, uin
             s = args_face_set(obj, w);
         }
         break;
+    case Pixels::kId:
+        if (name == "configure") {
+            id = Pixels::kCmdConfigure;
+            s = args_pixels_configure(obj, w);
+        } else if (name == "set") {
+            id = Pixels::kCmdSet;
+            s = args_pixels_set(obj, w);
+        } else if (name == "fill") {
+            id = Pixels::kCmdFill;
+            s = args_pixels_fill(obj, w);
+        } else if (name == "pixels") {
+            id = Pixels::kCmdPixels;
+            s = args_pixels_pixels(obj, w);
+        } else if (name == "bitmap") {
+            id = Pixels::kCmdBitmap;
+            s = args_pixels_bitmap(obj, w);
+        } else if (name == "play") {
+            id = Pixels::kCmdPlay;
+            s = args_pixels_play(obj, w);
+        } else if (name == "stop") {
+            id = Pixels::kCmdStop;
+            s = args_pixels_stop(obj);
+        }
+        break;
     case Node::kId:
         if (name == "identify") {
             id = Node::kCmdIdentify;
@@ -6360,6 +6808,8 @@ cJSON *decode_to_json(uint16_t cap_id, uint8_t cls, uint8_t member_id, std::span
         return buzzer_to_json(cls, member_id, body);
     case Face::kId:
         return face_to_json(cls, member_id, body);
+    case Pixels::kId:
+        return pixels_to_json(cls, member_id, body);
     case Node::kId:
         return node_to_json(cls, member_id, body);
     case Ota::kId:

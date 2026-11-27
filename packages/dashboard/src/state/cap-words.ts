@@ -127,6 +127,19 @@ const MEMBERS: Readonly<Record<string, Partial<MemberWords>>> = {
   'fr.buzzer.playing': { words: 'playing' },
   'fr.buzzer.sound': { words: 'sound' },
   'fr.buzzer.reason': { words: 'how it ended' },
+  'fr.pixels.count': { words: 'LEDs' },
+  'fr.pixels.max_count': { words: 'most LEDs' },
+  'fr.pixels.order': { words: 'colour order' },
+  'fr.pixels.color': { words: 'colour' },
+  'fr.pixels.color2': { words: 'second colour' },
+  'fr.pixels.period_ms': { words: 'one cycle' },
+  'fr.pixels.size': { words: 'tail' },
+  'fr.pixels.density': { words: 'how many twinkle' },
+  'fr.pixels.reverse': { words: 'backwards' },
+  'fr.pixels.start': { words: 'from LED' },
+  'fr.pixels.len': { words: 'LEDs' },
+  'fr.pixels.bg': { words: 'background' },
+  'fr.pixels.max_brightness': { words: 'brightest allowed' },
 };
 
 /** Enum member words, by `<cap>.<Type>`: a member the table leaves out is its name with spaces. */
@@ -171,6 +184,8 @@ const ENUMS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'fr.stepper.FaultCause': { driver: 'driver', injected: 'injected' },
   'fr.buzzer.Sound': { tone: 'tone', beep: 'beep', melody: 'melody' },
   'fr.buzzer.DoneReason': { done: 'played out', stopped: 'stopped', replaced: 'replaced', hub_lost: 'hub went quiet', error: 'failed' },
+  'fr.pixels.ColorOrder': { grb: 'GRB', rgb: 'RGB' },
+  'fr.pixels.Effect': { none: 'none', rainbow_chase: 'rainbow chase', test: 'test pattern' },
   'fr.haptic.Kind': { erm: 'vibration motor', solenoid: 'solenoid' },
   'fr.haptic.Program': { pulse: 'pulse', play: 'pattern', tap: 'taps' },
   'fr.haptic.DoneReason': { done: 'ran out', stopped: 'stopped', replaced: 'replaced', hub_lost: 'hub went quiet', cut: 'cut' },

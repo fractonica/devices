@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:fractonica:schema:fr.pixels.pixels.args",
+  "title": "fr.pixels.pixels arguments",
+  "description": "Raw colours from `start`: 3 bytes a pixel, R G B, up to 64 pixels a command. Ends an effect. BULK: TCP or serial, never over a gateway.",
+  "type": "object",
+  "properties": {
+    "start": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 0
+    },
+    "data": {
+      "type": "string",
+      "pattern": "^([0-9a-fA-F]{2}){0,192}$",
+      "contentEncoding": "base16",
+      "description": "(<= 192 bytes)"
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "start": 0,
+      "data": "ff000000ff000000ff"
+    }
+  ]
+}

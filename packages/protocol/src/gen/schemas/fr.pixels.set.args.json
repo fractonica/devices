@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:fractonica:schema:fr.pixels.set.args",
+  "title": "fr.pixels.set arguments",
+  "description": "On or off, brightness, and one colour over the whole chain (ends an effect). A field left out keeps its value.",
+  "type": "object",
+  "properties": {
+    "on": {
+      "type": "boolean"
+    },
+    "brightness": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 255
+    },
+    "color": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "on": true,
+      "color": 2097152
+    },
+    {
+      "brightness": 32
+    }
+  ]
+}
