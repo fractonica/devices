@@ -719,9 +719,9 @@ connects to the first, moves to the next when that one goes away, and comes back
 (`lab-hub.local`) and a home hub (`home-hub.local`).
 
 The hubs keep a link to each other (§13.3): each knows which hub a board is on, a command for a board runs at
-the hub that has it, whichever hub you send it to (§13.4), and every hub holds every board's row (§13.5). What is not
-there yet: each hub keeps its own bindings and apps, and a live view or a wait for an event works only at the hub the
-board is on.
+the hub that has it, whichever hub you send it to (§13.4), and every hub holds every board's row (§13.5). Events and
+live views cross the link too, so an app on one hub sees the boards of the other (§16). What each hub keeps for
+itself: its bindings, and the apps deployed on it (`fr --at <hub> app …` reaches another hub's).
 
 **Once: make the home hub a member.** One hub of a network hands out the addresses (its registrar); the other joins
 it. On the home hub, with a tunnel to the Mac's API open (as in §13.1, here on port 7420):
@@ -1049,19 +1049,39 @@ Pass extra flags to a gate with `--args=<flag>` once per word; add `--allow-huma
 
 ## 16. Apps and the SDK
 
-Web apps live in `web/<name>/` and the hub serves each at `http://127.0.0.1:7420/apps/<name>/`, with an access token injected:
-
-| App | What it does |
-|---|---|
-| [/apps/cam/](http://127.0.0.1:7420/apps/cam/) | The camera: live view, snapshots, flash, settings, card recordings |
-| [/apps/csi/](http://127.0.0.1:7420/apps/csi/) | Wi-Fi sensing: subcarriers, motion, the four sound modes |
-| [/apps/scale/](http://127.0.0.1:7420/apps/scale/) | The scale: live weight, plot, tare, calibration, the weight on the round display |
-| [/apps/demo/](http://127.0.0.1:7420/apps/demo/) | The M1 demo: two pads' button events, an app-level relay with its latency, a broadcast ping |
-
-To write your own, generate a typed device registry for `@fractonica/sdk` into your app:
+An app is a folder with a small Node.js program that the hub runs next to itself: a background service, or a website
+on its own port. It reaches the devices through `@fractonica/sdk`. Every hub runs apps, the Mac's and a board's alike.
+The reference is [`apps/README.md`](../apps/README.md); the examples are in `apps/`.
 
 ```bash
-fr codegen client --out web/myapp/src/fractonica
+fr app new my-app --web          # a small working app in ./my-app
+cd my-app
+fr app dev                       # run it here against this Mac's hub: its output in this terminal, a saved file
+                                 # starts it again, Ctrl-C ends it
+fr app deploy                    # run it on this Mac's hub as a service
+fr --at uriel app deploy         # the same on another hub of the network (fr hub peers lists them): no tunnel
+fr app ls                        # what runs, where it answers
+fr app logs my-app --follow
+```
+
+Things to know:
+
+- **Nothing is built.** The hub runs the folder as it is. A `package.json` is installed on the hub at a deploy
+  (`npm ci`), which needs the internet there.
+- **An app sees the whole network's devices**, whichever hub holds each board. A press's time from another hub is off
+  by the delay between the hubs, so an app that times presses belongs on the hub that holds the buttons.
+- **On a board** an app is a systemd unit: it starts with the board, keeps running while the hub restarts, and may
+  write only in its own data folder. **On the Mac** the hub runs it as its own process: it starts and stops with the
+  hub (`fr hub start`, `fr hub stop`) and has your user's rights, with no sandbox. `fr app ls` shows which (`runner`).
+- **`fr app dev` and the deployed app share a port and a data folder** on a hub, so the deployed copy is stopped
+  while dev runs and started again after. If dev is killed outright: `fr app start my-app`.
+- A setting (a bot's token): `fr app env my-app --set NAME=value`; while working on it, `NAME=value fr app dev`.
+
+For a client that is not a hub app (a page, a script on another machine), generate a typed device registry and
+connect with `connect()`:
+
+```bash
+fr codegen client --out myclient/src/fractonica
 ```
 
 The SDK gives you the devices by alias, their commands and events, and live streams (camera frames, CSI blocks, audio).

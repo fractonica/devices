@@ -36,7 +36,7 @@ const hashOf = (ops: readonly { name: string; input: z.ZodType }[]) =>
 
 describe('CSI-1 ops (design csi-c1 D4, D5, D13)', () => {
   it('adds network_list, csi_stream and csi_status, and moves REGISTRY_HASH once for every op change', () => {
-    expect(beforeRtc(OPS).filter((o) => !/^(camera|scale|battery|cell|haptic|wiring|part|storage|clock|app|time)_|^device_adopt$|^port_(lend|ignore|claim)$|^hub_doctor_fix$|^device_enroll$|^device_(hubs_set|hubs_get|share)$|^network_join$|^network_admit$|^hub_(name_set|peers)$|^display_(image|html|text|refresh)$/.test(o.name))).toHaveLength(55); // CAM-1 adds seven (protocol-camera.test.ts)
+    expect(beforeRtc(OPS).filter((o) => !/^(camera|scale|battery|cell|haptic|wiring|part|storage|clock|app|time)_|^device_adopt$|^port_(lend|ignore|claim)$|^hub_doctor_fix$|^device_enroll$|^device_(hubs_set|hubs_get|share)$|^network_join$|^network_admit$|^hub_(name_set|peers)$|^display_(image|html|text|refresh)$|^app_(dev_env|logs_wait)$/.test(o.name))).toHaveLength(55); // CAM-1 adds seven (protocol-camera.test.ts)
     expect(findOp('network_list')).toMatchObject({ kind: 'query', tier: 'read', cli: { path: ['net', 'ls'] } });
     expect(findOp('csi_stream')).toMatchObject({ kind: 'job', tier: 'mutate', cli: { path: ['csi', 'stream'], positional: ['device'] } });
     expect(findOp('csi_status')).toMatchObject({ kind: 'query', tier: 'read', cli: { path: ['csi', 'status'], positional: ['device'] } });

@@ -36,7 +36,7 @@ describe('where an op runs (target)', () => {
     );
     // Everything else acts on the hub that is asked.
     expect(names((o) => o.target === 'hub')).toHaveLength(ops.length - 2 - 11 - 13 - 52);
-    for (const name of ['hub_status', 'build_start', 'artifact_list', 'network_join', 'hub_peers', 'job_get', 'job_wait', 'job_logs', 'job_cancel', 'ota_status', 'binding_list', 'time_now', 'cell_test', 'app_deploy']) {
+    for (const name of ['hub_status', 'build_start', 'artifact_list', 'network_join', 'hub_peers', 'job_get', 'job_wait', 'job_logs', 'job_cancel', 'ota_status', 'binding_list', 'time_now', 'cell_test', 'app_deploy', 'app_dev_env', 'app_logs_wait']) {
       expect(ops.find((o) => o.name === name)!.target, name).toBe('hub');
     }
   });

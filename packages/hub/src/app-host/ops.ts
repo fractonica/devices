@@ -1,4 +1,5 @@
-// app_* handlers (design uno-q-services, UNOQ-2): deploy, list and manage the apps this hub runs as systemd units.
+// app_* handlers (design uno-q-services, UNOQ-2; apps-a2, APPS-2): deploy, list and manage the apps this hub runs,
+// through its runner (runner.ts: systemd's units where systemd is, else the hub's own child processes).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
@@ -24,27 +25,23 @@ import {
   type AppRecord,
   appDir,
   appsRoot,
-  hasSystemd,
-  journal,
+  appVars,
+  hubVarsFor,
   lanAddress,
+  pathWithNode,
   pointCurrent,
   pruneReleases,
   readSettings,
-  removeUnit,
-  requireSystemd,
   run,
   runStreaming,
   sha256File,
   sweepUploads,
-  systemctl,
-  unitName,
-  unitState,
   uploadPath,
   writeEnvFile,
   writeSettings,
   writeSummary,
-  writeUnit,
 } from './host.ts';
+import { appRunner } from './runner.ts';
 
 const KEY = (name: string) => `app:${name}`;
 
@@ -85,7 +82,8 @@ function summary(hub: HubContext): void {
 
 async function view(hub: HubContext, name: string): Promise<AppView> {
   const rec = mustRecord(hub, name);
-  const st = await unitState(name);
+  const runner = appRunner();
+  const st = await runner.state(name);
   const settings = [...readSettings(name).keys()];
   const ip = lanAddress();
   const dir = appDir(name);
@@ -95,7 +93,8 @@ async function view(hub: HubContext, name: string): Promise<AppView> {
     description: rec.description,
     version: rec.version,
     bundle: rec.bundle,
-    unit: unitName(name),
+    runner: runner.kind,
+    unit: runner.unit(name),
     state: st.state as AppView['state'],
     sub_state: st.sub_state,
     pid: st.pid,
@@ -112,7 +111,7 @@ async function view(hub: HubContext, name: string): Promise<AppView> {
 }
 
 /** A web app's port: its manifest's, else the one it had, else the lowest free one from 8100 up. */
-function choosePort(hub: HubContext, name: string, manifest: AppManifest, prev: AppRecord | undefined): number | null {
+function choosePort(hub: HubContext, name: string, manifest: Pick<AppManifest, 'kind' | 'port'>, prev: AppRecord | undefined): number | null {
   if (manifest.kind !== 'web') {
     return null;
   }
@@ -138,28 +137,20 @@ function choosePort(hub: HubContext, name: string, manifest: AppManifest, prev: 
   return p;
 }
 
-/** Applies a record: env file, unit, daemon-reload, then the unit started (enabled) or stopped (disabled). */
+/** Applies a record: its data folder and variables, then the runner has it started (enabled) or stopped (disabled). */
 async function apply(hub: HubContext, name: string, rec: AppRecord, restart: boolean): Promise<void> {
   mkdirSync(join(appDir(name), 'data'), { recursive: true });
-  writeEnvFile(name, rec, hubVars(hub));
-  if (writeUnit(name, rec)) {
-    await systemctl('daemon-reload');
-  }
-  if (!rec.enabled) {
-    await systemctl('disable', '--now', unitName(name));
-  } else if (restart) {
-    await systemctl('enable', unitName(name));
-    await systemctl('restart', unitName(name));
-  } else {
-    await systemctl('enable', '--now', unitName(name));
-  }
+  const vars = appVars(name, rec, hubVars(hub));
+  writeEnvFile(name, vars);
+  await appRunner().apply(name, rec, vars, restart);
 }
 
-/** Waits `ms` and reports whether the unit is running and did not restart meanwhile. */
+/** Waits `ms` and reports whether the app is running and was not started again meanwhile. */
 async function staysUp(name: string, ms: number): Promise<{ ok: boolean; why: string }> {
-  const first = await unitState(name);
+  const runner = appRunner();
+  const first = await runner.state(name);
   await new Promise((r) => setTimeout(r, ms));
-  const st = await unitState(name);
+  const st = await runner.state(name);
   if (st.state !== 'active') {
     return { ok: false, why: `it is ${st.state} (${st.sub_state})` };
   }
@@ -223,7 +214,7 @@ async function deploy(hub: HubContext, input: { name: string; upload_id: string;
     const lock = existsSync(join(relDir, 'package-lock.json'));
     const args = lock ? ['ci', '--omit=dev', '--no-audit', '--no-fund'] : ['install', '--omit=dev', '--no-audit', '--no-fund', '--no-package-lock'];
     ctx.log(`npm ${args.join(' ')}`, 'out');
-    const r = await runStreaming('npm', args, { cwd: relDir, env: { ...process.env, npm_config_update_notifier: 'false' }, timeoutMs: 600_000, signal: ctx.signal }, (l) => ctx.log(l, 'out'));
+    const r = await runStreaming('npm', args, { cwd: relDir, env: { ...process.env, PATH: pathWithNode(), npm_config_update_notifier: 'false' }, timeoutMs: 600_000, signal: ctx.signal }, (l) => ctx.log(l, 'out'));
     if (r.code !== 0) {
       rmSync(relDir, { recursive: true, force: true });
       throw new FrError('BUILD_FAILED', `npm ${args[0]} failed (exit ${r.code}): ${r.out.trim().split('\n').slice(-6).join(' | ').slice(-600)}`);
@@ -259,7 +250,7 @@ async function deploy(hub: HubContext, input: { name: string; upload_id: string;
   ctx.stage('check');
   const check = await staysUp(name, Number(process.env.FR_APP_CHECK_MS ?? 4000));
   if (!check.ok) {
-    const tail = await journal(name, 15);
+    const tail = await appRunner().logs(name, 15);
     if (prev && existsSync(join(dir, 'releases', prev.release))) {
       // Back to the release that ran before; this one stays on disk for a look.
       pointCurrent(name, prev.release);
@@ -283,7 +274,6 @@ export const APP_HOST_HANDLERS: Record<AppHostOpName, Handler> = {
   device_adopt: (input: { device: string; alias?: string; network?: string }, hub) => adopt(hub, input),
 
   app_upload: (input: { name: string; upload_id: string; offset: number; total_bytes: number; data_b64: string }) => {
-    requireSystemd();
     sweepUploads();
     const file = uploadPath(input.upload_id);
     mkdirSync(join(appsRoot(), '.uploads'), { recursive: true });
@@ -304,15 +294,11 @@ export const APP_HOST_HANDLERS: Record<AppHostOpName, Handler> = {
   },
 
   app_deploy: (input: { name: string; upload_id: string; sha256: string; wait_s?: number }, hub) => {
-    requireSystemd();
     const job = hub.jobs.start('app', [input.name], [`app:${input.name}`], (ctx) => deploy(hub, input, ctx));
     return hub.jobs.wait(job.job_id, Math.min(input.wait_s ?? 0, MAX_WAIT_S));
   },
 
   app_list: async (_input, hub) => {
-    if (!hasSystemd()) {
-      return { apps: [] };
-    }
     const apps: AppView[] = [];
     for (const name of allNames(hub)) {
       apps.push(await view(hub, name));
@@ -321,13 +307,35 @@ export const APP_HOST_HANDLERS: Record<AppHostOpName, Handler> = {
   },
 
   app_logs: async (input: { name: string; lines: number }, hub) => {
-    requireSystemd();
     mustRecord(hub, input.name);
-    return { name: input.name, lines: await journal(input.name, input.lines) };
+    return { name: input.name, lines: await appRunner().logs(input.name, input.lines) };
+  },
+
+  app_logs_wait: async (input: { name: string; after?: string; lines: number; wait_s: number }, hub) => {
+    mustRecord(hub, input.name);
+    const page = await appRunner().logsAfter(input.name, input.after, input.lines, Math.min(input.wait_s, MAX_WAIT_S) * 1000);
+    return { name: input.name, lines: page.lines, next: page.next };
+  },
+
+  // The variables of a dev run (`fr app dev`, design apps-a2 D2): what a deployed app gets, NODE_ENV aside. The token
+  // is in the answer as in client_generate's token.ts: `secret` names it, the CLI never prints it, MCP hides it.
+  app_dev_env: async (input: { name: string; kind: AppManifest['kind']; port?: number }, hub) => {
+    const prev = record(hub, input.name);
+    const port = choosePort(hub, input.name, input, prev);
+    const runner = appRunner();
+    return {
+      name: input.name,
+      env: Object.fromEntries(hubVarsFor(input.name, port, hubVars(hub), 'development')),
+      secret: ['FR_APP_TOKEN'],
+      port,
+      data_dir: join(appDir(input.name), 'data'),
+      runner: runner.kind,
+      deployed: prev !== undefined,
+      state: prev ? ((await runner.state(input.name)).state as AppView['state']) : null,
+    };
   },
 
   app_env: async (input: { name: string; set: string[]; unset: string[] }, hub) => {
-    requireSystemd();
     const rec = mustRecord(hub, input.name);
     const settings = readSettings(input.name);
     for (const item of input.set) {
@@ -349,15 +357,17 @@ export const APP_HOST_HANDLERS: Record<AppHostOpName, Handler> = {
       settings.delete(k);
     }
     writeSettings(input.name, settings);
-    writeEnvFile(input.name, rec, hubVars(hub));
-    if ((await unitState(input.name)).state === 'active') {
-      await systemctl('restart', unitName(input.name));
+    const state = (await appRunner().state(input.name)).state;
+    if (state === 'active' || state === 'activating') {
+      // Running (or about to be started again): started again with the new settings.
+      await apply(hub, input.name, rec, true);
+    } else {
+      writeEnvFile(input.name, appVars(input.name, rec, hubVars(hub)));
     }
     return view(hub, input.name);
   },
 
   app_restart: async (input: { name: string }, hub) => {
-    requireSystemd();
     const rec = mustRecord(hub, input.name);
     if (!rec.enabled) {
       saveRecord(hub, input.name, { ...rec, enabled: true });
@@ -367,7 +377,6 @@ export const APP_HOST_HANDLERS: Record<AppHostOpName, Handler> = {
   },
 
   app_stop: async (input: { name: string }, hub) => {
-    requireSystemd();
     const rec = { ...mustRecord(hub, input.name), enabled: false };
     saveRecord(hub, input.name, rec);
     await apply(hub, input.name, rec, false);
@@ -375,7 +384,6 @@ export const APP_HOST_HANDLERS: Record<AppHostOpName, Handler> = {
   },
 
   app_start: async (input: { name: string }, hub) => {
-    requireSystemd();
     const rec = { ...mustRecord(hub, input.name), enabled: true };
     saveRecord(hub, input.name, rec);
     await apply(hub, input.name, rec, false);
@@ -383,11 +391,8 @@ export const APP_HOST_HANDLERS: Record<AppHostOpName, Handler> = {
   },
 
   app_remove: async (input: { name: string; purge: boolean }, hub) => {
-    requireSystemd();
     mustRecord(hub, input.name);
-    await systemctl('disable', '--now', unitName(input.name));
-    removeUnit(input.name);
-    await systemctl('daemon-reload');
+    await appRunner().remove(input.name);
     const dir = appDir(input.name);
     if (input.purge) {
       rmSync(dir, { recursive: true, force: true });
@@ -405,13 +410,11 @@ export const APP_HOST_HANDLERS: Record<AppHostOpName, Handler> = {
 };
 
 /**
- * At hub start (Linux with systemd): every recorded app gets its unit and env file back, as an image reflash wipes
- * /etc but not FR_HOME, and an enabled app is started. Errors are logged, never fatal to the hub.
+ * At hub start: every recorded app is put back as its record says. Under systemd it gets its unit and env file back
+ * (an image reflash wipes /etc but not FR_HOME) and an enabled one is started if it is not running; a hub that runs
+ * its apps itself starts the enabled ones. Errors are logged, never fatal to the hub.
  */
 export async function restoreApps(hub: HubContext): Promise<void> {
-  if (!hasSystemd()) {
-    return;
-  }
   const names = allNames(hub);
   for (const name of names) {
     try {
@@ -426,6 +429,6 @@ export async function restoreApps(hub: HubContext): Promise<void> {
   }
   summary(hub);
   if (names.length) {
-    console.log(JSON.stringify({ event: 'apps_restored', count: names.length }));
+    console.log(JSON.stringify({ event: 'apps_restored', count: names.length, runner: appRunner().kind }));
   }
 }

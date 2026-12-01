@@ -49,6 +49,7 @@ import { CursorSeq } from './seq.ts';
 import { SerialPortManager } from './serial.ts';
 import { listenLoopbackV6 } from './web/guard.ts';
 import { restoreApps } from './app-host/ops.ts';
+import { stopApps } from './app-host/runner.ts';
 import { createTimeThresholds } from './time/thresholds.ts';
 import { createStaticSite } from './web/static.ts';
 import { createWsServer } from './web/ws.ts';
@@ -361,7 +362,8 @@ async function main(): Promise<void> {
   for (const part of [hub.prompts, hub.leases, hub.lnp, hub.advert, hub.latencyProbe, hub.staticSite]) {
     await part.start();
   }
-  // Apps (design uno-q-services): on a Linux hub with systemd, recorded apps get their units back after a reflash.
+  // Apps (design uno-q-services, apps-a2 D1): under systemd, recorded apps get their units back after a reflash; a hub
+  // that runs its apps itself (a Mac) starts the enabled ones now that `/app` answers.
   await restoreApps(hub);
   // Fractonica time: time.threshold events as quarter boundaries pass (config.json time; stored down to the Helion).
   const thresholds = createTimeThresholds({ events, config: () => hubConfig.read().config.time });
@@ -411,6 +413,9 @@ async function main(): Promise<void> {
     jobs.cancelAll();
     // A capacity test switches its load off (retried) and keeps its session while the router still runs (power-p1 D10).
     await settlePowerTests(hub).catch(() => undefined);
+    // Apps this hub runs itself stop with it (design apps-a2 D1), while `/app` still answers their goodbyes; a unit
+    // keeps running. 2 s for each to end by itself: the whole stop has 5 (the backstop above).
+    await stopApps(2000).catch(() => undefined);
     // C6 parts first: their sockets close (1001) before the API does, leases end (hub_stop) and reopen
     // nothing, the advert's dns-sd is killed, pending prompts are cancelled while the bus still runs.
     for (const part of [hub.appServer, hub.wsServer, hub.staticSite, hub.latencyProbe, hub.advert, hub.lnp, hub.leases, hub.prompts]) {

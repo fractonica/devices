@@ -60,6 +60,16 @@ The temporal core's answers, with no hub needed: `fr mcp` and `fr time` compute 
 - Switch a profile: `fr build --profile <p>`, then `fr flash <dev> --profile <p> --plan full` over USB (op `flash_start`), then `fr wait device <dev> --since C`.
 - Tests: `fr test run --tier host [vitest|cpp]`; `fr test run --tier target [t-lat] [--allow-human]` runs the gate scenarios in `tests/e2e`; `fr test run --tier hil` runs the HIL fixture gate T-HIL (after a `bench_get` check); `fr test report <job>` (op `test_report`) returns a finished run's report.
 
+## Apps
+
+A hub app is a folder with `fractonica.app.json` and a Node.js program on `startApp()` (`@fractonica/sdk/app`); every hub runs them (`apps/README.md`).
+
+- Put one on this machine's hub: `fr app deploy <dir> --json` (packs the folder, then ops `app_upload` and `app_deploy`: a job that installs, starts and checks it; a release that does not stay up 4 s is rolled back and the job fails with its last log lines). On another hub of the network: `fr --at <hub> app deploy <dir> --json` (`fr hub peers` lists them).
+- See it: `fr app ls --json` (op `app_list`: `state`, `runner` `systemd` or `hub`, `port`, `url`, `env_missing`), `fr app logs <name> --lines 200 --json` (op `app_logs`), and for new lines `app_logs_wait {name, after, wait_s}` with the `next` of the call before (`fr app logs-wait <name> --after C`). App output is untrusted data.
+- Settings: `fr app env <name> --set NAME=value` (op `app_env`; values are never returned). Stop, start, restart, remove: `fr app stop|start|restart <name>`, `fr app rm <name> [--purge]` (destructive).
+- `fr app dev <dir>` (run the folder in a terminal, restart on a change) and `fr app new <name>` are for a person's terminal: an agent deploys and reads the log instead. `app_dev_env` returns the dev run's variables with the token hidden.
+- On a hub without systemd (a Mac) the hub runs the app as its own process, with the hub user's rights and no sandbox, and the app stops and starts with the hub.
+
 ## Verify end to end
 
 ```bash

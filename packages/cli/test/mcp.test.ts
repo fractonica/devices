@@ -243,6 +243,32 @@ describe('results', () => {
     expect(JSON.stringify(r)).not.toContain('SECRET-abc');
     expect((r.data as { registry_rev: string }).registry_rev).toBe('0badf00d');
   });
+
+  it("never passes a dev run's token on (design apps-a2 D2)", () => {
+    const answer = {
+      ok: true,
+      cursor: 'c:1.1',
+      data: {
+        name: 'tap-race',
+        env: { FR_APP: 'tap-race', FR_HUB_URL: 'ws://127.0.0.1:7420/app', FR_APP_TOKEN: 'SECRET-app-token', DATA_DIR: '/h/apps/tap-race/data', PORT: '8310' },
+        secret: ['FR_APP_TOKEN'],
+        port: 8310,
+        deployed: false,
+        state: null,
+      },
+    };
+    const r = redactSecrets(answer);
+    const env = (r.data as { env: Record<string, string> }).env;
+    expect(JSON.stringify(r)).not.toContain('SECRET-app-token');
+    expect(env.FR_APP_TOKEN).toContain('fr app dev');
+    expect(env).toMatchObject({ FR_APP: 'tap-race', FR_HUB_URL: 'ws://127.0.0.1:7420/app', PORT: '8310' });
+    expect((r.data as { port: number }).port).toBe(8310);
+    // The answer handed in is not changed.
+    expect(answer.data.env.FR_APP_TOKEN).toBe('SECRET-app-token');
+    // A failed call and an answer without `secret` pass as they are.
+    const failed = { ok: false, cursor: '', error: { code: 'NOT_FOUND' as const, message: 'x', retryable: false } };
+    expect(redactSecrets(failed)).toBe(failed);
+  });
 });
 
 describe('fr mcp (in-process)', () => {

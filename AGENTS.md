@@ -161,8 +161,9 @@ node tools/dash-shoot.mjs --url "$(cat /tmp/hub.url)" --out <dir> /=hub /devices
 | `hardware/` | `boards/`, `drivers/`, `parts/`, `wiring/`; `bench/bench.example.yaml` |
 | `firmware/` | `apps/` (node, gateway, hwprobe), `components/fr_*`, `profiles/`, `partitions/`, `config/`, `test/host/` |
 | `packages/protocol` | ops registry, frames, generated types; `packages/codegen`: the YAML → C++/TS/vectors generator |
-| `packages/hub` | the daemon (serial, links, registry, jobs, OTA, bench modules: camera, audio, CSI, scale, power, fixture, app host; `src/peers`: the link between the hubs of one network, the ops, jobs, files and firmware it passes on, the registry it replicates, and the events and live streams it relays, design multi-hub-m2) |
-| `packages/cli` | `fr` and `fr mcp`; `packages/host`: doctor, IDF env, pytools; `packages/sdk`; `packages/dashboard` |
+| `packages/hub` | the daemon (serial, links, registry, jobs, OTA, bench modules: camera, audio, CSI, scale, power, fixture; `src/app-host`: the apps a hub runs, through a runner, systemd's units or the hub's own child processes, design apps-a2; `src/peers`: the link between the hubs of one network, the ops, jobs, files and firmware it passes on, the registry it replicates, and the events and live streams it relays, design multi-hub-m2) |
+| `packages/cli` | `fr` and `fr mcp`; `packages/host`: doctor, IDF env, pytools; `packages/sdk` (`/app`: `startApp()` for hub apps); `packages/dashboard` |
+| `apps/` | example hub apps (`fr app new`, `fr app dev`, `fr app deploy`; [apps/README.md](apps/README.md)) |
 | `packages/time` | the temporal core (vendored wasm and binding, `time.lock`), its readings and layouts: `fr time`, the `time_*` ops |
 | `tests/` | `e2e/` gate scenarios, `sim/` virtual fleet, `spikes/` |
 | `docs/` | `spec/` (start at its README), `design/`, `user-manual.md` |

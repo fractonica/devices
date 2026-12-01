@@ -265,9 +265,21 @@ export function toolResult(r: Result, op?: string): CallToolResult {
 
 /**
  * Secret files (design c6 D11: client_generate's token.ts) never reach the agent: their content becomes a
- * note to write them from a terminal, where `fr codegen client` saves them 0600 without printing them.
+ * note to write them from a terminal, where `fr codegen client` saves them 0600 without printing them. The same for
+ * the variables an answer names as `secret` (app_dev_env's FR_APP_TOKEN).
  */
 export function redactSecrets(r: Result): Result {
+  const named = r.data as { env?: unknown; secret?: unknown } | null | undefined;
+  if (r.ok && named && typeof named.env === 'object' && named.env !== null && Array.isArray(named.secret)) {
+    // app_dev_env (design apps-a2 D2): the variables of a dev run, the `/app` token among them, named in `secret`.
+    const env = { ...(named.env as Record<string, unknown>) };
+    for (const k of named.secret) {
+      if (typeof k === 'string' && k in env) {
+        env[k] = '(secret, not shown over MCP: `fr app dev <dir>` in a terminal passes it to the app)';
+      }
+    }
+    return { ...r, data: { ...named, env } };
+  }
   const data = r.data as { files?: unknown } | null | undefined;
   if (!r.ok || !data || !Array.isArray(data.files) || !data.files.some((f) => (f as { secret?: unknown })?.secret === true)) {
     return r;

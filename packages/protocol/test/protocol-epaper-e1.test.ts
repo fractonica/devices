@@ -79,8 +79,10 @@ describe('fr.display 1.3 (design epaper-e1 D2)', () => {
 
 describe('EPAPER-1 ops (design epaper-e1 D9)', () => {
   it('adds four device ops at the end, on `fr display image|html|text|refresh`, and moves REGISTRY_HASH', () => {
-    expect(OPS).toHaveLength(136);
-    expect(OPS.slice(-4).map((o) => o.name)).toEqual(NAMES);
+    // APPS-2's two ops came after (protocol-apps-a2.test.ts).
+    const ops = OPS.filter((o) => !/^app_(dev_env|logs_wait)$/.test(o.name));
+    expect(ops).toHaveLength(136);
+    expect(ops.slice(-4).map((o) => o.name)).toEqual(NAMES);
     expect(PAPER_OPS.map((o) => o.name)).toEqual(NAMES);
     expect(findOp('display_image')).toMatchObject({ target: 'device', kind: 'command', tier: 'mutate', files: { in: ['file'] }, cli: { path: ['display', 'image'], positional: ['device', 'file'] } });
     expect(findOp('display_html')).toMatchObject({ target: 'device', kind: 'command', tier: 'mutate', cli: { path: ['display', 'html'], positional: ['device'] } });
@@ -90,8 +92,8 @@ describe('EPAPER-1 ops (design epaper-e1 D9)', () => {
       expect(findOp(n)!.summary.length, n).toBeLessThan(1000);
     }
     // EPAPER-1's own pins, before FACE-1 renamed the clock ops (protocol-face-f1.test.ts pins the current ones).
-    expect(registryInputsHashOf(beforeRtc(OPS) as readonly OpDef[])).toBe('daf7db1a4752');
-    expect(registryHashOf(beforeRtc(OPS) as readonly OpDef[])).toBe('5f28136596ac');
+    expect(registryInputsHashOf(beforeRtc(ops) as readonly OpDef[])).toBe('daf7db1a4752');
+    expect(registryHashOf(beforeRtc(ops) as readonly OpDef[])).toBe('5f28136596ac');
     expect(REGISTRY_HASH).not.toBe('5f28136596ac');
   });
 

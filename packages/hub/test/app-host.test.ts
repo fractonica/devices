@@ -1,5 +1,6 @@
 // Apps as systemd units (design uno-q-services, UNOQ-2): app_upload chunks, the app_deploy job, app_list, app_env,
 // app_stop/start and app_remove, with systemd faked (FR_APP_FAKE_SYSTEMD) and FR_HOME and the unit folder in a temp dir.
+// The same ops with the hub's own runner, on real processes, are in app-runner-hub.test.ts (design apps-a2 D1).
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -9,6 +10,8 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { APP_CHUNK_MAX_BYTES, findOp } from '../../protocol/src/index.ts';
+import { NO_CURSOR, parseJournalPage } from '../src/app-host/runner-systemd.ts';
+import { appRunner, runnerKind } from '../src/app-host/runner.ts';
 import type { HubContext } from '../src/context.ts';
 import { openDb } from '../src/db.ts';
 import { JobRunner } from '../src/jobs.ts';
@@ -46,9 +49,10 @@ function app(dir: string, manifest: Record<string, unknown>): string {
 
 beforeAll(() => {
   work = mkdtempSync(join(tmpdir(), 'fr-apps-'));
-  for (const k of ['FR_HOME', 'FR_APP_FAKE_SYSTEMD', 'FR_APP_UNIT_DIR', 'FR_APP_CHECK_MS']) {
+  for (const k of ['FR_HOME', 'FR_APP_FAKE_SYSTEMD', 'FR_APP_UNIT_DIR', 'FR_APP_CHECK_MS', 'FR_APP_RUNNER']) {
     saved[k] = process.env[k];
   }
+  delete process.env.FR_APP_RUNNER;
   process.env.FR_HOME = join(work, 'home');
   process.env.FR_APP_FAKE_SYSTEMD = '1';
   process.env.FR_APP_UNIT_DIR = join(work, 'units');
@@ -82,6 +86,10 @@ describe('apps on a hub with systemd', () => {
     expect(r.status).toBe('completed');
     const v = r.result as Record<string, unknown>;
     expect(v).toMatchObject({ name: 'hello-web', kind: 'web', port: 8100, state: 'active', env: [], env_missing: ['GREETING'] });
+    // Where systemd is, it is the runner, and the app has a unit (design apps-a2 D1).
+    expect(v).toMatchObject({ runner: 'systemd', unit: 'fr-app-hello-web.service' });
+    expect(runnerKind()).toBe('systemd');
+    expect(appRunner().kind).toBe('systemd');
 
     const unit = readFileSync(join(work, 'units', 'fr-app-hello-web.service'), 'utf8');
     expect(unit).toContain('ExecStart=/bin/sh -c "exec node index.js"');
@@ -130,6 +138,32 @@ describe('apps on a hub with systemd', () => {
     await expect(call('app_env', { name: 'hello-web', set: ['FR_X=1'] })).rejects.toThrow(/set by the hub/);
     const after = await call<{ env: string[] }>('app_env', { name: 'hello-web', unset: ['EXTRA'] });
     expect(after.env).toEqual(['GREETING']);
+  });
+
+  it("gives a dev run the deployed app's variables (app_dev_env)", async () => {
+    const dev = await call<{ env: Record<string, string>; port: number; runner: string; deployed: boolean; state: string }>('app_dev_env', { name: 'hello-web', kind: 'web' });
+    expect(dev).toMatchObject({ port: 8100, runner: 'systemd', deployed: true, state: 'active' });
+    expect(dev.env).toMatchObject({ FR_APP: 'hello-web', FR_HUB_URL: 'ws://127.0.0.1:7520/app', FR_APP_TOKEN: 'test-token', NODE_ENV: 'development', PORT: '8100' });
+    expect(dev.env.GREETING).toBeUndefined(); // settings are never in an answer
+  });
+
+  it('follows a unit\'s journal by its cursor (app_logs_wait)', async () => {
+    // journalctl -o short-iso --show-cursor: the entries, then the cursor after the last one.
+    const out = [
+      '-- Boot 0123456789abcdef0123456789abcdef --',
+      '2026-12-01T10:00:00+0300 uriel fr-app-hello-web[518]: hello-web on port 8100',
+      '2026-12-01T10:00:01+0300 uriel fr-app-hello-web[518]: -- not a marker, a line of the app',
+      '-- cursor: s=0639a1;i=2f;b=17c0;m=4d2;t=62a1b2c3;x=9f',
+      '',
+    ].join('\n');
+    expect(parseJournalPage(out)).toEqual({
+      lines: ['2026-12-01T10:00:00+0300 uriel fr-app-hello-web[518]: hello-web on port 8100', '2026-12-01T10:00:01+0300 uriel fr-app-hello-web[518]: -- not a marker, a line of the app'],
+      cursor: 's=0639a1;i=2f;b=17c0;m=4d2;t=62a1b2c3;x=9f',
+    });
+    expect(parseJournalPage('-- No entries --\n')).toEqual({ lines: [], cursor: null });
+    // With systemd faked there is no journal: no lines, and a cursor that says so.
+    expect(await call('app_logs_wait', { name: 'hello-web' })).toEqual({ name: 'hello-web', lines: [], next: NO_CURSOR });
+    expect(await call('app_logs_wait', { name: 'hello-web', after: 's=0639a1;i=2f', wait_s: 0 })).toEqual({ name: 'hello-web', lines: [], next: 's=0639a1;i=2f' });
   });
 
   it('removes an app but keeps its data and settings unless purged', async () => {

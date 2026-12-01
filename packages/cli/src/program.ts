@@ -1,8 +1,8 @@
 // `fr`: the Fractonica CLI's full program (main.ts loads it for every command but `fr time`). Op commands are generated
 // from the operation registry; `doctor`, `gen`, `time` and `hub start|stop|restart` run locally without a hub (spec 09
 // §9.5). `fr mcp`, `fr serial lease|monitor`,
-// `fr codegen client`, `fr display window` (design m2-c5-display D6) and `fr audio record|play|tone` (design
-// audio-a1 D9) are hand-written in their own modules (design c6 §3.3).
+// `fr codegen client`, `fr display window` (design m2-c5-display D6), `fr audio record|play|tone` (design
+// audio-a1 D9) and `fr app deploy|dev|logs|new` (design apps-a2) are hand-written in their own modules (design c6 §3.3).
 
 import { resolve as resolvePath } from 'node:path';
 
@@ -21,6 +21,7 @@ import { genAll, genFirmware } from './gen.ts';
 import { compactHub, restartHub, startHub, stopHub } from './hub.ts';
 import type { CliKit } from './kit.ts';
 import { addAppDeployCommand } from './app-deploy.ts';
+import { addAppDevCommands, APP_CLI_OPS } from './app-dev.ts';
 import { addMcpCommand } from './mcp.ts';
 import { cliExitCode, renderChecks, renderResult } from './render.ts';
 import { addSerialCommands, SERIAL_OPS } from './serial.ts';
@@ -378,7 +379,7 @@ hub
   .action(async () => emit(await compactHub(), 'hub_compact'));
 
 // Ops whose commands are hand-written (design c6 §3.3) get none generated. The time ops are computed locally (time.ts).
-const handWritten = new Set<string>([...SERIAL_OPS, ...CODEGEN_CLIENT_OPS, ...AUDIO_CLI_OPS, ...CSI_CLI_OPS, ...LOCAL_TIME_OPS]);
+const handWritten = new Set<string>([...SERIAL_OPS, ...CODEGEN_CLIENT_OPS, ...AUDIO_CLI_OPS, ...CSI_CLI_OPS, ...APP_CLI_OPS, ...LOCAL_TIME_OPS]);
 addTimeCommands(program, { json: isJson, exit });
 for (const op of OPS) {
   if (!handWritten.has(op.name)) {
@@ -404,6 +405,7 @@ addDisplayWindowCommand(group(['display']), kit);
 addAudioCommands(group(['audio']), kit);
 addCsiCommands(group(['csi']), kit);
 addAppDeployCommand(group(['app']), kit);
+addAppDevCommands(group(['app']), kit);
 addMcpCommand(program, kit);
 
 program.addHelpText(

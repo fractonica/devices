@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { CATALOG, CATALOG_HASH, encodeMember } from '@fractonica/protocol/gen';
 
-import { findOp, OPS, REGISTRY_HASH, REGISTRY_INPUTS_HASH } from '../src/index.ts';
+import { findOp, type OpDef, OPS, REGISTRY_HASH, REGISTRY_INPUTS_HASH, registryHashOf, registryInputsHashOf } from '../src/index.ts';
 
 describe('fr.face 1.0 (design face-f1 D2)', () => {
   const cap = () => CATALOG.capabilities.find((c) => c.name === 'fr.face')!;
@@ -89,8 +89,12 @@ describe('fr.clock renamed fr.rtc (design face-f1 D11)', () => {
   });
 
   it('moves the registry and the catalog', () => {
-    expect(REGISTRY_INPUTS_HASH).toBe('5447150e8a9b');
-    expect(REGISTRY_HASH).toBe('e50fc03cf302');
+    // FACE-1's own pins, before APPS-2 added two ops (protocol-apps-a2.test.ts pins the current ones).
+    const ops = OPS.filter((o) => !/^app_(dev_env|logs_wait)$/.test(o.name)) as readonly OpDef[];
+    expect(registryInputsHashOf(ops)).toBe('5447150e8a9b');
+    expect(registryHashOf(ops)).toBe('e50fc03cf302');
+    expect(REGISTRY_HASH).not.toBe('e50fc03cf302');
+    expect(REGISTRY_INPUTS_HASH).not.toBe('5447150e8a9b');
     // FACE-1 first 0xd7e86b68; the keys and sounds (D18, D19) 0xc76ae4a2; then 0x4ba4b62a; PIXELS-1 (fr.pixels) since.
     expect(CATALOG_HASH).toBe(0x29cf473b);
   });

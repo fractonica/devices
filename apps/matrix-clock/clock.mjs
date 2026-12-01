@@ -1,18 +1,18 @@
-// matrix-clock: a Fractonica worker (fr app deploy apps/matrix-clock). It shows the time on a 13x8 LED matrix through
+// matrix-clock: a Fractonica worker (fr app dev apps/matrix-clock, fr app deploy apps/matrix-clock). It shows the time on a 13x8 LED matrix through
 // the hub, like any app driving any device: the device's `matrix` instance (fr.display) gets clear and text commands.
 // The matrix fits two digits, so it shows the hours, then the minutes with a dot in the corner.
 // Settings (fr app env matrix-clock --set NAME=value): DEVICE (default uriel), TZ (e.g. Europe/Istanbul; default: the
 // board's time zone, timedatectl set-timezone).
-import { connect } from '@fractonica/sdk';
+import { startApp } from '@fractonica/sdk/app';
 
-const hub = await connect({ url: process.env.FR_HUB_URL, token: process.env.FR_APP_TOKEN });
-hub.on('error', (e) => console.error('hub:', e.message ?? e));
+const app = await startApp();
+const hub = app.hub;
 const device = hub.devices.byAlias(process.env.DEVICE ?? 'uriel');
 console.log(`matrix-clock: showing the time on ${device.alias} (TZ ${process.env.TZ ?? 'UTC'})`);
 
 let showMinutes = false;
 let last = '';
-setInterval(async () => {
+const tick = setInterval(async () => {
   if (!device.online) {
     return;
   }
@@ -35,3 +35,4 @@ setInterval(async () => {
     console.error('matrix:', e.message ?? e);
   }
 }, 2000);
+app.onStop(() => clearInterval(tick));

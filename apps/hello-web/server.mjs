@@ -1,15 +1,15 @@
-// hello-web: a Fractonica web app (fr app deploy apps/hello-web). It serves on PORT, which the hub gives it, and reads
-// the hub's devices through @fractonica/sdk (provided by the hub: no npm install), connected with the hub's URL and
-// app token from its environment (FR_HUB_URL, FR_APP_TOKEN).
+// hello-web: a Fractonica web app (fr app dev apps/hello-web to work on it, fr app deploy apps/hello-web to run it on a
+// hub). startApp() reads what the hub gives it (its port, the hub's URL and app token) and connects; the hub's devices
+// come through @fractonica/sdk (provided by the hub: no npm install).
 //   GET /             a page listing the devices, refreshed every few seconds
 //   GET /api/devices  the same as JSON
 import { createServer } from 'node:http';
 import { hostname, uptime } from 'node:os';
 
-import { connect } from '@fractonica/sdk';
+import { startApp } from '@fractonica/sdk/app';
 
-const hub = await connect({ url: process.env.FR_HUB_URL, token: process.env.FR_APP_TOKEN });
-hub.on('error', (e) => console.error('hub:', e.message ?? e));
+const app = await startApp();
+const hub = app.hub;
 
 const devices = () =>
   hub.devices.all().map((d) => ({
@@ -38,7 +38,7 @@ ${devices()
   .join('')}
 </html>`;
 
-createServer((req, res) => {
+const server = createServer((req, res) => {
   if (req.url === '/api/devices') {
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ devices: devices() }, null, 1));
   } else if (req.url === '/' || req.url?.startsWith('/?')) {
@@ -46,4 +46,6 @@ createServer((req, res) => {
   } else {
     res.writeHead(404, { 'content-type': 'text/plain' }).end('not found\n');
   }
-}).listen(Number(process.env.PORT ?? 8100), () => console.log(`hello-web on port ${process.env.PORT}`));
+});
+server.listen(app.port, () => console.log(`hello-web on port ${app.port}`));
+app.onStop(() => server.close());

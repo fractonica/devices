@@ -137,7 +137,7 @@ import { PORTS_OPS } from './ops/ports.ts';
 import { POWER_OPS } from './ops/power.ts';
 import { WIRING_OPS } from './ops/wiring.ts';
 import { STORAGE_OPS } from './ops/storage.ts';
-import { APP_HOST_OPS } from './ops/app-host.ts';
+import { APP_DEV_OPS, APP_HOST_OPS } from './ops/app-host.ts';
 import { CLOCK_OPS } from './ops/clock.ts';
 import { INVENTORY_OPS, MULTI_HUB_OPS, REGISTRY_OPS } from './ops/registry.ts';
 import { SCALE_OPS } from './ops/scale.ts';
@@ -563,6 +563,8 @@ export const OPS = [
   ...PEER_OPS,
   // EPAPER-1 (design epaper-e1 D9): pictures, pages and text on a 1-bit panel, and the e-paper refresh.
   ...PAPER_OPS,
+  // APPS-2 (design apps-a2): app_dev_env (the variables of `fr app dev`), app_logs_wait (an app's log, followed).
+  ...APP_DEV_OPS,
 ] as const;
 
 export type OpName = (typeof OPS)[number]['name'];

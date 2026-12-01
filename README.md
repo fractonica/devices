@@ -29,7 +29,7 @@ hardware/    boards, drivers, parts, wiring guides; bench/bench.example.yaml (an
 schema/      protocol, registry and capabilities (the source of truth), golden vectors (generated)
 packages/    TypeScript: protocol, codegen, sdk, host, hub, cli, dashboard (with the Bench page: wiring guides,
              parts), time (the temporal core's wasm build)
-apps/        example apps for a Linux hub (fr app deploy)
+apps/        example apps a hub runs (fr app new, fr app dev, fr app deploy)
 tests/       e2e and HIL gate scenarios (opt-in, need boards), the virtual-fleet sim
 tools/       host-test.mjs (host C++ suite), pytools (esptool sidecar)
 plugin/      the Claude Code plugin (fr mcp, skills)
