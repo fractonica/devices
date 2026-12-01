@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tap race</title>
+<style>
+  :root {
+    --bg: #0b0f17; --card: #151b26; --line: #263041; --text: #e5e7eb; --muted: #8b95a5;
+    --ok: #34d399; --warn: #fbbf24; --bad: #f87171; --accent: #60a5fa;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, -apple-system, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 16px; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: .02em; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--card); color: var(--muted); font-size: 13px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--bad); flex: none; }
+  .dot.on { background: var(--ok); }
+  .dot.mid { background: var(--warn); }
+  .card { background: var(--card); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  .stage { border-radius: 10px; background: #0e131c; min-height: 150px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 16px; transition: background .08s; }
+  .stage .big { font-size: clamp(34px, 9vw, 64px); font-weight: 800; letter-spacing: .02em; line-height: 1.1; overflow-wrap: anywhere; }
+  .stage .small { color: var(--muted); margin-top: 6px; min-height: 1.4em; }
+  .stage.go { background: #0f3d26; }
+  .stage.armed .big { color: var(--warn); }
+  .stage.go .big { color: var(--ok); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .controls { margin-top: 12px; }
+  button { font: inherit; border: 0; border-radius: 8px; padding: 9px 16px; background: #243044; color: var(--text); cursor: pointer; min-height: 40px; }
+  button:hover:not(:disabled) { background: #2d3b53; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: #1d4ed8; }
+  button.primary:hover:not(:disabled) { background: #2563eb; }
+  button.go { background: #047857; font-weight: 700; }
+  button.go:hover:not(:disabled) { background: #059669; }
+  button.small { padding: 5px 10px; min-height: 30px; font-size: 13px; }
+  kbd { font: 12px ui-monospace, monospace; background: #0b0f17; border-radius: 4px; padding: 1px 5px; color: var(--muted); }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+  .opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  input, select { font: inherit; color: var(--text); background: #0e131c; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; min-width: 0; }
+  input[type=color] { padding: 2px; height: 34px; width: 48px; }
+  .players { display: flex; flex-direction: column; gap: 8px; }
+  .player { display: grid; grid-template-columns: 10px 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; background: #0e131c; border-radius: 8px; }
+  .swatch { width: 10px; align-self: stretch; border-radius: 3px; }
+  .player .name { font-weight: 600; }
+  .player .meta { color: var(--muted); font-size: 13px; }
+  .player.win { outline: 2px solid currentColor; }
+  .tag { font-size: 12px; padding: 1px 7px; border-radius: 999px; background: #243044; color: var(--muted); }
+  .tag.ok { color: var(--ok); } .tag.warn { color: var(--warn); } .tag.bad { color: var(--bad); }
+  .pick { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 10px; align-items: center; padding: 8px 10px; background: #0e131c; border-radius: 8px; margin-bottom: 6px; }
+  .pick .fields { grid-column: 2 / 4; display: flex; gap: 8px; }
+  .pick .fields input[type=text] { flex: 1; }
+  .err { color: var(--bad); min-height: 1.3em; font-size: 14px; margin-top: 6px; }
+  .log { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; max-height: 340px; overflow-y: auto; }
+  .log div { padding: 2px 0; border-bottom: 1px solid #1b2230; overflow-wrap: anywhere; }
+  .log .t { color: var(--muted); margin-right: 8px; }
+  .log .good { color: var(--ok); } .log .badl { color: var(--bad); } .log .win { color: var(--warn); font-weight: 700; }
+  .hint { color: var(--muted); font-size: 13px; }
+  @media (max-width: 520px) { main { padding: 12px; } .controls button { flex: 1 1 40%; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Tap race</h1>
+    <span class="pill"><span class="dot" id="linkDot"></span><span id="linkText">connecting</span></span>
+    <span class="pill" id="hubText"></span>
+  </header>
+
+  <section class="card">
+    <div class="stage" id="stage"><div class="big" id="big">…</div><div class="small" id="small"></div></div>
+    <div class="row controls">
+      <button class="primary" id="arm">Arm</button>
+      <button class="go" id="go">Go <kbd>space</kbd></button>
+      <button id="random">Random go</button>
+      <button id="reset">Reset</button>
+    </div>
+    <div class="err" id="roundErr"></div>
+    <details>
+      <summary>Round options</summary>
+      <div class="opts">
+        <label>False start
+          <select id="optFalse"><option value="lockout">locks the player out</option><option value="ignore">is ignored</option></select></label>
+        <label>Decision window (ms)<input id="optWindow" type="number" min="0" max="1000" value="80"></label>
+        <label>Timeout after go (ms, 0 none)<input id="optTimeout" type="number" min="0" max="600000" value="0"></label>
+        <label>Winner's light
+          <select id="optLight"><option>solid</option><option>blink</option><option>breathe</option><option>none</option></select></label>
+        <label>Light for (ms, 0 until reset)<input id="optLightMs" type="number" min="0" max="600000" value="5000"></label>
+        <label>Winner's sound
+          <select id="optSound"><option>buzz</option><option>beep</option><option>none</option></select></label>
+      </div>
+    </details>
+  </section>
+
+  <section class="card">
+    <div class="row" style="justify-content: space-between; margin-bottom: 10px;">
+      <h2 style="margin: 0;">Players</h2>
+      <button class="small" id="choose">Choose players</button>
+    </div>
+    <div class="players" id="players"></div>
+    <div id="editor" hidden>
+      <p class="hint">Tick the devices that play, in order. Every device on the hub with a button is listed.</p>
+      <div id="candidates"></div>
+      <div class="row"><button class="primary small" id="save">Save players</button><button class="small" id="cancel">Cancel</button></div>
+      <div class="err" id="editErr"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="row" style="justify-content: space-between; margin-bottom: 8px;">
+      <h2 style="margin: 0;">Log</h2>
+      <button class="small" id="clear">Clear</button>
+    </div>
+    <div class="log" id="log"></div>
+  </section>
+  <p class="hint">The API: <a style="color: var(--accent)" href="/v1/docs">/v1/docs</a> · the client library: <a style="color: var(--accent)" href="/client/tap-race-client.mjs">tap-race-client.mjs</a></p>
+</main>
+
+<script type="module">
+import { TapRaceClient } from '/client/tap-race-client.mjs';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+const race = new TapRaceClient(`${proto}://${location.host}/v1`, { name: 'test page' });
+let state = null;
+let randomTimer = null;
+let cue = false;
+
+const player = (id) => state?.players.find((p) => p.id === id);
+const pname = (id) => { const p = player(id); return p ? `P${id} ${p.label}` : `P${id}`; };
+const ms = (v) => (v == null ? '' : `${v >= 0 ? '+' : ''}${v.toFixed(1)} ms`);
+const WHY = {
+  false_start: 'false start', locked_out: 'locked out', not_eligible: 'not in this round', not_armed: 'no round armed',
+  after_decision: 'after the decision', repeat: 'a repeat',
+};
+const NO_WIN = { timeout: 'nobody pressed in time', false_starts: 'everyone false-started', reset: 'reset', restarted: 'the app restarted' };
+
+function log(html, cls = '') {
+  const d = document.createElement('div');
+  const t = new Date();
+  d.innerHTML = `<span class="t">${t.toLocaleTimeString([], { hour12: false })}.${String(t.getMilliseconds()).padStart(3, '0')}</span><span class="${cls}">${html}</span>`;
+  $('log').prepend(d);
+  while ($('log').children.length > 300) $('log').lastChild.remove();
+}
+
+function options() {
+  const light = $('optLight').value;
+  return {
+    false_start: $('optFalse').value,
+    window_ms: Number($('optWindow').value),
+    timeout_ms: Number($('optTimeout').value),
+    light: light === 'none' ? 'none' : { effect: light, ms: Number($('optLightMs').value) },
+    sound: $('optSound').value,
+  };
+}
+
+async function act(fn, errEl = $('roundErr')) {
+  errEl.textContent = '';
+  try { return await fn(); } catch (e) { errEl.textContent = e.message; return null; }
+}
+
+function stopRandom() { if (randomTimer) { clearTimeout(randomTimer); randomTimer = null; } }
+
+/** The cue: shown as go is sent (never before it). */
+function sendGo() {
+  const round = state?.round?.id;
+  const p = race.go(round);
+  cue = true;
+  render();
+  return act(() => p);
+}
+
+$('arm').onclick = () => { stopRandom(); act(() => race.arm(options())); };
+$('go').onclick = () => { stopRandom(); sendGo(); };
+$('reset').onclick = () => { stopRandom(); act(() => race.reset()); };
+$('random').onclick = async () => {
+  stopRandom();
+  const r = await act(() => race.arm(options()));
+  if (!r) return;
+  const wait = 2000 + Math.random() * 3000;
+  randomTimer = setTimeout(() => { randomTimer = null; if (state?.round?.id === r.round && state.round.phase === 'armed') sendGo(); }, wait);
+};
+$('clear').onclick = () => { $('log').innerHTML = ''; };
+document.addEventListener('keydown', (e) => {
+  if (e.target.closest('input, select, textarea') || e.repeat) return;
+  if (e.code === 'Space') { e.preventDefault(); if (state?.round?.phase === 'armed') { stopRandom(); sendGo(); } }
+});
+
+// Choosing players
+let picks = [];
+$('choose').onclick = async () => {
+  const devices = await act(() => race.devices(), $('editErr'));
+  if (!devices) { $('editor').hidden = false; return; }
+  const current = state?.players ?? [];
+  picks = devices.map((d) => {
+    const cur = current.find((p) => p.device === d.device);
+    return { d, on: Boolean(cur), order: cur ? cur.id : 99, label: cur?.label ?? d.alias, color: cur?.color ?? null };
+  });
+  renderPicks();
+  $('editor').hidden = false;
+};
+$('cancel').onclick = () => { $('editor').hidden = true; };
+$('save').onclick = async () => {
+  const chosen = picks.filter((p) => p.on).sort((a, b) => a.order - b.order);
+  const r = await act(() => race.setPlayers(chosen.map((p) => ({ device: p.d.device, label: p.label, ...(p.color ? { color: p.color } : {}) }))), $('editErr'));
+  if (r) $('editor').hidden = true;
+};
+const COLORS = ['#ff3b30', '#0a84ff', '#30d158', '#ffd60a', '#bf5af2', '#ff9f0a', '#64d2ff', '#ffffff'];
+function renderPicks() {
+  const box = $('candidates');
+  if (!picks.length) { box.innerHTML = '<p class="hint">No device on the hub has a button.</p>'; return; }
+  box.innerHTML = '';
+  let next = Math.max(0, ...picks.filter((p) => p.on).map((p) => p.order === 99 ? 0 : p.order));
+  picks.forEach((p, i) => {
+    const el = document.createElement('div');
+    el.className = 'pick';
+    const what = [`button ${p.d.button ?? '?'}`, p.d.light ? `light ${p.d.light.inst}` : 'no light', p.d.sound ? `sound ${p.d.sound}` : 'no sound'].join(' · ');
+    el.innerHTML = `<input type="checkbox" ${p.on ? 'checked' : ''} aria-label="plays">
+      <div><div class="name">${esc(p.d.alias)} <span class="tag ${p.d.online ? 'ok' : 'bad'}">${p.d.online ? 'online' : 'offline'}</span></div><div class="meta">${esc(what)}</div></div>
+      <span class="tag">${p.on ? `P${p.order}` : ''}</span>
+      <div class="fields"><input type="text" maxlength="24" value="${esc(p.label)}" aria-label="label"><input type="color" value="${p.color ?? COLORS[i % 8]}" aria-label="colour"></div>`;
+    const [box1, text, color] = el.querySelectorAll('input');
+    box1.onchange = () => { p.on = box1.checked; p.order = p.on ? ++next : 99; if (p.on && !p.color) p.color = color.value; renumber(); renderPicks(); };
+    text.oninput = () => { p.label = text.value; };
+    color.oninput = () => { p.color = color.value; };
+    box.append(el);
+  });
+}
+function renumber() { picks.filter((p) => p.on).sort((a, b) => a.order - b.order).forEach((p, i) => { p.order = i + 1; }); }
+
+// Drawing the state
+function render() {
+  const s = state;
+  if (!s) return;
+  $('hubText').textContent = `v${s.version} · ${s.clients.length} client${s.clients.length === 1 ? '' : 's'}${s.panel.shown ? ' · on the hub’s panel' : ''}`;
+  const r = s.round;
+  const phase = r?.phase ?? 'idle';
+  let big = 'READY', small = '', color = '', cls = '';
+  if (!s.players.length) { big = 'NO PLAYERS'; small = 'choose them below'; color = 'var(--muted)'; }
+  else if (phase === 'idle') { if (!s.ready) { big = 'NOT READY'; small = s.why ?? ''; color = 'var(--warn)'; } else { small = 'arm a round, then go'; color = 'var(--ok)'; } }
+  else if (phase === 'armed') { big = randomTimer ? 'GET READY' : 'ARMED'; small = `round ${r.id}: presses now are false starts`; cls = 'armed'; }
+  else if (phase === 'live') { big = 'GO!'; small = `round ${r.id}`; cls = 'go'; }
+  else if (phase === 'decided' && r.winner) {
+    const p = player(r.winner.player);
+    big = p?.label ?? `player ${r.winner.player}`; color = p?.color ?? '';
+    const fb = r.winner.light ? ` · light ${r.winner.light}, sound ${r.winner.sound}` : '';
+    small = `${(r.winner.reaction_ms / 1000).toFixed(3)} s${r.winner.margin_ms != null ? ` · ahead by ${r.winner.margin_ms} ms` : ''}${fb}`;
+  } else if (phase === 'no_winner') { big = 'NO WINNER'; small = NO_WIN[r.why] ?? r.why ?? ''; color = 'var(--muted)'; }
+  if (phase !== 'armed' && phase !== 'live') cue = false;
+  if (phase === 'armed' && cue) { big = 'GO!'; cls = 'go'; }
+  $('stage').className = `stage ${cls}`;
+  $('big').textContent = big;
+  $('big').style.color = color;
+  $('small').textContent = small;
+  $('arm').disabled = !s.players.length;
+  $('random').disabled = !s.players.length;
+  $('go').disabled = phase !== 'armed';
+  $('reset').disabled = !r;
+  $('players').innerHTML = s.players.length ? '' : '<p class="hint">No players yet: choose them.</p>';
+  for (const p of s.players) {
+    const el = document.createElement('div');
+    const win = r?.winner?.player === p.id;
+    el.className = `player${win ? ' win' : ''}`;
+    el.style.color = win ? p.color : '';
+    const fs = r?.false_starts?.includes(p.id);
+    const status = p.ready ? ['ok', 'ready'] : p.online ? ['warn', p.why] : ['bad', p.why ?? 'offline'];
+    el.innerHTML = `<div class="swatch" style="background:${esc(p.color)}"></div>
+      <div><div class="name" style="color:var(--text)">P${p.id} ${esc(p.label)} <span class="tag ${status[0]}">${esc(status[1])}</span>${fs ? ' <span class="tag bad">false start</span>' : ''}</div>
+      <div class="meta">${esc(p.alias)} · button ${esc(p.button ?? '?')} · ${p.light ? `light ${esc(p.light)}` : 'no light'} · ${p.sound ? `sound ${esc(p.sound)}` : 'no sound'}</div></div>
+      <button class="small">Test</button>`;
+    el.querySelector('button').onclick = () => act(() => race.test(p.id).then((t) => log(`${esc(pname(p.id))}: test, light ${t.light}, sound ${t.sound}`)));
+    $('players').append(el);
+  }
+}
+
+race.on('connection', ({ connected }) => {
+  $('linkDot').className = `dot${connected ? ' on' : ''}`;
+  $('linkText').textContent = connected ? 'connected' : 'reconnecting';
+  log(connected ? 'connected to tap-race' : 'lost the link: reconnecting', connected ? 'good' : 'badl');
+  if (connected) { state = race.state; render(); }
+});
+setInterval(() => { if (race.connected && race.rttMs != null) $('linkText').textContent = `connected · ${race.rttMs} ms`; }, 2000);
+race.on('state', (s) => { state = s; render(); });
+race.on('armed', (m) => log(`round ${m.round} armed: players ${m.players.join(', ')}; a false start ${m.options.false_start === 'lockout' ? 'locks out' : 'is ignored'}`));
+race.on('go', (m) => log(`round ${m.round}: go`, 'good'));
+race.on('press', (m) => {
+  const extra = [m.replayed ? 'replayed' : '', m.late ? 'late' : '', m.earlier_than_winner ? 'EARLIER THAN THE WINNER' : ''].filter(Boolean).join(', ');
+  log(`${esc(pname(m.player))} pressed ${ms(m.reaction_ms)} ${m.counted ? '· counts' : `· ${WHY[m.why] ?? m.why}`}${extra ? ` (${extra})` : ''}`, m.counted ? '' : 'badl');
+});
+race.on('false_start', (m) => log(`${esc(pname(m.player))}: false start${m.locked_out ? ', out of this round' : ''}`, 'badl'));
+race.on('winner', (m) => log(`${esc(pname(m.player))} wins in ${m.reaction_ms.toFixed(1)} ms${m.margin_ms != null ? `, ahead of ${esc(pname(m.second))} by ${m.margin_ms.toFixed(1)} ms` : ''} (decided ${m.decided_ms.toFixed(1)} ms after its press arrived)`, 'win'));
+race.on('feedback', (m) => log(`${esc(pname(m.player))}: light ${m.light}, sound ${m.sound}, ${m.ms} ms after the decision`, m.light === 'ok' || m.light === 'none' ? 'good' : 'badl'));
+race.on('no_winner', (m) => log(`round ${m.round}: no winner (${NO_WIN[m.why] ?? m.why})`));
+</script>
+</body>
+</html>

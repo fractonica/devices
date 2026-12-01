@@ -1,0 +1,2 @@
+# Where server.mjs keeps its players when run by hand without DATA_DIR
+data/

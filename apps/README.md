@@ -138,3 +138,4 @@ differs, and `fr app ls` says which (`runner`):
 |---|---|
 | [hello-web](hello-web) | A page and a JSON API listing the hub's devices, live |
 | [matrix-clock](matrix-clock) | A worker driving a device: the time on the UNO Q's LED matrix. `TZ` sets the time zone |
+| [tap-race](tap-race) | Who pressed first after the signal: players are devices with a button, a client arms and says go, and only the winner's device lights and sounds. A WebSocket API for any client, a test page, and the UNO Q's panel |

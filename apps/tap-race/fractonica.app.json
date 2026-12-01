@@ -1,0 +1,8 @@
+{
+  "name": "tap-race",
+  "kind": "web",
+  "start": "node server.mjs",
+  "port": 8310,
+  "description": "who pressed first after the signal: lights and sounds only the winner's button",
+  "version": "0.2.0"
+}
