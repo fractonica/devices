@@ -2,7 +2,7 @@
 // runner an app's view names, and the REGISTRY_HASH they move.
 import { describe, expect, it } from 'vitest';
 
-import { APP_DEV_OPS, APP_HOST_OPS, APP_RUNNERS, AppViewSchema, findOp, MAX_WAIT_S, OPS, REGISTRY_HASH, REGISTRY_INPUTS_HASH } from '../src/index.ts';
+import { APP_DEV_OPS, APP_HOST_OPS, APP_RUNNERS, AppViewSchema, findOp, MAX_WAIT_S, type OpDef, OPS, REGISTRY_HASH, registryHashOf, registryInputsHashOf } from '../src/index.ts';
 
 const NAMES = ['app_dev_env', 'app_logs_wait'];
 
@@ -28,8 +28,10 @@ const VIEW = {
 
 describe('APPS-2 ops (design apps-a2 §5)', () => {
   it('adds two read ops at the end, on `fr app dev` and `fr app logs-wait`, and moves REGISTRY_HASH', () => {
-    expect(OPS).toHaveLength(138);
-    expect(OPS.slice(-2).map((o) => o.name)).toEqual(NAMES);
+    // WIRING-2 adds device_pins after them (protocol-wiring-w2.test.ts).
+    const ops = OPS.filter((o) => o.name !== 'device_pins') as readonly OpDef[];
+    expect(ops).toHaveLength(138);
+    expect(ops.slice(-2).map((o) => o.name)).toEqual(NAMES);
     expect(APP_DEV_OPS.map((o) => o.name)).toEqual(NAMES);
     expect(findOp('app_dev_env')).toMatchObject({ target: 'hub', kind: 'query', tier: 'read', cli: { path: ['app', 'dev'] } });
     expect(findOp('app_logs_wait')).toMatchObject({ target: 'hub', kind: 'wait', tier: 'read', cli: { path: ['app', 'logs-wait'], positional: ['name'] } });
@@ -38,8 +40,9 @@ describe('APPS-2 ops (design apps-a2 §5)', () => {
     }
     // The ops before them keep their inputs: APP_HOST_OPS is still the ten of UNOQ-2.
     expect(APP_HOST_OPS).toHaveLength(10);
-    expect(REGISTRY_INPUTS_HASH).toBe('c16263281979');
-    expect(REGISTRY_HASH).toBe('534060f1fbfe');
+    expect(registryInputsHashOf(ops)).toBe('c16263281979');
+    expect(registryHashOf(ops)).toBe('534060f1fbfe');
+    expect(REGISTRY_HASH).not.toBe('534060f1fbfe');
   });
 
   it('checks the inputs', () => {

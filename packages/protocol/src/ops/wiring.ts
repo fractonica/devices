@@ -7,7 +7,8 @@
 
 import { z } from 'zod';
 
-import { op } from './common.ts';
+import { ManifestPinSchema } from '../types.ts';
+import { deviceSel, op } from './common.ts';
 
 /** A part's category (design D1). */
 export const PART_CATEGORIES = ['power', 'passive', 'semiconductor', 'actuator', 'sensor', 'display', 'board', 'module', 'cell', 'misc'] as const;
@@ -169,6 +170,52 @@ export type PartShow = z.infer<typeof PartShowSchema>;
 export const PartStockResultSchema = z.looseObject({ part: z.string(), value: z.string().nullable(), qty: z.number().int(), location: z.string().nullable(), note: z.string().nullable() });
 export type PartStockResult = z.infer<typeof PartStockResultSchema>;
 
+/**
+ * Where device_pins read a device's pins (design wiring-w2 D2): `build`, the manifest of the firmware it runs;
+ * `profile`, its profile as the checkout has it now (the build it runs predates pins in manifests, or this hub did not
+ * build it); `none`, neither (a Linux node, or a profile the checkout lacks).
+ */
+export const PIN_SOURCES = ['build', 'profile', 'none'] as const;
+export type PinSource = (typeof PIN_SOURCES)[number];
+
+/** One instance of device_pins: its capability, its bind and its GPIOs. */
+export const PinInstanceSchema = z.looseObject({
+  name: z.string(),
+  port: z.number().int(),
+  cap: z.string(),
+  driver: z.string().nullable(),
+  bind: z.string().nullable(),
+  pins: z.array(ManifestPinSchema),
+});
+export type PinInstance = z.infer<typeof PinInstanceSchema>;
+
+export const DevicePinsSchema = z.looseObject({
+  device_id: z.string(),
+  alias: z.string(),
+  source: z.enum(PIN_SOURCES),
+  /** Why the source is not the running build, in a sentence; null with `build`. */
+  note: z.string().nullable(),
+  /** The running firmware's fw_id (prefix) and the artifact it matched; null when not known. */
+  fw_id: z.string().nullable(),
+  build_id: z.string().nullable(),
+  profile: z.string().nullable(),
+  board: z.string().nullable(),
+  /** The board file's name for it, e.g. "ESP32-C3 Super Mini". */
+  board_name: z.string().nullable(),
+  instances: z.array(PinInstanceSchema),
+  /** Pins the board itself uses for the build beside the instances: the T-LAT test pin, the battery sense. */
+  board_pins: z.array(z.looseObject({ gpio: z.number().int(), role: z.string() })),
+  /** The board's header rows, pin 1 first: a GPIO number or a pin name (5V, GND); {} when its file records none. */
+  headers: z.record(z.string(), z.array(z.union([z.number().int(), z.string()]))),
+  /** How sure the board file is of its headers (H, M, L); null when it does not say. */
+  headers_confidence: z.string().nullable(),
+  /** The board's free pins (pins.free) that no instance and no board pin uses. */
+  free: z.array(z.number().int()),
+  /** With source `profile`: the instances whose name, port, capability or driver differ between the profile and what the device runs. */
+  drift: z.array(z.string()),
+});
+export type DevicePins = z.infer<typeof DevicePinsSchema>;
+
 /** Step ids from an op's input: an array as given, or the CLI's words (spaces or commas). */
 export function parseStepList(steps: readonly string[] | string): string[] {
   const list = typeof steps === 'string' ? steps.split(/[\s,]+/) : [...steps];
@@ -305,3 +352,23 @@ export const WIRING_OPS = [
 ] as const;
 
 export type WiringOpName = (typeof WIRING_OPS)[number]['name'];
+
+/**
+ * WIRING-2 (design wiring-w2 D2): the pins a device's firmware uses, for its page's Wiring and its instruments. Spread
+ * at the end of OPS; the handler is packages/hub/src/wiring/pins.ts.
+ */
+export const DEVICE_PINS_OPS = [
+  op({
+    name: 'device_pins',
+    target: 'device',
+    kind: 'query',
+    tier: 'read',
+    summary:
+      "Which GPIO each instance of a device uses (design wiring-w2): from the manifest of the firmware it runs (source build), else from its profile in the hub's checkout (source profile, with a note and the instances that differ), with each pin's role (the driver's field: sda, ain1, out), the board's header rows and the free pins left. Source none for firmware this hub knows no profile of (a Linux node). Example: fr devices pins cam-esp32-2.",
+    input: z.object({ device: deviceSel }),
+    output: DevicePinsSchema,
+    cli: { path: ['devices', 'pins'], positional: ['device'] },
+  }),
+] as const;
+
+export type DevicePinsOpName = (typeof DEVICE_PINS_OPS)[number]['name'];

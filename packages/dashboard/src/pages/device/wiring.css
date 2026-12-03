@@ -1,0 +1,190 @@
+/*
+ * wiring.css - the device's Wiring page (page-wiring.tsx) and the pins line of its instruments (the Overview's rows,
+ * an instrument page under its caption). Tokens only. Classes `dev-wiring-` and `dev-wired`.
+ * Two columns from 1000 px (instruments and GPIOs; the board's headers and the guides), one below. The header rows
+ * stand side by side as on the board, pin 1 at the top; a position in use is lit, a free one says so.
+ */
+
+.dev-wiring {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+}
+
+.dev-wiring-source {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.dev-wiring-from {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  margin: 0;
+  color: var(--c-ash);
+}
+
+.dev-wiring-board {
+  color: var(--c-bone);
+}
+
+.dev-wiring-note {
+  margin: 0;
+  max-width: 72ch;
+  font-size: var(--fs-earth);
+  line-height: 19px;
+  color: var(--c-ash);
+}
+
+.dev-wiring-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--sp-5) var(--sp-6);
+  align-items: start;
+}
+
+@media (max-width: 999.98px) {
+  .dev-wiring-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.dev-wiring-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+
+/* an instrument's pins: each GPIO in bone with the driver's word in ash; they wrap, right-aligned in a row, or stack in
+   one column, or two for a long list */
+.dev-wiring-pins {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px var(--sp-3);
+}
+
+.dev-wiring-pins[data-stack='one'] {
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.dev-wiring-pins[data-stack='two'] {
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  justify-items: end;
+}
+
+.dev-wiring-pin {
+  white-space: nowrap;
+}
+
+.dev-wiring-gpio {
+  color: var(--c-bone);
+  font-variant-numeric: tabular-nums;
+}
+
+.dev-wiring-role {
+  color: var(--c-ash);
+}
+
+.dev-wiring-free {
+  color: var(--c-lumen-mid);
+  font-variant-numeric: tabular-nums;
+}
+
+/* the board's header rows, side by side as on the board */
+.dev-wiring-headers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: var(--sp-4) var(--sp-5);
+}
+
+.dev-wiring-header-name {
+  margin: 0 0 var(--sp-2);
+  color: var(--c-ash);
+}
+
+.dev-wiring-slots {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dev-wiring-slot {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  min-height: 30px;
+  padding: 5px 0;
+  border-bottom: var(--hair) solid var(--c-etch1);
+  font-size: var(--fs-data);
+  color: var(--c-ash);
+}
+
+.dev-wiring-pos {
+  flex: none;
+  width: 2.5ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.dev-wiring-label {
+  flex: none;
+  min-width: 8ch;
+  font-variant-numeric: tabular-nums;
+}
+
+.dev-wiring-who {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.dev-wiring-slot[data-used] .dev-wiring-label {
+  color: var(--c-bone);
+}
+
+.dev-wiring-slot[data-used] .dev-wiring-who {
+  color: var(--c-lumen);
+}
+
+.dev-wiring-slot[data-used] {
+  border-bottom-color: var(--c-lumen-dim);
+}
+
+.dev-wiring-slot[data-free] .dev-wiring-who {
+  color: var(--c-lumen-mid);
+}
+
+/* the Overview's row: the pins after the capability's word */
+.dev-rung-pins {
+  color: var(--c-bone);
+}
+
+/* an instrument's page: the line under its caption, what it is wired to and the way to the Wiring page */
+.dev-wired {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2) var(--sp-3);
+  margin: calc(var(--sp-2) * -1) 0 0;
+  color: var(--c-ash);
+}
+
+.dev-wired .dev-wiring-pins {
+  justify-content: flex-start;
+}
+
+.dev-wired-more {
+  color: var(--c-ash);
+  transition: color 200ms linear;
+}
+
+.dev-wired-more:hover {
+  color: var(--c-lumen);
+}

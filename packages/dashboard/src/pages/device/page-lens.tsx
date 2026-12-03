@@ -1,6 +1,6 @@
 // /devices/$id/$instance (DEVICE-SPEC §1.4): one instrument's page. The frame, the instrument strip (its siblings in
 // port order, the current one in lumen; ←/→ move along it), a caption line (the capability's word · port · traits in
-// words), the device's presence when it cannot take commands, then the registry's panel (panels.ts). Builder PAGE owns
+// words), the GPIOs it is wired to (design wiring-w2 D3, pins.tsx WiredLine), the device's presence when it cannot take commands, then the registry's panel (panels.ts). Builder PAGE owns
 // it. SEAM: usePanelProps is how every CapPanelProps is built (the Overview's rows use it too).
 //
 // An fr.node, fr.ota or fr.diag instance is not an instrument: its URL goes to Engineering › Commands at it. An
@@ -19,7 +19,9 @@ import { captionWords } from '../../state/instruments.ts';
 import { Bead, EmptyState, engrave, Pending, SubNav } from '../../ui/index.ts';
 import { DeviceFrame } from './frame.tsx';
 import { type CapPanelProps, panelFor } from './panels.ts';
+import { WiredLine } from './pins.tsx';
 import { NOT_INSTRUMENTS, useInstrumentRows } from './use-instruments.ts';
+import { useDevicePins } from './use-pins.ts';
 
 export { NOT_INSTRUMENTS };
 
@@ -96,6 +98,7 @@ function arrows(e: KeyboardEvent<HTMLDivElement>) {
 function Lens({ detail, name }: { detail: DeviceDetail; name: string }) {
   const navigate = useNavigate();
   const { instances, rows, instruments, pending } = useInstrumentRows(detail);
+  const pins = useDevicePins(detail);
   const own = rows.find((r) => r.inst.name === name && NOT_INSTRUMENTS.includes(r.inst.cap));
   useEffect(() => {
     if (own) {
@@ -149,6 +152,7 @@ function Lens({ detail, name }: { detail: DeviceDetail; name: string }) {
       <p className="dev-caption caps" data-caption="">
         {engrave(captionWords(row.inst))}
       </p>
+      <WiredLine alias={detail.alias} instance={name} pins={pins.byInstance.get(name)} fromProfile={pins.view?.source === 'profile'} />
       {panelFor(row.inst.cap).saysPresence ? null : <PresenceLine detail={detail} />}
       {row.cap ? <LensBody detail={detail} inst={row.inst} cap={row.cap} instances={instances} /> : <CatalogMissing cap={row.inst.cap} />}
     </>

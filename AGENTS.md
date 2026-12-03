@@ -126,8 +126,10 @@ The dashboard (`packages/dashboard`, stage 4) is drawn in the site's Astrolabe l
   `src/state/*`: pure logic, tested in node (`words.ts` is the one vocabulary for states, `checks.ts` the doctor
   checks, `ports.ts` the ports). `src/api`, `runtime.ts`, `hooks.ts`: the tested plumbing (reconnect, resume, jobs).
   `src/app.tsx`: the routes (hash history; old paths redirect).
-- **The device page** is four sub-pages in one frame (`pages/device/frame.tsx`: INSTRUMENTS · ACTIVITY · FACTS ·
-  ENGINEERING) plus one page per instrument (`page-lens.tsx`, `/devices/$id/$instance`). An instrument is drawn by its
+- **The device page** is five sub-pages in one frame (`pages/device/frame.tsx`: INSTRUMENTS · WIRING · ACTIVITY ·
+  FACTS · ENGINEERING) plus one page per instrument (`page-lens.tsx`, `/devices/$id/$instance`). WIRING
+  (`page-wiring.tsx`) and the pins on each instrument row and page (`pins.tsx`, `state/pins.ts`) come from
+  `device_pins` ([design wiring-w2](docs/design/wiring-w2.md)). An instrument is drawn by its
   capability's panel from the registry `pages/device/panels.ts` (`Lens`, `Headline`, `Quick?`, `covers?`):
   `panels/camera/*`, `panels/led.tsx`, `panels/display.tsx` (an e-paper panel adds `pages/device/epaper.tsx` with `state/epaper.ts`), `panels/stepper.tsx`, `panels/buzzer.tsx`, `panels/haptic.tsx` (with `state/haptic.ts`), else `panels/generic.tsx`. A new purpose-built panel goes
   there; `CapPanelProps` is built only by `usePanelProps`. Words and units of a capability's members live in

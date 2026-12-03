@@ -4,6 +4,7 @@
 //   /                      pages/hub.tsx        HubPage
 //   /devices               pages/devices.tsx    DevicesPage
 //   /devices/$id           pages/device.tsx     DevicePage        (an alias or a device id: its instruments; ?log=1 → activity)
+//   /devices/$id/wiring    pages/device/page-wiring.tsx   DeviceWiringPage   (which GPIO each instrument uses)
 //   /devices/$id/activity  pages/device/page-activity.tsx DeviceActivityPage (events; ?log=1 opens the log)
 //   /devices/$id/facts     pages/device/page-facts.tsx    DeviceFactsPage    (link, time, build, registry)
 //   /devices/$id/engineering  page-engineering.tsx        DeviceEngineeringPage (diagnostics, commands, raw)
@@ -31,6 +32,7 @@ const DeviceActivityPage = lazyRouteComponent(() => import('./pages/device/page-
 const DeviceEngineeringPage = lazyRouteComponent(() => import('./pages/device/page-engineering.tsx'), 'DeviceEngineeringPage');
 const DeviceFactsPage = lazyRouteComponent(() => import('./pages/device/page-facts.tsx'), 'DeviceFactsPage');
 const DeviceLensPage = lazyRouteComponent(() => import('./pages/device/page-lens.tsx'), 'DeviceLensPage');
+const DeviceWiringPage = lazyRouteComponent(() => import('./pages/device/page-wiring.tsx'), 'DeviceWiringPage');
 const DevicesPage = lazyRouteComponent(() => import('./pages/devices.tsx'), 'DevicesPage');
 const LivePage = lazyRouteComponent(() => import('./pages/live.tsx'), 'LivePage');
 const ProvisionPage = lazyRouteComponent(() => import('./pages/provision.tsx'), 'ProvisionPage');
@@ -65,6 +67,7 @@ const routeTree = root.addChildren([
   }),
   // the device's sub-pages (DEVICE-SPEC §1.1); the static words rank above $instance, and no instance may take one
   // (pages/device/frame.tsx RESERVED_SEGMENTS)
+  createRoute({ getParentRoute: parent, path: '/devices/$id/wiring', component: DeviceWiringPage }),
   createRoute({ getParentRoute: parent, path: '/devices/$id/activity', component: DeviceActivityPage }),
   createRoute({ getParentRoute: parent, path: '/devices/$id/facts', component: DeviceFactsPage }),
   createRoute({ getParentRoute: parent, path: '/devices/$id/engineering', component: DeviceEngineeringPage }),

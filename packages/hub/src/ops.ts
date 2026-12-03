@@ -36,6 +36,7 @@ import { isDeviceId, registryOf, resolvePort } from './registry/hub.ts';
 import { REGISTRY_HANDLERS } from './registry/ops.ts';
 import { POWER_HANDLERS } from './power/ops.ts';
 import { WIRING_HANDLERS } from './wiring/ops.ts';
+import { DEVICE_PINS_HANDLERS } from './wiring/pins.ts';
 import { STORAGE_HANDLERS } from './storage/ops.ts';
 import { APP_HOST_HANDLERS } from './app-host/ops.ts';
 import { CLOCK_HANDLERS } from './clock/ops.ts';
@@ -619,4 +620,6 @@ export const HANDLERS: Record<OpName, Handler> = {
   ...CLOCK_HANDLERS,
   // The hubs' link, step 2.1 (design multi-hub-m2): network_admit, hub_name_set, hub_peers.
   ...PEER_HANDLERS,
+  // WIRING-2 (design wiring-w2 D2): device_pins.
+  ...DEVICE_PINS_HANDLERS,
 };

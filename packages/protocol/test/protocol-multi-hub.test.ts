@@ -11,7 +11,7 @@ import { decodeNodeHubsGetResult, decodeNodeHubsSetArgs, encodeNodeHubsGetResult
 import { beforeRtc } from './before-rtc.ts';
 
 /** The ops as they were here, before the hubs' link added its three (design multi-hub-m2; protocol-peers.test.ts). */
-const m1 = beforeRtc(OPS).filter((o) => !/^network_admit$|^hub_(name_set|peers)$|^haptic_tap$|^display_(image|html|text|refresh)$|^app_(dev_env|logs_wait)$/.test(o.name));
+const m1 = beforeRtc(OPS).filter((o) => !/^network_admit$|^hub_(name_set|peers)$|^haptic_tap$|^display_(image|html|text|refresh)$|^app_(dev_env|logs_wait)$|^device_pins$/.test(o.name));
 const hashOf = (ops: readonly { name: string; input: z.ZodType }[]) =>
   createHash('sha256')
     .update(JSON.stringify(ops.map((o) => [o.name, z.toJSONSchema(o.input)])))

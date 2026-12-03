@@ -108,7 +108,7 @@ const PANELS: Readonly<Record<string, [string, number][]>> = { 'c3o-pad': [['ole
 /** CSI-1 (design csi-c1 D9): the pads gained fr.radio_tx `tx` after their other ports (c6-pad-mono did not). */
 const TX: Readonly<Record<string, [string, number][]>> = { 'c3o-pad': [['tx', 4]], 'c6-pad': [['tx', 3]], 's3l-pad': [['tx', 4]] };
 /** c6-pad's tx instance as the manifest has it (design csi-c1 D9: no bind, no config, no traits). */
-const C6_TX = { name: 'tx', port: 3, cap: 'fr.radio_tx', cap_id: 10, version: '1.0', driver: 'espnow_tx', config: {}, traits: {} };
+const C6_TX = { name: 'tx', port: 3, cap: 'fr.radio_tx', cap_id: 10, version: '1.0', driver: 'espnow_tx', config: {}, traits: {}, pins: [] };
 
 describe('the M1 profiles', () => {
   it.each(PROFILES)('%s generates against the committed slots.lock without changing it', (p) => {
@@ -146,6 +146,8 @@ describe('the M1 profiles', () => {
           driver: 'button_gpio',
           config: { debounce_ms: 20, long_press_ms: 600, multi_press_gap_ms: 250, multi_press_max: 2 },
           traits: { long_press: true, multi_press_max: 2 },
+          bind: 'buttons.boot',
+          pins: [{ gpio: 9, role: 'gpio' }],
         },
         {
           name: 'status',
@@ -156,6 +158,8 @@ describe('the M1 profiles', () => {
           driver: 'led_ws2812',
           config: { max_brightness: 64 },
           traits: { color: 'rgb', dimmable: true },
+          bind: 'leds.rgb',
+          pins: [{ gpio: 8, role: 'gpio' }],
         },
         C6_TX,
       ],
@@ -710,6 +714,8 @@ describe('the HIL fixture profile (design m2-c1-hil D5)', () => {
       driver: 'fixture_gpio',
       config: { drive: 'open_drain', decode: 'level', pull: 'none', cap_ms: 15000, flush_us: 2000 },
       traits: { drive: 'open_drain', decode: 'level' },
+      bind: 'gpio.42',
+      pins: [{ gpio: 42, role: 'gpio' }],
     });
     expect(r.manifest.caps.find((c) => c.name === 'ch6')).toMatchObject({ driver: 'fixture_ws2812_rx', traits: { drive: 'none', decode: 'ws2812' } });
     expect(r.manifest.caps.find((c) => c.name === 'ch8')?.config.pull).toBe('up');
@@ -1062,6 +1068,8 @@ describe('fr.analog_in and c3o-analog (design m2-c3-inputs D3, D4)', () => {
       driver: 'adc_oneshot',
       config: { sample_hz: 200, report_hz: 20, deadband: 512, filter: 'ema', min_mv: 0, max_mv: 2500, hysteresis: 1024, thresholds: [16384, 32768, 49152] },
       traits: { resolution_bits: 12, full_scale_mv: 2500 },
+      bind: 'gpio.3',
+      pins: [{ gpio: 3, role: 'gpio' }],
     });
     expect(r.instances.analog).toEqual({ bind: 'gpio.3', pins: [3], driverConfig: { gpio: 3 } });
     const cpp = file(r, 'fr_board/fr_board.cpp');
@@ -2026,7 +2034,7 @@ describe('CSI-1: the C5 target, doit-espc5-32 and c5d-csi (design csi-c1 D1, D3,
     for (const [p, port] of [['c3o-pad', 4], ['c6-pad', 3], ['s3l-pad', 4], ['s3t-pad', 4]] as const) {
       const r = generateFirmware({ sourceDir: ROOT, profile: p, outDir: join(tmpdir(), 'unused'), write: false, model: MODEL });
       expect(r.slotsLockChanged, p).toBe(false);
-      expect(r.manifest.caps.at(-1), p).toEqual({ name: 'tx', port, cap: 'fr.radio_tx', cap_id: 10, version: '1.0', driver: 'espnow_tx', config: {}, traits: {} });
+      expect(r.manifest.caps.at(-1), p).toEqual({ name: 'tx', port, cap: 'fr.radio_tx', cap_id: 10, version: '1.0', driver: 'espnow_tx', config: {}, traits: {}, pins: [] });
     }
   });
 });
@@ -2605,5 +2613,49 @@ describe('HAPTIC-1: a solenoid and a vibration motor on c3s-stepper, LEDC channe
       y.config.channel.default = 3;
     });
     expect(issuesOf(() => loadDriver(dir, 'haptic_ledc')).map((i) => i.message)).toEqual(['from: ledc_channel is a u8 with no default: codegen hands the channel']);
+  });
+});
+
+// ---- WIRING-2: the pins of each instance in the build manifest (design wiring-w2 D1) ----
+
+describe('WIRING-2: the manifest says which GPIO each instance uses (design wiring-w2 D1)', () => {
+  const caps = (p: string) => generateFirmware({ sourceDir: ROOT, profile: p, outDir: join(tmpdir(), 'unused'), write: false, model: MODEL }).manifest.caps;
+  const of = (p: string, name: string) => caps(p).find((c) => c.name === name)!;
+
+  it('a bare pin, a board entry and a multi-pin bind, in driver.yaml field order', () => {
+    expect(of('e32a-cam', 'matrix')).toMatchObject({ bind: 'gpio.13', pins: [{ gpio: 13, role: 'gpio' }] });
+    expect(of('e32a-cam', 'status')).toMatchObject({ bind: 'leds.red', pins: [{ gpio: 33, role: 'gpio' }] });
+    expect(of('c3s-stepper', 'motor').pins).toEqual([
+      { gpio: 6, role: 'ain1' },
+      { gpio: 5, role: 'ain2' },
+      { gpio: 10, role: 'bin1' },
+      { gpio: 20, role: 'bin2' },
+      { gpio: 7, role: 'sleep' },
+    ]);
+    expect(of('c3s-stepper', 'motor').bind).toBe('{ain1: gpio.6, ain2: gpio.5, bin1: gpio.10, bin2: gpio.20, sleep: gpio.7}');
+  });
+
+  it("a store's pins are the instance's, marked; an optional pin left out is not listed", () => {
+    const cam = of('e32a-cam', 'cam');
+    expect(cam.pins.filter((p) => p.of === 'store')).toEqual([
+      { gpio: 14, role: 'clk', of: 'store' },
+      { gpio: 15, role: 'cmd', of: 'store' },
+      { gpio: 2, role: 'd0', of: 'store' },
+    ]);
+    // reset: null on this board (the sensor's RESET is the module's): no pin
+    expect(cam.pins.map((p) => p.role)).not.toContain('reset');
+    expect(cam.pins).toHaveLength(15 + 3);
+  });
+
+  it('shared bus lines and held chip selects say so', () => {
+    const screen = of('c6l-lcd', 'screen');
+    expect(screen.pins.find((p) => p.role === 'sclk')).toEqual({ gpio: 7, role: 'sclk', shared: true });
+    expect(screen.pins.find((p) => p.role === 'idle_high')).toEqual({ gpio: 4, role: 'idle_high', held: true });
+    expect(of('c6l-lcd', 'card').pins.find((p) => p.role === 'cs')).toEqual({ gpio: 4, role: 'cs' });
+  });
+
+  it('a driver that binds nothing has no bind and no pins', () => {
+    expect(of('c6-pad', 'tx')).not.toHaveProperty('bind');
+    expect(of('c6-pad', 'tx').pins).toEqual([]);
   });
 });

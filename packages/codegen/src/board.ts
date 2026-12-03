@@ -904,6 +904,26 @@ export interface ManifestCap {
   traits: Record<string, JsonScalar>;
   /** The service's store (design camera-c1 D6, §10): its driver and board entry, when the profile names one. */
   store?: { driver: string; bind: string };
+  /** The profile's bind as text (design wiring-w2 D1): `leds.red`, `gpio.13`, `{ain1: gpio.6, ...}`; absent: it binds none. */
+  bind?: string;
+  /** Every GPIO the instance and its store use (design wiring-w2 D1), in driver.yaml field order. */
+  pins: ManifestPin[];
+}
+
+/**
+ * One GPIO of an instance as the build wired it (design wiring-w2 D1): what a person reads on the device page to see
+ * which pin each instrument uses. From the driver's `gpio` and `gpio_mask` fields as resolved for the build.
+ */
+export interface ManifestPin {
+  gpio: number;
+  /** The driver field that names it, e.g. ain1, sda, out, sense; `gpio` for a driver with one pin. */
+  role: string;
+  /** `store`: a pin of the instance's store (its card slot), not of its own driver. */
+  of?: 'store';
+  /** Held at a fixed level by the driver, not driven or read: another device's chip select (a gpio_mask field). */
+  held?: true;
+  /** A bus line other instances may claim too (a `shared_bus` field: a shared SPI clock). */
+  shared?: true;
 }
 
 /** fr_manifest.json, which `fr build` copies into the artifact manifest (`caps`). */
@@ -3019,8 +3039,40 @@ function buildManifest(inp: Inputs, model: Model, insts: ResolvedInstance[]): Fi
       config: Object.fromEntries(i.capConfig.map((c) => [c.entry.name, c.value])),
       traits: i.traits,
       ...(i.store ? { store: { driver: i.store.driver.id, bind: i.store.bind } } : {}),
+      ...(i.bind !== NO_BIND ? { bind: i.bind } : {}),
+      pins: manifestPins(i),
     })),
   };
+}
+
+/** The GPIOs of a gpio_mask value (bit n = GPIOn), lowest first. */
+function maskPins(mask: number): number[] {
+  const out: number[] = [];
+  for (let pin = 0; pin < 64 && 2 ** pin <= mask; pin++) {
+    if (Math.floor(mask / 2 ** pin) % 2 === 1) {
+      out.push(pin);
+    }
+  }
+  return out;
+}
+
+/** An instance's pins for the manifest (design wiring-w2 D1): its driver's gpio fields as resolved, then its store's. */
+function manifestPins(i: ResolvedInstance): ManifestPin[] {
+  const of = (config: ResolvedInstance['driverConfig'], store: boolean): ManifestPin[] =>
+    config.flatMap(({ name, field, value }) => {
+      if (typeof value !== 'number') {
+        return [];
+      }
+      const tags = { ...(store ? { of: 'store' as const } : {}), ...(field.shared_bus ? { shared: true as const } : {}) };
+      if (field.type === 'gpio') {
+        return value >= 0 ? [{ gpio: value, role: name, ...tags }] : [];
+      }
+      if (field.type === GPIO_MASK) {
+        return maskPins(value).map((gpio) => ({ gpio, role: name, ...tags, held: true as const }));
+      }
+      return [];
+    });
+  return [...of(i.driverConfig, false), ...(i.store ? of(i.store.driverConfig, true) : [])];
 }
 
 function writeIfChanged(file: string, content: string): void {

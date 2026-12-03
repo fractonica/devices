@@ -485,13 +485,18 @@ export function loadManifest(db: Db, buildId: string): ArtifactManifest {
  * first 6 bytes); null when no such artifact or it predates fr_manifest caps.
  */
 export function manifestCapsByFwPrefix(db: Db, prefix: string): ManifestCap[] | null {
+  return manifestByFwPrefix(db, prefix)?.caps ?? null;
+}
+
+/** The manifest of the newest artifact whose fw_id starts with `prefix`; null when there is none (or its file is gone). */
+export function manifestByFwPrefix(db: Db, prefix: string): ArtifactManifest | null {
   const row = db
     .prepare('SELECT manifest_path FROM artifacts WHERE substr(fw_id, 1, ?) = ? ORDER BY built_at DESC LIMIT 1')
     .get(prefix.length, prefix.toLowerCase()) as { manifest_path: string } | undefined;
   if (!row || !existsSync(row.manifest_path)) {
     return null;
   }
-  return ArtifactManifestSchema.parse(JSON.parse(readFileSync(row.manifest_path, 'utf8'))).caps ?? null;
+  return ArtifactManifestSchema.parse(JSON.parse(readFileSync(row.manifest_path, 'utf8')));
 }
 
 /**

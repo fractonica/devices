@@ -1,9 +1,10 @@
-// DEVICE, route `/devices/$id` (an alias or a device id): the device's Instruments, the first of its four sub-pages
-// (DEVICE-SPEC §1.3; the others are Activity, Facts and Engineering, pages/device/page-*.tsx, all in one frame,
-// pages/device/frame.tsx). One row per instrument, in port order: the port, the instance, the capability's word, its
-// panel's headline and at most one quick control; the whole row opens the instrument's page. Many instances of one
-// capability fold into one group row. Beside the rows, a glance (link, last word, clock, up for) with ALL FACTS ›, and
-// Lately (the device's last three events) with ALL ACTIVITY ›. At phone width the glance comes first.
+// DEVICE, route `/devices/$id` (an alias or a device id): the device's Instruments, the first of its five sub-pages
+// (DEVICE-SPEC §1.3; the others are Wiring, Activity, Facts and Engineering, pages/device/page-*.tsx, all in one
+// frame, pages/device/frame.tsx). One row per instrument, in port order: the port, the instance, the capability's word
+// and the GPIOs it uses (design wiring-w2 D3: device_pins, pinsShort), its panel's headline and at most one quick
+// control; the whole row opens the instrument's page. Many instances of one capability fold into one group row. Beside
+// the rows, a glance (link, last word, clock, up for) with ALL FACTS ›, and Lately (the device's last three events)
+// with ALL ACTIVITY ›. At phone width the glance comes first.
 //
 // A device with one instrument draws that instrument's page here, under the glance; with none, it says why.
 // `?from=<instance>` (an instrument page's back link) scrolls to that row, focuses its link and lights its hairline.
@@ -28,7 +29,10 @@ import { DeviceFrame } from './device/frame.tsx';
 import { CatalogMissing, LensBody, usePanelProps } from './device/page-lens.tsx';
 import { panelFor } from './device/panels.ts';
 import { useInstrumentRows } from './device/use-instruments.ts';
+import { useDevicePins } from './device/use-pins.ts';
+import { pinsShort, type PinView } from '../state/pins.ts';
 import './device.css';
+import './device/wiring.css';
 import './devices.css';
 
 type InstRow = { inst: InstanceView; cap: CatalogCapability | undefined };
@@ -57,16 +61,24 @@ function RungBody({ detail, inst, cap, instances }: { detail: DeviceDetail; inst
   );
 }
 
-/** One instrument's row: the link covers port, name, word and headline; the quick control sits beside it. */
-function Rung({ detail, row, instances, lit }: { detail: DeviceDetail; row: InstRow; instances: readonly InstanceView[]; lit: boolean }) {
+/** One instrument's row: the link covers port, name, word, its GPIOs and headline; the quick control sits beside it. */
+function Rung({ detail, row, instances, lit, pins }: { detail: DeviceDetail; row: InstRow; instances: readonly InstanceView[]; lit: boolean; pins: ReadonlyMap<string, readonly PinView[]> }) {
   const { inst, cap } = row;
   const event = useInstanceFlash(detail.device_id, inst.name);
+  const wired = pinsShort(pins.get(inst.name));
   const link = (
     <Link to="/devices/$id/$instance" params={{ id: detail.alias, instance: inst.name }} className="dev-rung-link" data-rung-link={inst.name}>
       <span className="dev-rung-port">{inst.port}</span>
       <span className="dev-rung-text">
         <span className="dev-rung-name">{inst.name}</span>
-        <span className="dev-rung-word caps">{engrave(capWord(inst.cap))}</span>
+        <span className="dev-rung-word caps">
+          {engrave(capWord(inst.cap))}
+          {wired ? (
+            <span className="dev-rung-pins" data-pins={inst.name}>
+              {` · ${wired}`}
+            </span>
+          ) : null}
+        </span>
       </span>
     </Link>
   );
@@ -86,7 +98,7 @@ function Rung({ detail, row, instances, lit }: { detail: DeviceDetail; row: Inst
 }
 
 /** Many instances of one capability as one row; pressing it unfolds them in place. */
-function GroupRung({ detail, cap, rows, label, instances, from }: { detail: DeviceDetail; cap: string; rows: InstRow[]; label: string; instances: readonly InstanceView[]; from: string | null }) {
+function GroupRung({ detail, cap, rows, label, instances, from, pins }: { detail: DeviceDetail; cap: string; rows: InstRow[]; label: string; instances: readonly InstanceView[]; from: string | null; pins: ReadonlyMap<string, readonly PinView[]> }) {
   const [open, setOpen] = useState(() => rows.some((r) => r.inst.name === from));
   const latest = useLive((s) => {
     let best: { name: string; at: number } | null = null;
@@ -122,7 +134,7 @@ function GroupRung({ detail, cap, rows, label, instances, from }: { detail: Devi
       {open ? (
         <div className="dev-group-members">
           {rows.map((r) => (
-            <Rung key={r.inst.name} detail={detail} row={r} instances={instances} lit={r.inst.name === from} />
+            <Rung key={r.inst.name} detail={detail} row={r} instances={instances} lit={r.inst.name === from} pins={pins} />
           ))}
         </div>
       ) : null}
@@ -215,6 +227,7 @@ function NoInstruments({ detail }: { detail: DeviceDetail }) {
 
 function Overview({ detail, fetchedAt }: { detail: DeviceDetail; fetchedAt: number }) {
   const { instances, instruments, pending, error } = useInstrumentRows(detail);
+  const { byInstance: pins } = useDevicePins(detail);
   const from = ((useSearch({ strict: false }) as Record<string, unknown>).from as string | undefined) ?? null;
   const [lit, setLit] = useState(from);
   useEffect(() => {
@@ -256,9 +269,9 @@ function Overview({ detail, fetchedAt }: { detail: DeviceDetail; fetchedAt: numb
             <div className="dev-rungs">
               {items.map((it) =>
                 it.kind === 'one' ? (
-                  <Rung key={it.row.inst.name} detail={detail} row={it.row} instances={instances} lit={lit === it.row.inst.name} />
+                  <Rung key={it.row.inst.name} detail={detail} row={it.row} instances={instances} lit={lit === it.row.inst.name} pins={pins} />
                 ) : (
-                  <GroupRung key={it.cap} detail={detail} cap={it.cap} rows={it.rows} label={it.label} instances={instances} from={lit} />
+                  <GroupRung key={it.cap} detail={detail} cap={it.cap} rows={it.rows} label={it.label} instances={instances} from={lit} pins={pins} />
                 ),
               )}
             </div>

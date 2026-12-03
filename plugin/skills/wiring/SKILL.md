@@ -35,6 +35,9 @@ When a wiring change moves a pin, change the profile, the guide's connections an
   - `wiring_check {guide?}` (`fr wiring check [id]`): the cross-check against the profile and board.
   - `wiring_step {guide, step, done}` (`fr wiring done|undo <id> <step…>`): the user usually ticks in the app; tick only what the user said is done. A `wiring.step` event fires on every tick, so `wait_for_event` can wait for a section to be finished.
   - `wiring_reset {guide}`, `wiring_reload` (after editing files, no hub restart needed).
+- **A device's pins:** `device_pins {device}` (`fr devices pins <device>`): which GPIO each instance of a device uses
+  now (from its build, else its profile, with a note), the board's header rows and its free pins. Read it before
+  choosing a pin for a new part.
 - **Shopping and parts:**
   - `wiring_shopping {guide?}` (`fr wiring shopping`): what to buy for unfinished guides, minus stock.
   - `part_list {category?, query?}`, `part_show {part}` (`fr parts list|show`).

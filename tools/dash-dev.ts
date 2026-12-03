@@ -29,6 +29,10 @@
 // so display_image, display_text and the dashboard's e-paper block work without a board. SIGUSR1 also makes its next
 // refresh time out (refreshed ok false).
 //
+// The stepper's and the e-paper's build manifests carry their pins as their profiles generate them (design wiring-w2
+// D1), so their Wiring pages read them from the build they run; the camera's manifest predates pins, so its Wiring
+// page reads its profile instead and says so.
+//
 // It prints one JSON line {"url": ..., "home": ...} (and writes the URL to --url-file), then runs until SIGINT or
 // SIGTERM, when it stops the fleet and the hub and removes the temp home.
 
@@ -40,6 +44,7 @@ import { join } from 'node:path';
 
 import { type FleetSpec, simMac } from '@fractonica/protocol';
 
+import { generateFirmware } from '../packages/codegen/src/index.ts';
 import { Fleet, fleetBin, fleetBinExists } from '../tests/sim/lib/fleet.ts';
 import { startPrivateHub } from '../tests/sim/lib/private-hub.ts';
 import { type FakeCamera, startFakeCamera } from './fake-camera.ts';
@@ -137,6 +142,15 @@ await fleet.startNodes({ tcp: hub.node.tcp, udp: hub.node.udp, http: hub.node.ht
 
 type ManifestCap = { name: string; port: number; cap: string; cap_id: number; version: string; driver: string; config: Record<string, unknown>; traits: Record<string, unknown> };
 
+/** The caps with the bind and pins their profile generates (design wiring-w2 D1): a manifest of a WIRING-2 build. */
+function withPins(profile: string, caps: ManifestCap[]): ManifestCap[] {
+  const gen = generateFirmware({ sourceDir: join(import.meta.dirname, '..'), profile, outDir: dir, write: false }).manifest.caps;
+  return caps.map((c) => {
+    const g = gen.find((x) => x.name === c.name);
+    return { ...c, ...(g?.bind ? { bind: g.bind } : {}), pins: g?.pins ?? [] };
+  });
+}
+
 /** The registered image's manifest of `profile` (builds/<build_id>/manifest.json under the temp home), given these caps and traits. */
 function giveManifestCaps(home: string, profile: string, caps: ManifestCap[]): void {
   const find = (dir: string): string | null => {
@@ -183,7 +197,7 @@ try {
     cam = await startFakeCamera({ ...identity(CAM_MAC), hub: hub.node, card: !noCard });
   }
   if (stepper) {
-    giveManifestCaps(hub.home, 'c3s-stepper', [
+    giveManifestCaps(hub.home, 'c3s-stepper', withPins('c3s-stepper', [
       { name: 'boot', port: 1, cap: 'fr.button', cap_id: 1, version: '1.0', driver: 'button_gpio', config: {}, traits: { long_press: true, multi_press_max: 2 } },
       led('status', 2),
       { name: 'motor', port: 3, cap: 'fr.stepper', cap_id: 0x12, version: '1.0', driver: 'drv8833_stepper', config: C3S_STEPPER_CONFIG, traits: { microstep: true } },
@@ -191,16 +205,16 @@ try {
       { name: 'cap', port: 5, cap: 'fr.battery', cap_id: 0x0d, version: '1.0', driver: 'tp4056', config: { ...LIC_CONFIG }, traits: { ...LIC_TRAITS } },
       { name: 'kick', port: 6, cap: 'fr.haptic', cap_id: 0x0e, version: '1.1', driver: 'haptic_ledc', config: { ...KICK_CONFIG }, traits: { ...HAPTIC_TRAITS } },
       { name: 'buzz', port: 7, cap: 'fr.haptic', cap_id: 0x0e, version: '1.1', driver: 'haptic_sdm', config: { ...BUZZ_CONFIG }, traits: { ...HAPTIC_TRAITS } },
-    ]);
+    ]));
     motor = await startFakeStepper({ ...identity(STEP_MAC), hub: hub.node });
   }
   if (epaper) {
     // Design epaper-e1 D11: c6e-paper's boot, status and its 400 x 300 e-paper.
-    giveManifestCaps(hub.home, 'c6e-paper', [
+    giveManifestCaps(hub.home, 'c6e-paper', withPins('c6e-paper', [
       { name: 'boot', port: 1, cap: 'fr.button', cap_id: 1, version: '1.0', driver: 'button_gpio', config: {}, traits: { long_press: true, multi_press_max: 2 } },
       { name: 'status', port: 2, cap: 'fr.led', cap_id: 2, version: '1.0', driver: 'led_ws2812', config: { max_brightness: 32 }, traits: { color: 'rgb', dimmable: true } },
       { name: 'paper', port: 3, cap: 'fr.display', cap_id: 3, version: '1.3', driver: 'ssd1683_spi', config: { ...PAPER_CONFIG }, traits: { ...PAPER_TRAITS } },
-    ]);
+    ]));
     paper = await startFakePaper({ ...identity(PAPER_MAC), hub: hub.node });
   }
 } catch (e) {

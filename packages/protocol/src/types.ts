@@ -236,6 +236,20 @@ export type AppDesc = z.infer<typeof AppDescSchema>;
  */
 export const CapValueSchema = z.union([z.boolean(), z.number(), z.string(), z.array(z.number())]);
 
+/**
+ * One GPIO of an instance as its build wired it (design wiring-w2 D1): the driver field that names it (`gpio` for a
+ * one-pin driver), `of: store` for its store's pins, `held` for a pin only held at a level (another device's chip
+ * select), `shared` for a bus line other instances may claim too.
+ */
+export const ManifestPinSchema = z.looseObject({
+  gpio: z.number().int().min(0).max(63),
+  role: z.string(),
+  of: z.literal('store').optional(),
+  held: z.boolean().optional(),
+  shared: z.boolean().optional(),
+});
+export type ManifestPin = z.infer<typeof ManifestPinSchema>;
+
 /** One capability instance of a build, from the generated fr_manifest.json (design c2 §6). */
 export const ManifestCapSchema = z.looseObject({
   name: z.string(),
@@ -252,6 +266,10 @@ export const ManifestCapSchema = z.looseObject({
    * before C6 builds; null where the traits are unknown.
    */
   traits: z.record(z.string(), CapValueSchema).nullable().optional(),
+  /** The profile's bind as text, e.g. `leds.red`, `gpio.13`; absent for a driver that binds none, and before WIRING-2 builds. */
+  bind: z.string().optional(),
+  /** Every GPIO the instance and its store use (design wiring-w2 D1); absent before WIRING-2 builds. */
+  pins: z.array(ManifestPinSchema).optional(),
 });
 export type ManifestCap = z.infer<typeof ManifestCapSchema>;
 

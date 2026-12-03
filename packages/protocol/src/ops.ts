@@ -135,7 +135,7 @@ import { OTA_OPS } from './ops/ota.ts';
 import { PEER_OPS } from './ops/peers.ts';
 import { PORTS_OPS } from './ops/ports.ts';
 import { POWER_OPS } from './ops/power.ts';
-import { WIRING_OPS } from './ops/wiring.ts';
+import { DEVICE_PINS_OPS, WIRING_OPS } from './ops/wiring.ts';
 import { STORAGE_OPS } from './ops/storage.ts';
 import { APP_DEV_OPS, APP_HOST_OPS } from './ops/app-host.ts';
 import { CLOCK_OPS } from './ops/clock.ts';
@@ -565,6 +565,8 @@ export const OPS = [
   ...PAPER_OPS,
   // APPS-2 (design apps-a2): app_dev_env (the variables of `fr app dev`), app_logs_wait (an app's log, followed).
   ...APP_DEV_OPS,
+  // WIRING-2 (design wiring-w2 D2): device_pins, which GPIO each instance of a device uses.
+  ...DEVICE_PINS_OPS,
 ] as const;
 
 export type OpName = (typeof OPS)[number]['name'];

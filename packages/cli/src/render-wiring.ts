@@ -182,8 +182,59 @@ export function renderPartStock(r: Row): string {
   return `${s(r.part)}${r.value ? ` ${s(r.value)}` : ''}: ${s(r.qty)} on hand${r.location ? ` in ${s(r.location)}` : ''}`;
 }
 
+/** A pin's words: `GPIO13`, with its role when the driver has more than one (`GPIO6 ain1`), and what it is beside. */
+function pinWords(p: Row): string {
+  const tags = [p.of === 'store' ? 'store' : null, p.held ? 'held' : null, p.shared ? 'shared' : null].filter(Boolean);
+  return `GPIO${s(p.gpio)}${p.role && p.role !== 'gpio' ? ` ${s(p.role)}` : ''}${tags.length ? ` (${tags.join(', ')})` : ''}`;
+}
+
+/** `fr devices pins <device>` (design wiring-w2 D2): where they come from, each instance's pins, then by GPIO. */
+export function renderDevicePins(r: Row): string {
+  const out: string[] = [];
+  const from =
+    r.source === 'build' ? `from the build it runs (${s(r.build_id)})` : r.source === 'profile' ? `from its profile ${s(r.profile)} in the checkout` : 'not known';
+  out.push(`${s(r.alias)}: pins ${from}${r.board ? `, board ${s(r.board_name) || s(r.board)}` : ''}`);
+  if (r.note) {
+    out.push(s(r.note));
+  }
+  const drift = strs(r.drift);
+  if (drift.length) {
+    out.push(`! the profile differs from what it runs in: ${drift.join(', ')}`);
+  }
+  const insts = arr(r.instances);
+  if (insts.length) {
+    out.push('');
+    const w = Math.max(...insts.map((i) => s(i.name).length));
+    for (const i of insts) {
+      const pins = arr(i.pins);
+      out.push(`  ${s(i.name).padEnd(w)}  ${s(i.cap).padEnd(12)}  ${pins.length ? pins.map(pinWords).join(', ') : '-'}${i.bind && !/^gpio\.|^\{/.test(s(i.bind)) ? `  (${s(i.bind)})` : ''}`);
+    }
+    const byPin = new Map<number, string[]>();
+    for (const i of insts) {
+      for (const p of arr(i.pins)) {
+        const role = `${p.role && p.role !== 'gpio' ? ` ${s(p.role)}` : ''}${p.of === 'store' ? ' (store)' : ''}`;
+        byPin.set(Number(p.gpio), [...(byPin.get(Number(p.gpio)) ?? []), `${s(i.name)}${role}`]);
+      }
+    }
+    for (const b of arr(r.board_pins)) {
+      byPin.set(Number(b.gpio), [...(byPin.get(Number(b.gpio)) ?? []), `board ${s(b.role)}`]);
+    }
+    out.push('', 'By GPIO:');
+    for (const [gpio, who] of [...byPin].sort((a, b) => a[0] - b[0])) {
+      out.push(`  GPIO${gpio}`.padEnd(9) + who.join(', '));
+    }
+  }
+  const free = Array.isArray(r.free) ? (r.free as number[]) : [];
+  if (r.source !== 'none') {
+    out.push('', `Free: ${free.length ? free.map((f) => `GPIO${f}`).join(', ') : 'none'}`);
+  }
+  return out.join('\n');
+}
+
 export function wiringRenderer(op: string): ((r: Row) => string) | null {
   switch (op) {
+    case 'device_pins':
+      return renderDevicePins;
     case 'wiring_list':
       return renderWiringList;
     case 'wiring_show':
