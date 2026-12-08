@@ -1,7 +1,7 @@
 # APPS-2: one way to make, run and deploy an app, on any hub
 
 > **As built (2026-12-01): approved "Yes, build it" the same day, built and checked here (§10); the Mac's hub runs it
-> since the same day, the board does not yet; nothing committed.** It changes the app host of UNOQ-2
+> since the same day, the board does not yet.** It changes the app host of UNOQ-2
 > ([uno-q-services.md](uno-q-services.md)) so the Mac's hub runs apps too, and adds a development command. Anything
 > marked *inferred* was not read in code or tried.
 
