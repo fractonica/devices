@@ -13,6 +13,24 @@ export { CivilForm, DateForm, LevelKind, Quarter, Unit } from '../vendor/lib/fra
 export type { Catalogue, Fractonica, FrcDate, Span } from '../vendor/lib/fractonica.js';
 export { inCatalogue, outOfCatalogueText } from './instant.ts';
 export { type NowReading, readNow, type ThresholdView } from './read.ts';
+/** TEMPORARY SHIM (shim-quinary-glyph.ts): the balanced quinary phase glyph, until the core counts and outlines it. */
+export {
+  QUINARY_BOUNDS,
+  QUINARY_BOX_CENTRE,
+  QUINARY_GEOMETRY,
+  QUINARY_STATES,
+  QUINARY_STROKES,
+  quinaryAt,
+  quinaryAtQuarter,
+  quinaryDigits,
+  type QuinaryOdometer,
+  quinaryOutline,
+  type QuinaryOutline,
+  type QuinaryReading,
+  quinaryState,
+  quinarySyncOdometer,
+  SUN_QUINARY_DIGITS,
+} from './shim-quinary-glyph.ts';
 
 /**
  * The core from `source`: a URL (string or URL object) to fractonica.wasm, a fetch Response, or the module's bytes.

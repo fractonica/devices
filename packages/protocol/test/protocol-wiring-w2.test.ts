@@ -2,7 +2,8 @@
 // (device_pins), the pins a build manifest carries, and the REGISTRY_HASH they move.
 import { describe, expect, it } from 'vitest';
 
-import { DEVICE_PINS_OPS, DevicePinsSchema, findOp, ManifestCapSchema, OPS, PIN_SOURCES, REGISTRY_HASH, REGISTRY_INPUTS_HASH } from '../src/index.ts';
+import { DEVICE_PINS_OPS, DevicePinsSchema, findOp, ManifestCapSchema, OPS, PIN_SOURCES, REGISTRY_HASH, registryHashOf, registryInputsHashOf } from '../src/index.ts';
+import { beforeSpec3 } from './before-spec3.ts';
 
 const CAP = { name: 'matrix', port: 4, cap: 'fr.pixels', cap_id: 13, version: '1.0', driver: 'pixels_ws2812', config: {} };
 
@@ -31,8 +32,10 @@ describe('WIRING-2 ops (design wiring-w2 D2)', () => {
     expect(DEVICE_PINS_OPS.map((o) => o.name)).toEqual(['device_pins']);
     expect(findOp('device_pins')).toMatchObject({ target: 'device', kind: 'query', tier: 'read', cli: { path: ['devices', 'pins'], positional: ['device'] } });
     expect(findOp('device_pins')!.summary.length).toBeLessThan(1000);
-    expect(REGISTRY_INPUTS_HASH).toBe('1ab334be6ddf');
-    expect(REGISTRY_HASH).toBe('699ed87a3209');
+    // WIRING-2's own pins, before SPEC 3.0.0's stamps in time_convert's text (protocol-time.test.ts pins the current ones).
+    expect(registryInputsHashOf(beforeSpec3(OPS))).toBe('1ab334be6ddf');
+    expect(registryHashOf(beforeSpec3(OPS))).toBe('699ed87a3209');
+    expect(REGISTRY_HASH).not.toBe('699ed87a3209');
   });
 
   it('a manifest instance may carry its bind and pins; a build before WIRING-2 has neither', () => {

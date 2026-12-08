@@ -276,7 +276,7 @@ An instant in Fractonica notation from the core; in Earth mode its civil transla
 | Prop | Type | |
 |---|---|---|
 | `at` | `bigint \| number \| string \| Date` | Unix µs (an event's `t_hub_us`), an ISO time (an op's `created_at`) |
-| `form` | `'terms' \| 'short' \| 'stamp' \| 'relative'` | `29ι 21λ 3ν` (default) · `δ#3 ε#5 34η 29ι 21λ 3ν` · the whole date · `3λ 2ν ago` / `in 6ι 43λ` |
+| `form` | `'terms' \| 'short' \| 'stamp' \| 'relative'` | `29ι 8λ 8ν` (default) · `δ#2 ε#7 34η 29ι 8λ 8ν` · the whole date · `3λ 2ν ago` / `in 6ι 16λ` |
 | `from`, `finest` | `Unit` | terms' range (default Preon … Blink) |
 | `parts` | `number` | parts of a relative span (2) |
 | `earth` | `'clock' \| 'date-time' \| 'duration' \| 'none'` | the Earth form (default by `form`: `HH:MM:SS.mmm`, the date line, `4 min 1 s ago`) |
@@ -291,7 +291,7 @@ A relative time redraws when its text next changes (the core's `spanNextChange`)
 
 ## Reading, Earth, Caps, engrave
 
-- `<Reading text="ε#5 34η 29ι" className?>`: numerals bone, unit letters and `#` ash. Class `ui-reading` sets the
+- `<Reading text="ε#7 34η 29ι" className?>`: numerals bone, unit letters and `#` ash. Class `ui-reading` sets the
   big Ultralight reading size.
 - `<Earth sign? block?>…</Earth>`: Earth mode only, ⊕-led (`sign={false}` under a ⊕ column heading).
 - `<Caps tone="ash" | "bone" | "lumen">TEXT</Caps>` and `engrave(text)`: capitals with Greek left lowercase.

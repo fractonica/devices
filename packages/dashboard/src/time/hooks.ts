@@ -91,7 +91,7 @@ export function useReading(mode: Mode, opts: ReadingOptions = {}): NowReading | 
 
 /**
  * The present on the core's clock, redrawn when the span of `maxParts` parts between `origin` and now next changes
- * (the core's spanNextChangeSince / spanNextChange): what a relative time ("3λ 2ν ago", "in 6ι 43λ") needs, and
+ * (the core's spanNextChangeSince / spanNextChange): what a relative time ("3λ 2ν ago", "in 6ι 16λ") needs, and
  * nothing more often.
  */
 export function useNowFor(core: Core | null, origin: bigint | null, maxParts = 2): bigint | null {

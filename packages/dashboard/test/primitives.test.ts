@@ -26,7 +26,7 @@ vi.mock('@tanstack/react-router', async () => {
   return { Link: ({ children, to }: { children?: unknown; to: string }) => react.createElement('a', { href: `#${to}` }, children as never) };
 });
 
-/** SPEC vector A: 2026-10-08T12:00:00Z, ε#5 34η 29ι 21λ 3ν. */
+/** SPEC vector A: 2026-10-08T12:00:00Z, ε#7 34η 29ι 8λ 8ν. */
 const A_US = 1_791_460_800_000_000n;
 
 let core: Core;
@@ -58,9 +58,9 @@ describe('instantOf', () => {
 
 describe('fTimeText: the core’s notation, Earth only in Earth mode', () => {
   it('writes the terms, the short letters and the stamp as the core does', () => {
-    expect(ui.fTimeText(core, A_US, null, { earthMode: false })).toEqual({ text: '29ι 21λ 3ν', civil: null });
-    expect(ui.fTimeText(core, A_US, null, { form: 'stamp', earthMode: false }).text).toBe('α#6 β#4 γ#9 δ#3 ε#5 34η 29ι 21λ 3ν');
-    expect(ui.fTimeText(core, A_US, null, { form: 'short', earthMode: false }).text).toMatch(/ε#5 34η 29ι 21λ 3ν$/);
+    expect(ui.fTimeText(core, A_US, null, { earthMode: false })).toEqual({ text: '29ι 8λ 8ν', civil: null });
+    expect(ui.fTimeText(core, A_US, null, { form: 'stamp', earthMode: false }).text).toBe('α#6 β#4 γ#4 δ#2 ε#7 34η 29ι 8λ 8ν');
+    expect(ui.fTimeText(core, A_US, null, { form: 'short', earthMode: false }).text).toBe('δ#2 ε#7 34η 29ι 8λ 8ν');
   });
 
   it('says a relative time as a span, ago or ahead', () => {
@@ -86,7 +86,7 @@ describe('FTime, Earth and Page in the two modes', () => {
     const out = html(
       createElement(ui.Page, { title: 'Live', earth: 'THU 8 OCT 2026' }, createElement(ui.FTime, { at: A_US, form: 'stamp' }), createElement(ui.Earth, null, '12:00:00'), createElement(ui.Row, { label: 'At', value: 'x', earth: '12:00' })),
     );
-    expect(out.replace(/<[^>]+>/g, '')).toContain('29ι 21λ 3ν');
+    expect(out.replace(/<[^>]+>/g, '')).toContain('29ι 8λ 8ν');
     expect(out.replace(/<[^>]+>/g, ' ')).not.toMatch(EARTH);
   });
 

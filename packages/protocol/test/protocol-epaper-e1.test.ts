@@ -24,6 +24,7 @@ import {
 } from '../src/index.ts';
 
 import { beforeRtc } from './before-rtc.ts';
+import { beforeSpec3 } from './before-spec3.ts';
 
 const NAMES = ['display_image', 'display_html', 'display_text', 'display_refresh'];
 
@@ -92,8 +93,8 @@ describe('EPAPER-1 ops (design epaper-e1 D9)', () => {
       expect(findOp(n)!.summary.length, n).toBeLessThan(1000);
     }
     // EPAPER-1's own pins, before FACE-1 renamed the clock ops (protocol-face-f1.test.ts pins the current ones).
-    expect(registryInputsHashOf(beforeRtc(ops) as readonly OpDef[])).toBe('daf7db1a4752');
-    expect(registryHashOf(beforeRtc(ops) as readonly OpDef[])).toBe('5f28136596ac');
+    expect(registryInputsHashOf(beforeSpec3(beforeRtc(ops)) as readonly OpDef[])).toBe('daf7db1a4752');
+    expect(registryHashOf(beforeSpec3(beforeRtc(ops)) as readonly OpDef[])).toBe('5f28136596ac');
     expect(REGISTRY_HASH).not.toBe('5f28136596ac');
   });
 

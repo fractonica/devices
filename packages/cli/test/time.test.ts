@@ -15,7 +15,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const BIN = resolve(HERE, '..', 'bin', 'fr.mjs');
 const MAIN = resolve(HERE, '..', 'src', 'main.ts');
 const ENV = { ...process.env, FR_HUB: 'http://127.0.0.1:9', NO_COLOR: '1', TZ: 'UTC' };
-const A_STAMP = 'α#6 β#4 γ#9 δ#3 ε#5 34η 29ι 21λ 3ν';
+const A_STAMP = 'α#6 β#4 γ#4 δ#2 ε#7 34η 29ι 8λ 8ν';
 
 /** `fr …` through bin/fr.mjs (the fast path runs in that process) or src/main.ts (the dispatcher). */
 function fr(args: string[], via: 'bin' | 'main' = 'bin') {
@@ -36,9 +36,12 @@ describe('fr time', { timeout: 120_000 }, () => {
     for (const via of ['bin', 'main'] as const) {
       const r = fr(['--json', 'time', '--at', '2026-10-08T12:00:00Z'], via);
       expect(r.code, r.err).toBe(0);
-      const env = JSON.parse(r.out) as { ok: boolean; cursor: string; data: { stamp: string; countdowns: { next: { span: string } }[] } };
+      const env = JSON.parse(r.out) as { ok: boolean; cursor: string; data: { stamp: string; countdowns: { glyph: number; next: { span: string } }[]; sun: { glyphs: number[] } } };
       expect(env).toMatchObject({ ok: true, cursor: '', data: { stamp: A_STAMP } });
-      expect(env.data.countdowns[0].next.span).toBe('6ι 43λ');
+      expect(env.data.countdowns[0].next.span).toBe('6ι 16λ');
+      // the quinary glyphs (the TEMPORARY SHIM): the Helion's state, θ's, the Sun's two
+      expect(env.data.countdowns.map((c) => c.glyph)).toEqual([39, 15]);
+      expect(env.data.sun.glyphs).toEqual([17, 10]);
     }
   });
 
@@ -46,7 +49,7 @@ describe('fr time', { timeout: 120_000 }, () => {
     const pure = fr(['time', '--at', '1791460800']);
     expect(pure.code).toBe(0);
     expect(pure.out.split('\n')[0]).toBe(A_STAMP);
-    expect(pure.out).toContain('η  HELION   1 OF 11  END IN   6ι 43λ');
+    expect(pure.out).toContain('η  HELION   1 OF 11  END IN   6ι 16λ');
     expect(pure.out).not.toMatch(/⊕|UTC|OCT|\d:\d\d/);
     const earth = fr(['time', '--at', '1791460800', '--earth']);
     expect(earth.out).toContain('⊕ THU 8 OCT 2026 · 12:00:00 UTC');
@@ -61,11 +64,12 @@ describe('fr time', { timeout: 120_000 }, () => {
     expect(before.data).toMatchObject({ unix_us: '1791460800000000' });
     expect(before.data.rungs).toHaveLength(2);
     expect(fr(['time', 'stamp', '1791460800000ms']).out.split('\n')[0]).toBe(A_STAMP);
-    const parsed = JSON.parse(fr(['--json', 'time', 'parse', 'ε#5 34η', '--context', '1791460800']).out) as { data: { finest: { symbol: string } } };
+    const parsed = JSON.parse(fr(['--json', 'time', 'parse', 'ε#7 34η', '--context', '1791460800']).out) as { data: { finest: { symbol: string }; stamp: string } };
     expect(parsed.data.finest.symbol).toBe('η');
+    expect(parsed.data.stamp).toBe('α#6 β#4 γ#4 δ#2 ε#7 34η 0ι 0λ 0ν');
     const next = fr(['time', 'next', 'helion', '--quarter', 'end', '--count', '2', '--at', '1791460800']);
-    expect(next.out).toContain('α#6 β#4 γ#9 δ#3 ε#5 36η 0ι 0λ 0ν');
-    expect(fr(['time', 'span', '1791460800', '1791464172428000us']).out.split('\n')[0]).toBe('SPAN  +6ι 43λ');
+    expect(next.out).toContain('α#6 β#4 γ#4 δ#2 ε#7 36η 0ι 0λ 0ν');
+    expect(fr(['time', 'span', '1791460800', '1791464172428000us']).out.split('\n')[0]).toBe('SPAN  +6ι 16λ');
     expect(fr(['time', 'sync', '--at', '1791460800']).out).toMatch(/^SOLAR SYNC {2}4\u202f820$/m);
   });
 

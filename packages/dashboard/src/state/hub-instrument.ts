@@ -1,15 +1,18 @@
 // The hub's small instrument (HARDWARE-REVIEW §4 "Screens" 1; DESIGN.md §5): the site's NOW instrument at the phone
 // reference size, focused on the Helion, without the Sun's ring (sol is the clock's, design README "Hub" 5) and
-// without the limb. Every arc is the core's (frc.arcChild, frc.arcPoint, frc.arcSvgPath) and every count, phase and
-// glyph state is read from it (cat.cycleAt, cat.odometerAt, cat.nextThreshold): this module only decides which arcs
-// exist and which of them are lit, as the site's app/drawing/arcs.js, app/instrument/geometry.js and
-// app/instrument/reading.js do, and writes SVG path data. No React here, so it is tested in node.
+// without the limb. Every arc is the core's (frc.arcChild, frc.arcPoint, frc.arcSvgPath) and every count and phase
+// is read from it (cat.cycleAt, cat.nextThreshold): this module only decides which arcs exist and which of them are
+// lit, as the site's app/drawing/arcs.js, app/instrument/geometry.js and app/instrument/reading.js do, and writes SVG
+// path data. The centre glyph is the balanced quinary glyph (48 states) that replaced the core's pair of ternary
+// glyphs: its state and outline come from the TEMPORARY SHIM in @fractonica/time (shim-quinary-glyph.ts: quinaryAt
+// from the core's phase, quinaryOutline), as the site's app/drawing/glyphs.js draws it, until the core has them. No
+// React here, so it is tested in node.
 //
 // Coordinates: SVG user units with the centre at (0, 0), y down, 0 rad at 3 o'clock, clockwise. The component draws
 // it in a viewBox, so the whole instrument scales with its box (marks and type with it, as the site's markScale).
 
 import type { Core } from '@fractonica/time/browser';
-import { isoLocal, LevelKind, Quarter, Unit } from '@fractonica/time/browser';
+import { isoLocal, LevelKind, Quarter, QUINARY_BOUNDS, QUINARY_BOX_CENTRE, quinaryAt, quinaryOutline, Unit } from '@fractonica/time/browser';
 
 type Frc = Core['frc'];
 type Cycle = ReturnType<Core['cat']['cycleAt']>;
@@ -40,9 +43,7 @@ export const REFERENCE = Object.freeze({ R: 102, gap: 9.5, gapMajor: 6.5, depth:
 export const BEZEL_QUARTERS = Object.freeze([Quarter.END, Quarter.PEAK, Quarter.NODE, Quarter.VALLEY]);
 export const BEZEL_FRACTIONS: Readonly<Record<number, number>> = Object.freeze({ [Quarter.END]: 0, [Quarter.PEAK]: 0.25, [Quarter.NODE]: 0.5, [Quarter.VALLEY]: 0.75 });
 
-/** Stems of the centre odometer are this many design units apart (DESIGN.md §6). */
-export const PAIR_PITCH = 5.6;
-/** The odometer's box centre sits this many design units below the centre (the cycle's name stands above it). */
+/** The centre glyph's box centre sits this many design units below the centre (the cycle's name stands above it). */
 const ODOMETER_DROP = 0.4;
 
 /** The level the hub's instrument shows: the Helion, as the site's NOW opens. */
@@ -241,8 +242,8 @@ export interface HubInstrumentReading {
   thresholds: BezelWord[];
   /** The next threshold's quarter, or -1. */
   next: number;
-  /** The focus's two-glyph odometer (glyph state indices), or null. */
-  digits: number[] | null;
+  /** The focus's quinary glyph state, 0..47 (the TEMPORARY SHIM's quinaryAt, from the core's phase), or null. */
+  glyph: number | null;
   /** The focused cycle's own name in the reading style, "34η". */
   name: string;
   ancestors: AncestorRing[];
@@ -286,7 +287,7 @@ export function readHubInstrument(core: Core, t: bigint, focus: number, depth: n
     graduations: { count: frc.factor(focus) * frc.factor(focus + 1), every: frc.factor(focus + 1), lit: -1 },
     thresholds: BEZEL_QUARTERS.map((quarter) => ({ quarter, word: frc.formatQuarter(quarter), at: BEZEL_FRACTIONS[quarter]!, time: '' })),
     next: -1,
-    digits: null,
+    glyph: null,
     name: '',
     ancestors: [],
     changes: [],
@@ -314,10 +315,10 @@ export function readHubInstrument(core: Core, t: bigint, focus: number, depth: n
   reading.graduations.lit = Number(cycle(focus + 2).cycle - own.cycle * BigInt(frc.factor(focus) * frc.factor(focus + 1)));
   const threshold = cat.nextThreshold(t, focus);
   reading.next = threshold.name;
-  const odometer = cat.odometerAt(t, focus, 2, 2);
-  reading.digits = [...odometer.digits];
+  const glyph = quinaryAt(cat, focus, own);
+  reading.glyph = glyph.state;
   reading.name = frc.formatCycleName(focus, own.cycle, true);
-  for (const at of [odometer.nextChange, threshold.time, cycle(focus + 1).end, cycle(focus + 2).end]) {
+  for (const at of [glyph.nextChange, threshold.time, cycle(focus + 1).end, cycle(focus + 2).end]) {
     if (at !== null && at > t) {
       reading.changes.push(at);
     }
@@ -504,11 +505,27 @@ export function pointAt(frc: Frc, radius: number, fraction: number): { x: number
   return frc.arcPoint(ringCarrier(frc, radius), fraction);
 }
 
-/** The centre odometer: one stroke path and one dot path per glyph, centred on (0, u x drop), as DESIGN.md §6 places it. */
-export function odometerInk(frc: Frc, digits: readonly number[], u: number, strokes = 2): { stroke: string; fill: string; lineWidth: number }[] {
-  const first = -(PAIR_PITCH * u * (digits.length - 1)) / 2;
-  const top = u * ODOMETER_DROP - ((3 * strokes - 2.05) / 2) * u;
-  return digits.map((index, i) => frc.glyphSvgPath(frc.glyphFromIndex(index, strokes), { scale: u, x: first + i * PAIR_PITCH * u, y: top }));
+/**
+ * The quinary glyph is drawn as tall as the pair of two-stroke ternary glyphs it replaced (their ink, the dot included,
+ * from the core's bounds): `u` px per unit of the pair (DESIGN.md §6) becomes `u * quinaryScale(frc)` for the glyph, as
+ * the site's glyphs.js does.
+ */
+export function quinaryScale(frc: Frc): number {
+  const pair = frc.glyphBounds(2);
+  return (pair.maxY - pair.minY) / frc.constants.GLYPH_UNIT / (QUINARY_BOUNDS.maxY - QUINARY_BOUNDS.minY);
+}
+
+/**
+ * The centre glyph: its stroke path and its dot path ('' off the falling branch), as tall as the pair it replaced and
+ * centred where it stood (its box centre on (0, drop below the centre), as the site's drawInstrument places it). The
+ * outline is the TEMPORARY SHIM's (quinaryOutline), no core glyph call. `u`: the design's px per unit of the pair.
+ */
+export function quinaryInk(frc: Frc, state: number, u: number): { stroke: string; fill: string; lineWidth: number } {
+  const glyph = u * quinaryScale(frc);
+  const outline = quinaryOutline(state, { u: glyph, x: 0, y: glyph * ODOMETER_DROP - QUINARY_BOX_CENTRE * glyph });
+  const dot = outline.dot;
+  const fill = dot ? `M${f2(dot.x - dot.r)} ${f2(dot.y)}A${f2(dot.r)} ${f2(dot.r)} 0 1 0 ${f2(dot.x + dot.r)} ${f2(dot.y)}A${f2(dot.r)} ${f2(dot.r)} 0 1 0 ${f2(dot.x - dot.r)} ${f2(dot.y)}Z` : '';
+  return { stroke: outline.stroke, fill, lineWidth: outline.lineWidth };
 }
 
 /**

@@ -112,7 +112,7 @@ describe('time.threshold', () => {
       ['θ', 'end', false],
       ['ι', 'end', false],
     ]);
-    expect(fields(atEnd[0])).toMatchObject({ level: 6, depth: 7, unit: 'Helion', cycle: '717211', stamp: 'α#6 β#4 γ#9 δ#3 ε#5 35η 0ι 0λ 0ν' });
+    expect(fields(atEnd[0])).toMatchObject({ level: 6, depth: 7, unit: 'Helion', cycle: '717211', stamp: 'α#6 β#4 γ#4 δ#2 ε#7 35η 0ι 0λ 0ν' });
     expect(atEnd[0].e.type).toBe('time.threshold');
     expect(fields(atEnd[1]).unit).toBeNull();
     // everything before the end was announced too, in time order, and nothing deeper than ι

@@ -135,6 +135,16 @@ export interface Position {
 }
 
 /** frc_cycle_t: one cycle of one level and where an instant sits in it. */
+/** frc_count_t: which cycle of a level is running, counted inside a coarser cycle. */
+export interface Count {
+  /** From 0: cycles of the level completed in the coarser one. */
+  readonly index: bigint;
+  /** Cycles of the level in one whole coarser cycle. */
+  readonly total: bigint;
+  /** As SPEC 15.3 numbers: index + 1 down to the Helion, index for finer levels. */
+  readonly number: bigint;
+}
+
 export interface Cycle {
   readonly level: Level;
   /** The quarter the instant is in (0 when the cycle was asked for by index). */
@@ -421,6 +431,8 @@ export declare class Catalogue {
 
   /** frc_cycle_at (level 0..21) */
   cycleAt(t: Instant, level: Level): Cycle;
+  /** frc_count_at: the running cycle of `level` counted inside the running cycle of `within` (coarser, or itself) */
+  countAt(t: Instant, level: Level, within: Level): Count;
   /** frc_cycle_by_index */
   cycleByIndex(level: Level, cycle: Int64Like): Cycle;
   /** frc_cycle_count */
@@ -576,6 +588,8 @@ export declare class Fractonica {
   parseDate(text: string, context?: FrcDate | null): { readonly date: Required<FrcDate>; readonly finest: Unit };
   /** frc_format_ordinal: "Trifracton" */
   formatOrdinal(n: number): string;
+  /** frc_format_helion_name: the name of the Helion numbered 1..77 in its Nuclide (the date's eta), "Jesse", "Joseph II" */
+  formatHelionName(number: number): string;
   /** frc_format_cycle_name */
   formatCycleName(level: Level, cycle: Int64Like, shortForm?: boolean): string;
 
@@ -584,11 +598,11 @@ export declare class Fractonica {
   spanOfLevel(level: Level): Span;
   /** frc_span_parts */
   spanParts(span: SpanLike, maxParts?: number, keepZeros?: boolean): readonly SpanPart[];
-  /** frc_format_span: "6ι 43λ" */
+  /** frc_format_span: "6ι 16λ" */
   formatSpan(span: SpanLike, maxParts?: number): string;
-  /** frc_format_span_signed: "+6ι 43λ", "−20ι 21λ"; "0ν" and "<0.001ν" unsigned */
+  /** frc_format_span_signed: "+6ι 16λ", "−20ι 8λ"; "0ν" and "<0.001ν" unsigned */
   formatSpanSigned(span: SpanLike, maxParts?: number): string;
-  /** frc_format_span_in_unit: whole units, cut toward zero, "−6 236λ" */
+  /** frc_format_span_in_unit: whole units, cut toward zero, "−2 398λ" */
   formatSpanInUnit(span: SpanLike, unit: Unit): string;
   /** frc_rate_preset */
   ratePreset(i: number): Rate;
@@ -616,7 +630,7 @@ export declare class Fractonica {
   formatLevelInParent(level: Level): string;
   /** frc_format_unit_in_parent: "77 in ε" (not the Alpha) */
   formatUnitInParent(unit: Unit): string;
-  /** frc_format_prefix_factors: "125 125 = 5 · 13 · 5 · 5 · 7 · 11", "1" (level 0) */
+  /** frc_format_prefix_factors: "125 125 = 5 · 5 · 5 · 13 · 7 · 11", "1" (level 0) */
   formatPrefixFactors(level: Level): string;
   /** frc_format_level_in_unit: "58 500ν" */
   formatLevelInUnit(level: Level, unit: number): string;

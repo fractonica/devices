@@ -7,10 +7,10 @@ import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { type Core, loadCore, readNow } from '@fractonica/time';
+import { type Core, loadCore, quinaryAt, readNow } from '@fractonica/time';
 
 const h = vi.hoisted(() => ({ core: null as unknown, mode: 'pure' as 'pure' | 'earth' }));
-/** SPEC vector A: 2026-10-08T12:00:00Z, ε#5 34η 29ι 21λ 3ν. */
+/** SPEC vector A: 2026-10-08T12:00:00Z, ε#7 34η 29ι 8λ 8ν. */
 const A = 1_791_460_800_000_000n;
 
 vi.mock('../src/time/hooks.ts', () => ({
@@ -44,11 +44,13 @@ function words(html: string): string {
 }
 
 describe('the Hub page’s instrument and reading', () => {
-  it('draws the instrument lit from the core at A, its odometer and name, labelled in core notation', () => {
+  it('draws the instrument lit from the core at A, its quinary glyph and name, labelled in core notation', () => {
     h.mode = 'pure';
     const html = renderToString(createElement(Instrument, { core, earth: false, at: A }));
     expect(html).toContain('data-state="lit"');
-    expect(html).toContain(`data-digits="${core.cat.odometerAt(A, 6, 2, 2).digits.join(' ')}"`);
+    expect(html).toContain(`data-glyph="${quinaryAt(core.cat, 6, core.cat.cycleAt(A, 6)).state}"`);
+    expect(html).toContain('data-glyph="39"');
+    expect(html.match(/<g class="i-glyphs"[^>]*>(.*?)<\/g>/)![1]!.match(/<path /g)).toHaveLength(1); // one glyph, no dot at 39
     expect(html).toMatch(/aria-label="The present, Helion[^"]*34η/);
     expect(words(html)).toContain('END');
     expect(words(html)).not.toMatch(EARTH);
@@ -64,7 +66,7 @@ describe('the Hub page’s instrument and reading', () => {
   it('sets the reading as the site does; ⊕ only in Earth mode', () => {
     h.mode = 'pure';
     const pure = renderToString(createElement(Present));
-    expect(pure).toContain('ε#5 34η 29ι');
+    expect(pure).toContain('ε#7 34η 29ι');
     expect(words(pure)).toMatch(/END IN/);
     expect(words(pure)).not.toMatch(EARTH);
     h.mode = 'earth';

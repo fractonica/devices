@@ -9,11 +9,17 @@ import type { HubContext } from '../src/context.ts';
 import { HANDLERS } from '../src/ops.ts';
 
 describe('time_* handlers', () => {
-  it('answer from the core: vector A, its stamp and the Helion countdown', async () => {
-    const now = (await HANDLERS.time_now({ at: '2026-10-08T12:00:00Z', earth: false }, {} as HubContext)) as { stamp: string; countdowns: { next: { span: string } }[] };
-    expect(now.stamp).toBe('α#6 β#4 γ#9 δ#3 ε#5 34η 29ι 21λ 3ν');
-    expect(now.countdowns[0].next.span).toBe('6ι 43λ');
-    const conv = (await HANDLERS.time_convert({ at: 'α#6 β#4 γ#9 δ#3 ε#5 34η 29ι 21λ 3ν' }, {} as HubContext)) as { iso: string };
+  it('answer from the core: vector A, its stamp, the Helion countdown and the quinary glyphs', async () => {
+    const now = (await HANDLERS.time_now({ at: '2026-10-08T12:00:00Z', earth: false }, {} as HubContext)) as {
+      stamp: string;
+      countdowns: { glyph: number; next: { span: string } }[];
+      sun: { glyphs: number[] };
+    };
+    expect(now.stamp).toBe('α#6 β#4 γ#4 δ#2 ε#7 34η 29ι 8λ 8ν');
+    expect(now.countdowns[0].next.span).toBe('6ι 16λ');
+    expect(now.countdowns.map((c) => c.glyph)).toEqual([39, 15]);
+    expect(now.sun.glyphs).toEqual([17, 10]);
+    const conv = (await HANDLERS.time_convert({ at: 'α#6 β#4 γ#4 δ#2 ε#7 34η 29ι 8λ 8ν' }, {} as HubContext)) as { iso: string };
     expect(conv.iso).toBe('2026-10-08T11:59:59.855Z');
     const next = (await HANDLERS.time_next({ level: 'η', quarter: 'end', count: 2, at: '1791460800', earth: false }, {} as HubContext)) as { thresholds: unknown[] };
     expect(next.thresholds).toHaveLength(2);

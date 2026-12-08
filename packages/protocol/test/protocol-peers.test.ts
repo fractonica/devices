@@ -25,6 +25,7 @@ import {
   SealedKeySchema,
 } from '../src/index.ts';
 import { beforeRtc } from './before-rtc.ts';
+import { beforeSpec3 } from './before-spec3.ts';
 
 const PUBLIC_KEY = Buffer.alloc(32, 7).toString('base64');
 const member = { id: '5d1c20a0b1c2', name: 'lab', host: 'lab-hub.local', addr: '192.168.1.20', link_port: 7423, slot: 0, joined_at: '2026-11-21T10:00:00.000Z' };
@@ -45,7 +46,7 @@ describe("the hubs' link ops", () => {
     }
     // Step 2.1's hash is the hash of the names and inputs to this day: step 2.2 changed no input and added no op. It
     // moved REGISTRY_HASH by what joined it, where each op runs (protocol-targets.test.ts).
-    const beforeHaptic = beforeRtc(OPS).filter((o) => o.name !== 'haptic_tap' && !/^display_(image|html|text|refresh)$|^app_(dev_env|logs_wait)$|^device_pins$/.test(o.name)) as readonly OpDef[];
+    const beforeHaptic = beforeSpec3(beforeRtc(OPS)).filter((o) => o.name !== 'haptic_tap' && !/^display_(image|html|text|refresh)$|^app_(dev_env|logs_wait)$|^device_pins$/.test(o.name)) as readonly OpDef[];
     expect(registryInputsHashOf(beforeHaptic)).toBe('7113df84c91b');
     expect(registryHashOf(beforeHaptic)).toBe('8910d0ce4075');
     expect(REGISTRY_HASH).not.toBe('8910d0ce4075'); // HAPTIC-1's haptic_tap moved it (protocol-haptic-h1.test.ts)

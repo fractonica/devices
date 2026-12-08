@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { CATALOG, CATALOG_HASH, encodeMember } from '@fractonica/protocol/gen';
 
 import { findOp, type OpDef, OPS, REGISTRY_HASH, REGISTRY_INPUTS_HASH, registryHashOf, registryInputsHashOf } from '../src/index.ts';
+import { beforeSpec3 } from './before-spec3.ts';
 
 describe('fr.face 1.0 (design face-f1 D2)', () => {
   const cap = () => CATALOG.capabilities.find((c) => c.name === 'fr.face')!;
@@ -90,7 +91,7 @@ describe('fr.clock renamed fr.rtc (design face-f1 D11)', () => {
 
   it('moves the registry and the catalog', () => {
     // FACE-1's own pins, before APPS-2 added two ops (protocol-apps-a2.test.ts pins the current ones).
-    const ops = OPS.filter((o) => !/^app_(dev_env|logs_wait)$|^device_pins$/.test(o.name)) as readonly OpDef[];
+    const ops = beforeSpec3(OPS.filter((o) => !/^app_(dev_env|logs_wait)$|^device_pins$/.test(o.name)) as readonly OpDef[]);
     expect(registryInputsHashOf(ops)).toBe('5447150e8a9b');
     expect(registryHashOf(ops)).toBe('e50fc03cf302');
     expect(REGISTRY_HASH).not.toBe('e50fc03cf302');

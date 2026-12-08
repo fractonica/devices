@@ -216,7 +216,7 @@ export function addTimeCommands(program: Command, io: TimeIo): void {
   time
     .command('parse')
     .description('The instant a stamp names (its first microsecond), in Unix µs and ISO, and its finest unit')
-    .argument('<stamp>', 'a stamp: α#6 β#4 γ#9 δ#3 ε#5 34η 29ι 21λ 3ν, ASCII a#6 b#4 …, or partial (ε#5 34η)')
+    .argument('<stamp>', 'a stamp: α#6 β#4 γ#4 δ#2 ε#7 34η 29ι 8λ 8ν, ASCII a#6 b#4 …, or partial (ε#7 34η)')
     .option('--context <instant>', 'the instant whose date completes a partial stamp (default now)')
     .action(async (stamp: string, _o: unknown, cmd: Command) =>
       answer(

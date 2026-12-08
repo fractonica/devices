@@ -8,6 +8,24 @@ export { EARTH_SIGN } from './earth.ts';
 export { DateForm, Quarter, Unit } from '../vendor/lib/fractonica.js';
 export { isTimeOp, runTimeOp, TIME_OP_NAMES, type TimeOp } from './ops.ts';
 export { TimeError, type TimeErrorReason } from './errors.ts';
+/** TEMPORARY SHIM (shim-quinary-glyph.ts): the balanced quinary phase glyph, until the core counts and outlines it. */
+export {
+  QUINARY_BOUNDS,
+  QUINARY_BOX_CENTRE,
+  QUINARY_GEOMETRY,
+  QUINARY_STATES,
+  QUINARY_STROKES,
+  quinaryAt,
+  quinaryAtQuarter,
+  quinaryDigits,
+  type QuinaryOdometer,
+  quinaryOutline,
+  type QuinaryOutline,
+  type QuinaryReading,
+  quinaryState,
+  quinarySyncOdometer,
+  SUN_QUINARY_DIGITS,
+} from './shim-quinary-glyph.ts';
 export { engrave, formatLadder, formatNext, formatNow, formatParse, formatSpanReading, formatStamp, formatSync, table } from './format.ts';
 export {
   type Clock,

@@ -2,7 +2,8 @@
 // the core's arcs and readings (state/hub-instrument.ts), at the phone reference size and scaled by its viewBox.
 // Layers back to front, as DESIGN.md §5: the ancestors' counter rings with their planets, the carrier, the nested
 // arcs, the beads, the inner bezel with its graduations and the four threshold words (Earth mode adds their clock
-// times), the alidade, the point of now, and the Helion's odometer in the middle with the cycle's name above it.
+// times), the alidade, the point of now, and the Helion's quinary glyph in the middle (one glyph of 48 states, as tall
+// as the pair of ternary glyphs it replaced; the TEMPORARY SHIM's outline) with the cycle's name above it.
 //
 // It redraws at the instant the core says something next changes, or when its fastest ink has moved half a unit
 // (nextDraw: seconds apart), never on a poll. The arcs that change only when one is completed are memoised by the
@@ -23,8 +24,8 @@ import {
   nestPath,
   nextDraw,
   nowPoint,
-  odometerInk,
   pointAt,
+  quinaryInk,
   readHubInstrument,
   REFERENCE,
   ringCarrier,
@@ -110,7 +111,7 @@ export function Instrument({ core, earth, at }: { core: Core; earth: boolean; at
   const wordSize = 6.2;
   const wordRing = rIn - REFERENCE.wordInset;
   const u = geometry.R * 0.086;
-  const glyphs = reading.digits ? odometerInk(frc, reading.digits, u) : [];
+  const glyph = reading.glyph === null ? null : quinaryInk(frc, reading.glyph, u);
   const nameSize = 12.5 * Math.min(1, Math.max(0.62, rIn / 72));
   // layer styles (DESIGN.md §5): [width, elapsed class, elapsed opacity, to-come class, to-come width]
   const layerStyle = [
@@ -123,7 +124,7 @@ export function Instrument({ core, earth, at }: { core: Core; earth: boolean; at
   const alidade = reading.lit ? { a: pointAt(frc, rIn, reading.fraction), b: pointAt(frc, geometry.outer + 5, reading.fraction) } : null;
 
   return (
-    <figure className="hub-inst" role="img" aria-label={reading.label} data-state={reading.lit ? 'lit' : 'engraved'} data-digits={reading.digits?.join(' ')}>
+    <figure className="hub-inst" role="img" aria-label={reading.label} data-state={reading.lit ? 'lit' : 'engraved'} data-glyph={reading.glyph ?? undefined}>
       <svg viewBox={`${-E} ${-E} ${2 * E} ${2 * E}`} aria-hidden="true">
         <defs>
           <filter id={glowId} x="-30%" y="-30%" width="160%" height="160%">
@@ -224,15 +225,11 @@ export function Instrument({ core, earth, at }: { core: Core; earth: boolean; at
           </g>
         ) : null}
 
-        {/* the centre: the Helion's odometer, the cycle's name above it */}
-        {reading.lit && glyphs.length ? (
+        {/* the centre: the Helion's quinary glyph, the cycle's name above it */}
+        {reading.lit && glyph ? (
           <g className="i-glyphs" filter={filter}>
-            {glyphs.map((g, i) => (
-              <g key={i}>
-                <path d={g.stroke} strokeWidth={g.lineWidth} />
-                {g.fill ? <path className="dot" d={g.fill} /> : null}
-              </g>
-            ))}
+            <path d={glyph.stroke} strokeWidth={glyph.lineWidth} />
+            {glyph.fill ? <path className="dot" d={glyph.fill} /> : null}
           </g>
         ) : null}
         {reading.lit && reading.name ? <ReadingText text={reading.name} y={-u * 5.05} size={nameSize} /> : null}

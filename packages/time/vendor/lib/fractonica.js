@@ -14,7 +14,7 @@
  *   const cat = frc.saros141;                    // the built-in catalogue
  *   const now = frc.now();                       // BigInt Unix MICROSECONDS
  *   const date = cat.dateAt(now);                // { alpha, beta, ... }
- *   frc.formatDate(date, DateForm.LETTERS, Unit.BLINK);   // "α#6 β#4 γ#9 δ#3 ε#5 34η 29ι 21λ 3ν"
+ *   frc.formatDate(date, DateForm.LETTERS, Unit.BLINK);   // "α#6 β#4 γ#4 δ#2 ε#7 34η 29ι 8λ 8ν"
  *   const helion = cat.odometerAt(now, 6, 2, 2); // { digits: [13, 0], nextChange, ... }
  *
  * CONVENTIONS (the same for every method)
@@ -306,6 +306,7 @@ class Machine {
       catalogue: need(layout, 'frc_catalogue_t', 'instants_ms', 'count', 'series', 'anchor'),
       position: need(layout, 'frc_position_t', 'ordinal', 'num', 'den'),
       cycle: need(layout, 'frc_cycle_t', 'level', 'quarter', 'clipped', 'local', 'siblings', 'cycle', 'phase', 'start', 'end'),
+      count: need(layout, 'frc_count_t', 'index', 'total', 'number'),
       threshold: need(layout, 'frc_threshold_t', 'name', 'time'),
       glyph: need(layout, 'frc_glyph_t', 'index', 'value', 'derivative', 'dotted', 'strokes', 'trit'),
       odometer: need(layout, 'frc_odometer_t', 'count', 'strokes', 'states', 'digit', 'next_change'),
@@ -861,6 +862,20 @@ export class Catalogue {
     const out = m.alloc(m.S.cycle.size);
     m.ok(m.x.frc_cycle_by_index(this.#p, u8(level, 'level'), u64(cycle, 'cycle'), out), 'frc_cycle_by_index');
     return readCycle(m, out);
+  }
+
+  /**
+   * The running cycle of `level` counted inside the running cycle of `within`, any coarser level (or `level`
+   * itself: the whole catalogue). `number` is as SPEC 15.3 numbers units: the Helion of its Nuclide 1..77, the
+   * Preon of its Helion 0..35. All three are BigInt.
+   */
+  countAt(t, level, within) {
+    const m = this.#m;
+    m.begin();
+    const out = m.alloc(m.S.count.size);
+    m.ok(m.x.frc_count_at(this.#p, instant(t, 't'), u8(level, 'level'), u8(within, 'within'), out), 'frc_count_at');
+    const s = m.S.count;
+    return freeze({ index: m.get(out, s.index), total: m.get(out, s.total), number: m.get(out, s.number) });
   }
 
   /** Number of cycles of `level` in the catalogue (BigInt), the last partial one included. */
@@ -1473,7 +1488,7 @@ export class Fractonica {
     return m.text('frc_format_date', (buf, size) => m.x.frc_format_date(pointer, i32(form, 'form'), i32(finest, 'finest'), buf, size));
   }
 
-  /** One term of the stamp: "α#6", "ε#5", "34η", "29ι", "3ν". The nine terms joined by spaces are the stamp. */
+  /** One term of the stamp: "α#6", "ε#7", "34η", "29ι", "8ν". The nine terms joined by spaces are the stamp. */
   formatDateTerm(date, unit) {
     const m = this.#m;
     m.begin();
@@ -1504,6 +1519,13 @@ export class Fractonica {
     const m = this.#m;
     m.begin();
     return m.text('frc_format_ordinal', (buf, size) => m.x.frc_format_ordinal(u16(n, 'n'), buf, size));
+  }
+
+  /** The name of the Helion numbered 1..77 in its Nuclide (SPEC 15.7, the date's `eta`): "Adam" .. "Jesus", "Joseph II". */
+  formatHelionName(number) {
+    const m = this.#m;
+    m.begin();
+    return m.text('frc_format_helion_name', (buf, size) => m.x.frc_format_helion_name(u8(number, 'number'), buf, size));
   }
 
   /** The name of cycle `cycle` (global index) of `level` <= 21: "Delta Trifracton", "ε#2", "ε#2 5η 9ι"; short: "δ#3", "9ι". */
@@ -1546,7 +1568,7 @@ export class Fractonica {
     return freeze(parts);
   }
 
-  /** Write a span: "6ι 43λ", "−2ε 5η", "2.6ν". `maxParts` 0 is the default precision, 2. */
+  /** Write a span: "6ι 16λ", "−2ε 5η", "2.6ν". `maxParts` 0 is the default precision, 2. */
   formatSpan(span, maxParts = 0) {
     const m = this.#m;
     m.begin();
@@ -1554,7 +1576,7 @@ export class Fractonica {
     return m.text('frc_format_span', (buf, size) => m.x.frc_format_span(pointer, u8(maxParts, 'maxParts'), buf, size));
   }
 
-  /** A span with its direction always said: "+6ι 43λ", "−20ι 21λ"; "0ν" and "<0.001ν" have no sign. */
+  /** A span with its direction always said: "+6ι 16λ", "−20ι 8λ"; "0ν" and "<0.001ν" have no sign. */
   formatSpanSigned(span, maxParts = 0) {
     const m = this.#m;
     m.begin();
@@ -1562,7 +1584,7 @@ export class Fractonica {
     return m.text('frc_format_span_signed', (buf, size) => m.x.frc_format_span_signed(pointer, u8(maxParts, 'maxParts'), buf, size));
   }
 
-  /** A span in whole units of one Unit, cut toward zero: "−6 236λ" (never "−0λ"). */
+  /** A span in whole units of one Unit, cut toward zero: "−2 398λ" (never "−0λ"). */
   formatSpanInUnit(span, unit) {
     const m = this.#m;
     m.begin();
@@ -1662,7 +1684,7 @@ export class Fractonica {
     return m.text('frc_format_unit_in_parent', (buf, size) => m.x.frc_format_unit_in_parent(i32(unit, 'unit'), buf, size));
   }
 
-  /** P(level) and its factors: "125 125 = 5 · 13 · 5 · 5 · 7 · 11" (level 6), "1" for level 0; every level in full. */
+  /** P(level) and its factors: "125 125 = 5 · 5 · 5 · 13 · 7 · 11" (level 6), "1" for level 0; every level in full. */
   formatPrefixFactors(level) {
     const m = this.#m;
     m.begin();

@@ -8,8 +8,8 @@
 //   1791460800000ms             Unix milliseconds: the suffix ms
 //   1791460800000000us          Unix microseconds: the suffix us (or µs)
 //   @1791460800                 seconds, as date(1) writes them
-//   α#6 β#4 γ#9 δ#3 ε#5 34η 29ι 21λ 3ν
-//                               a Fractonica stamp (ASCII letters too: a#6 b#4 …); a partial one (ε#5 34η) is read
+//   α#6 β#4 γ#4 δ#2 ε#7 34η 29ι 8λ 8ν
+//                               a Fractonica stamp (ASCII letters too: a#6 b#4 …); a partial one (ε#7 34η) is read
 //                               in the date of a context instant, `now` unless given; it names the first microsecond
 //                               of its finest unit
 //   2026-10-08T12:00:00Z        a civil date and time (everything the core's frc_parse_civil reads); without an
@@ -40,7 +40,7 @@ export interface Clock {
 }
 
 /** The accepted forms, for an error message. */
-export const INSTANT_FORMS = 'now, Unix seconds (1791460800; 1791460800000ms, 1791460800000000us), a stamp (α#6 β#4 γ#9 δ#3 ε#5 34η 29ι 21λ 3ν) or an ISO date (2026-10-08T12:00:00Z)';
+export const INSTANT_FORMS = 'now, Unix seconds (1791460800; 1791460800000ms, 1791460800000000us), a stamp (α#6 β#4 γ#4 δ#2 ε#7 34η 29ι 8λ 8ν) or an ISO date (2026-10-08T12:00:00Z)';
 
 const UNIX = /^@?([+-]?)(\d+)(?:\.(\d+))?\s*(s|ms|us|µs)?$/i;
 

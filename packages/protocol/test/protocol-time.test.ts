@@ -1,9 +1,12 @@
 // Fractonica time ops (ops/time.ts): time_now, time_convert, time_ladder, time_next on `fr time …`, read-only, their
-// input schemas and the REGISTRY_HASH they move; and the time.threshold event's fields.
+// input schemas and the REGISTRY_HASH they move (and SPEC 3.0.0's stamps in their text moved again); and the
+// time.threshold event's fields.
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
-import { findOp, HUB_EVENT_FIELDS, HUB_EVENT_TYPES, LOCAL_TIME_OPS, OPS, REGISTRY_HASH, TIME_OPS } from '../src/index.ts';
+import { findOp, HUB_EVENT_FIELDS, HUB_EVENT_TYPES, LOCAL_TIME_OPS, OPS, REGISTRY_HASH, REGISTRY_INPUTS_HASH, registryHashOf, registryInputsHashOf, TIME_OPS } from '../src/index.ts';
 import { beforeRtc } from './before-rtc.ts';
+import { beforeSpec3 } from './before-spec3.ts';
 
 describe('time ops', () => {
   it('adds four read-only queries at the end, on `fr time …`, and moves REGISTRY_HASH', () => {
@@ -24,6 +27,18 @@ describe('time ops', () => {
     expect(REGISTRY_HASH).not.toBe('d7907c2ee54a'); // time_next's quarter as an enum
   });
 
+  it('writes SPEC 3.0.0\'s vector A in its examples, which moved REGISTRY_HASH and nothing else', () => {
+    const texts = JSON.stringify(TIME_OPS.map((o) => [o.summary, z.toJSONSchema(o.input)]));
+    expect(texts).toContain('α#6 β#4 γ#4 δ#2 ε#7 34η 29ι 8λ 8ν');
+    expect(texts).toContain('ε#7 34η');
+    expect(texts).not.toMatch(/γ#9|ε#5|21λ/); // a Beta holds 5 Gammas since SPEC 3.0.0
+    // only time_convert's input text changed: with it as it was, the hashes are WIRING-2's (protocol-wiring-w2.test.ts)
+    expect(registryInputsHashOf(beforeSpec3(OPS))).toBe('1ab334be6ddf');
+    expect(registryHashOf(beforeSpec3(OPS))).toBe('699ed87a3209');
+    expect(REGISTRY_INPUTS_HASH).toBe('03204e7864ae');
+    expect(REGISTRY_HASH).toBe('e2741a9b831f');
+  });
+
   it('takes an instant as text, pure by default, and bounds next', () => {
     expect(findOp('time_now')!.input.parse({})).toEqual({ earth: false });
     expect(findOp('time_now')!.input.parse({ at: '2026-10-08T12:00:00Z', earth: true })).toEqual({ at: '2026-10-08T12:00:00Z', earth: true });
@@ -37,7 +52,7 @@ describe('time ops', () => {
 
   it('names time.threshold among the hub events, with its fields', () => {
     expect(HUB_EVENT_TYPES.at(-1)).toBe('time.threshold');
-    const ok = { level: 6, depth: 7, symbol: 'η', unit: 'Helion', quarter: 'end', cycle: '717211', at: '1791464172427759', stamp: 'α#6 β#4 γ#9 δ#3 ε#5 35η 0ι 0λ 0ν' };
+    const ok = { level: 6, depth: 7, symbol: 'η', unit: 'Helion', quarter: 'end', cycle: '717211', at: '1791464172427957', stamp: 'α#6 β#4 γ#4 δ#2 ε#7 35η 0ι 0λ 0ν' };
     expect(HUB_EVENT_FIELDS['time.threshold'].safeParse(ok).success).toBe(true);
     expect(HUB_EVENT_FIELDS['time.threshold'].safeParse({ ...ok, unit: null }).success).toBe(true);
     expect(HUB_EVENT_FIELDS['time.threshold'].safeParse({ ...ok, at: 1791464172427759 }).success).toBe(false);

@@ -1,7 +1,7 @@
 // Settings › Agents: what agents are doing on the bench (design c6 D3, D4, D18). The prompt_human requests waiting for
 // a person (the live store's prompts, reconciled with hub_status by the shell), the serial leases with their holder and
 // end (port_list) and Take back, and the jobs agents started through `fr mcp` (job_list origin mcp). Times are the
-// core's spans ("ends in 6ι 43λ"), ⊕ the civil ones in Earth mode.
+// core's spans ("ends in 6ι 16λ"), ⊕ the civil ones in Earth mode.
 
 import { useLive, useNow, useOp } from '../../hooks.ts';
 import { pendingPrompts } from '../../state/live.ts';

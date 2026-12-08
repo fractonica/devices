@@ -1,13 +1,15 @@
 // The readings: what `fr time …` prints and the hub's time_* ops answer, as plain JSON-ready objects. Each is a
 // selection of core answers (cycleAt, nextThreshold, dateAt, syncAt, pentadAt, spanBetween and the frc_format_*
-// wordings); nothing here counts, rounds or names anything itself. The order and choice follow the site's NOW and
-// LADDER screens (web/public/app/screens/now/now-reading.js, screens/ladder/).
+// wordings); nothing here counts, rounds or names anything itself. The one exception is the phase glyphs: the
+// balanced quinary glyph of a level and the Sun's two, counted from the core's phases by the TEMPORARY SHIM
+// shim-quinary-glyph.ts until the core has them (frc_glyph5_at, frc_sync_glyph5_odometer). The order and choice follow
+// the site's NOW and LADDER screens (web/public/app/screens/now/now-reading.js, screens/ladder/).
 //
 // Conventions:
 // - Instants are Unix microseconds as DECIMAL STRINGS (`*_us`): the catalogue runs to 2857, past 2^53 µs.
 // - `level` is zero-based (0 = α), as the core numbers it; `depth` is level + 1, the user-facing number of
 //   fractonica.h, which the ladder shows and a person types.
-// - Words are the core's, in its case ("Valley", "Delta Trifracton"); a layout may engrave them in capitals.
+// - Words are the core's, in its case ("Valley", "Delta Difracton"); a layout may engrave them in capitals.
 // - `earth` blocks exist only when Earth mode was asked for (design ruling 11): a pure reading has no civil time,
 //   zone or Earth unit anywhere in it.
 
@@ -17,6 +19,7 @@ import { CoreError } from './core-types.ts';
 import { dateLine, dayMonthSeconds, duration, isoLocal, isoUtc, nextCivilSecond, signedDuration, when, zoneName } from './earth.ts';
 import { TimeError } from './errors.ts';
 import { type Clock, clockLevels, inCatalogue, nowOf, type ParsedInstant, parseLevel, parseQuarter, toInstant } from './instant.ts';
+import { quinaryAt, quinarySyncOdometer } from './shim-quinary-glyph.ts';
 
 const us = (t: bigint | null) => (t === null ? null : String(t));
 
@@ -54,7 +57,7 @@ function stampOf(core: Core, t: bigint): { stamp: string; terms: string[] } {
   };
 }
 
-/** "6ι 43λ": the span from t to `instant`, the core's wording ('' for null). */
+/** "6ι 16λ": the span from t to `instant`, the core's wording ('' for null). */
 function spanTo(core: Core, t: bigint, instant: bigint | null, parts = 0): string {
   return instant === null ? '' : core.frc.formatSpan(core.cat.spanBetween(t, instant), parts);
 }
@@ -123,9 +126,9 @@ export interface NowReading {
   unix_us: string;
   stamp: string;
   terms: string[];
-  /** The full date in words: "Alpha Hexafracton Valley, …, ε#5 34η 29ι 21λ 3ν". */
+  /** The full date in words: "Alpha Hexafracton Valley, …, ε#7 34η 29ι 8λ 8ν". */
   words: string;
-  /** The short date: "Delta Trifracton End ε#5 34η 29ι 21λ 3ν". */
+  /** The short date: "Delta Difracton Node ε#7 34η 29ι 8λ 8ν". */
   short: string;
   pentad: { name: string; numeral: string; index: number; helion: number; helions: number; detail: string };
   majors: { level: number; depth: number; symbol: string; name: string; quarter: string }[];
@@ -137,8 +140,12 @@ export interface NowReading {
     place: string;
     local: number;
     siblings: number;
-    /** The two-glyph odometer of the level (2 strokes each), glyph indices as the core gives them. */
-    digits: number[];
+    /**
+     * The level's two-stroke balanced quinary glyph: its state 0..47 (floor of 48 x the cycle's phase; 0..12 rising,
+     * 13..35 falling and dotted, 36..47 rising again), counted by the TEMPORARY SHIM shim-quinary-glyph.ts (requested
+     * of the core: frc_glyph5_at). It replaced the pair of two-stroke ternary glyphs (`digits`, 16 x 16 states).
+     */
+    glyph: number;
     next: ThresholdView | null;
   }[];
   sun: {
@@ -146,7 +153,12 @@ export interface NowReading {
     number: string;
     quarter: string;
     drift: string;
-    digits: number[];
+    /**
+     * The Sun's odometer: the sync's phase as two quinary glyph states (0..47 each, base 48, coarsest first), counted by
+     * the TEMPORARY SHIM shim-quinary-glyph.ts (requested of the core: frc_sync_glyph5_odometer). It replaced the three
+     * ternary glyphs (`digits`).
+     */
+    glyphs: number[];
     next: ThresholdView | null;
     earth?: { start: string; drift: string };
   } | null;
@@ -179,7 +191,8 @@ export function readNow(core: Core, input: { at?: string; earth?: boolean } = {}
   const countdowns = [focus, focus + 1].map((level) => {
     const cycle = cat.cycleAt(t, level);
     const th = cat.nextThreshold(t, level);
-    changes.push(th.time, spanChange(core, t, th.time));
+    const glyph = quinaryAt(cat, level, cycle);
+    changes.push(th.time, spanChange(core, t, th.time), glyph.nextChange);
     return {
       level,
       depth: level + 1,
@@ -188,7 +201,7 @@ export function readNow(core: Core, input: { at?: string; earth?: boolean } = {}
       place: frc.formatCyclePlace(cycle),
       local: cycle.local,
       siblings: cycle.siblings,
-      digits: [...cat.odometerAt(t, level, 2, 2).digits],
+      glyph: glyph.state,
       next: thresholdView(core, t, th, earth),
     };
   });
@@ -207,14 +220,14 @@ export function readNow(core: Core, input: { at?: string; earth?: boolean } = {}
   let sun: NowReading['sun'] = null;
   const sync = syncOrNull(core, t);
   if (sync) {
-    const odo = cat.syncOdometer(t, 2, 3);
+    const odo = quinarySyncOdometer(cat, sync);
     changes.push(sync.next.time, odo.nextChange, spanChange(core, t, sync.next.time));
     sun = {
       sync: sync.sync,
       number: frc.formatCountSigned(sync.sync),
       quarter: frc.formatQuarter(sync.quarter),
       drift: driftFlavons(core, sync),
-      digits: [...odo.digits],
+      glyphs: odo.digits,
       next: thresholdView(core, t, sync.next, earth),
       ...(earth ? { earth: { start: dayMonthSeconds(core, sync.start!), drift: signedDuration(core, sync.driftUs) } } : {}),
     };
@@ -269,7 +282,7 @@ function syncOrNull(core: Core, t: bigint) {
   }
 }
 
-/** "−6 235λ": a sync's drift (nominal start to start) in Flavons, cut as the core cuts it; '' when the nominal start is outside the catalogue. */
+/** "−2 398λ": a sync's drift (nominal start to start) in Flavons, cut as the core cuts it; '' when the nominal start is outside the catalogue. */
 function driftFlavons(core: Core, sync: { nominal: bigint | null; start: bigint | null }): string {
   const { frc, cat } = core;
   if (sync.nominal === null || sync.start === null || !cat.contains(sync.nominal) || !cat.contains(sync.start)) {
@@ -432,9 +445,9 @@ export interface SpanReading {
   to_us: string;
   from_stamp: string;
   to_stamp: string;
-  /** "6ι 43λ" (unsigned), at most `parts` parts (the core's default precision when 0). */
+  /** "6ι 16λ" (unsigned), at most `parts` parts (the core's default precision when 0). */
   span: string;
-  /** "+6ι 43λ", "−6ι 43λ": the direction said, as the core signs it. */
+  /** "+6ι 16λ", "−6ι 16λ": the direction said, as the core signs it. */
   signed: string;
   negative: boolean;
   /** Every non-zero part, coarsest first: the unit's symbol and count (decimal). */
@@ -479,7 +492,8 @@ export interface SyncReading {
   helion: number;
   pentad: { name: string; short: string; index: number; helion: number; helions: number; detail: string };
   drift: string;
-  digits: number[];
+  /** The Sun's two quinary glyph states, coarsest first, as NowReading's `sun.glyphs` (the TEMPORARY SHIM). */
+  glyphs: number[];
   start_us: string | null;
   end_us: string | null;
   next: ThresholdView | null;
@@ -512,7 +526,7 @@ export function readSync(core: Core, input: { at?: string; earth?: boolean } = {
       detail: `${frc.formatUnitName(Unit.HELION)} ${p.helion} of ${p.helions}`,
     },
     drift: driftFlavons(core, sync),
-    digits: [...cat.syncOdometer(t, 2, 3).digits],
+    glyphs: quinarySyncOdometer(cat, sync).digits,
     start_us: us(sync.start),
     end_us: us(sync.end),
     next: thresholdView(core, t, sync.next, earth),

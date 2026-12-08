@@ -1,5 +1,5 @@
 // LIVE, route `/live` (HARDWARE-REVIEW §4 "Screens" 6; design README "Hub" 10): the hub's event stream as hairline
-// rows, newest first. Times are the core's (`29ι 21λ 3ν`), with ⊕ HH:MM:SS.mmm after them in ash in Earth mode only.
+// rows, newest first. Times are the core's (`29ι 8λ 8ν`), with ⊕ HH:MM:SS.mmm after them in ash in Earth mode only.
 // Filters are device beads and type chips; time.threshold events are quiet engraved lines; an event's cursor stays
 // behind "copy cursor" in its open row. Pause keeps every event (they wait, counted) and Resume shows them. "From a
 // cursor" reads the stored events after one (events_read), oldest first, and pages on.

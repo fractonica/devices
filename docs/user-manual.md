@@ -1150,28 +1150,28 @@ It needs no hub and no network: it works right after `pnpm install`.
    screen lists them. At SPEC test vector A (`--at 2026-10-08T12:00:00Z`):
 
    ```text
-   α#6 β#4 γ#9 δ#3 ε#5 34η 29ι 21λ 3ν
+   α#6 β#4 γ#4 δ#2 ε#7 34η 29ι 8λ 8ν
 
    PENTAD II  ·  HELION 2 OF 5
 
-   α  ALPHA HEXAFRACTON  VALLEY
-   β  BETA TETRAFRACTON  VALLEY
-   γ  GAMMA NONAFRACTON  VALLEY
-   δ  DELTA TRIFRACTON   END
+   α  ALPHA HEXAFRACTON   VALLEY
+   β  BETA TETRAFRACTON   VALLEY
+   γ  GAMMA TETRAFRACTON  NODE
+   δ  DELTA DIFRACTON     NODE
 
-   η  HELION   1 OF 11  END IN   6ι 43λ
-   θ  BETWEEN  8 OF 9   NODE IN  43λ 21ν
+   η  HELION   1 OF 11  END IN   6ι 16λ
+   θ  BETWEEN  8 OF 9   NODE IN  16λ 56ν
 
    SOLAR SYNC  4 820
-   DRIFT       −6 235λ
+   DRIFT       −2 398λ
    NODE IN     2η 24ι
 
    NEXT THRESHOLDS
-   ζ    PEAK    1η 33ι
-   SUN  NODE    2η 24ι
-   ε    NODE    4η 24ι
-   δ    END     43η 6ι
-   γ    VALLEY  4ε 23η
+   ζ    PEAK  1η 33ι
+   SUN  NODE  2η 24ι
+   ε    NODE  4η 24ι
+   δ    NODE  4η 24ι
+   γ    NODE  1δ 4η
    ```
 
    Pure Fractonica by default: no Gregorian date, clock time, time zone or Earth unit. `--earth` adds the civil
@@ -1187,31 +1187,31 @@ It needs no hub and no network: it works right after `pnpm install`.
    them.
 
    ```text
-   LADDER  ·  α#6 β#4 γ#9 δ#3 ε#5 34η 29ι 21λ 3ν
+   LADDER  ·  α#6 β#4 γ#4 δ#2 ε#7 34η 29ι 8λ 8ν
 
    DEPTH  RUNG  KIND     CYCLE    QUARTER  ENDS IN
-       1  α     ALPHA    6 OF 18  VALLEY   1γ 4ε
-       2  β     BETA     4 OF 5   VALLEY   1γ 4ε
-       3  γ     GAMMA    9 OF 13  VALLEY   4ε 23η
-       4  δ     DELTA    3 OF 5   END      43η 6ι
-       5  ε     NUCLIDE  5 OF 5   NODE     4η 24ι
+       1  α     ALPHA    6 OF 18  VALLEY   2δ 3ε
+       2  β     BETA     4 OF 5   VALLEY   2δ 3ε
+       3  γ     GAMMA    4 OF 5   NODE     1δ 4η
+       4  δ     DELTA    2 OF 5   NODE     4η 24ι
+       5  ε     NUCLIDE  7 OF 13  NODE     4η 24ι
        6  ζ     BETWEEN  4 OF 7   PEAK     1η 33ι
-       7  η     HELION   1 OF 11  END      6ι 43λ
-       8  θ     BETWEEN  8 OF 9   NODE     43λ 21ν
-       9  ι     PREON    2 OF 4   NODE     11λ 9ν
-      10  κ     BETWEEN  2 OF 5   VALLEY   1λ 15ν
-      11  λ     FLAVON   9 OF 13  PEAK     2.8ν
-      12  μ     BETWEEN  1 OF 5   VALLEY   0.29ν
-      13  ν     BLINK    4 OF 5   NODE     0.037ν
+       7  η     HELION   1 OF 11  END      6ι 16λ
+       8  θ     BETWEEN  8 OF 9   NODE     16λ 56ν
+       9  ι     PREON    2 OF 4   NODE     4λ 24ν
+      10  κ     BETWEEN  2 OF 5   VALLEY   40ν
+      11  λ     FLAVON   4 OF 5   PEAK     7.8ν
+      12  μ     BETWEEN  1 OF 5   VALLEY   1.3ν
+      13  ν     BLINK    9 OF 13  NODE     0.037ν
    ```
 
 4. **Convert.** `fr time stamp 2026-10-08T12:00:00Z` prints the stamp and the date in words;
-   `fr time parse 'α#6 β#4 γ#9 δ#3 ε#5 34η 29ι 21λ 3ν'` prints the instant it names (the first microsecond of its
-   finest unit) in Unix µs, UTC and local time. A partial stamp (`'ε#5 34η'`) is read in today's date, or in the date
-   of `--context <instant>`; ASCII letters work too (`a#6 b#4 g#9 …`).
+   `fr time parse 'α#6 β#4 γ#4 δ#2 ε#7 34η 29ι 8λ 8ν'` prints the instant it names (the first microsecond of its
+   finest unit) in Unix µs, UTC and local time. A partial stamp (`'ε#7 34η'`) is read in today's date, or in the date
+   of `--context <instant>`; ASCII letters work too (`a#6 b#4 g#4 …`).
 
 5. **Plan.** `fr time next η --quarter end --count 3` lists the next three Helion ends, each with its stamp and how
-   far away it is; `fr time span <from> <to>` says the span between two instants (`+6ι 43λ`); `fr time sync` shows
+   far away it is; `fr time span <from> <to>` says the span between two instants (`+6ι 16λ`); `fr time sync` shows
    the solar sync, its Pentad and drift. The catalogue's first and last solar syncs are partial, so inside them
    `fr time sync` has no reading (`INVALID_ARGS`, `details.reason: partial_sync`) while the other commands read
    normally.
@@ -1769,8 +1769,10 @@ refresh buttons, a picture button and a text field.
 ### 25.3 The clock face
 
 paper-c6 shows the **Fractonica clock** by itself (instance `face`, design `docs/design/face-f1.md`): the wave and its
-two glyphs in the middle, the Nuclide top left (`ε#5`), the Helion top right (`34η`), the Preon bottom right (`29ι`)
-and the Pentad's mark bottom left; in Earth mode the civil time at the bottom. The board draws it from the core; the hub only
+two glyphs in the middle, the Helion's name across the top (`JESSE`: the 77 Helions of a Nuclide are named Adam to
+Jesus, SPEC §15.7) with what the name means in Hebrew small under it (`GIFT`; in the 77th Helion the Name, `YHWH`,
+`HE WHO IS`, in place of Jesus), and one row along the bottom: the Pentad's mark, the Nuclide (`ε#7`), the Helion (`34η`) and the
+Preon (`29ι`); in Earth mode the civil time, small, in the top right corner. The board draws it from the core; the hub only
 gives it the time, which it takes from the hub's own messages. It moves on its **step**, by default every **Preon**
 (about every 8.4 minutes), exactly on the Preon's boundary, and its text goes no finer than the step.
 

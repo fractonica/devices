@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { APP_DEV_OPS, APP_HOST_OPS, APP_RUNNERS, AppViewSchema, findOp, MAX_WAIT_S, type OpDef, OPS, REGISTRY_HASH, registryHashOf, registryInputsHashOf } from '../src/index.ts';
+import { beforeSpec3 } from './before-spec3.ts';
 
 const NAMES = ['app_dev_env', 'app_logs_wait'];
 
@@ -40,8 +41,8 @@ describe('APPS-2 ops (design apps-a2 §5)', () => {
     }
     // The ops before them keep their inputs: APP_HOST_OPS is still the ten of UNOQ-2.
     expect(APP_HOST_OPS).toHaveLength(10);
-    expect(registryInputsHashOf(ops)).toBe('c16263281979');
-    expect(registryHashOf(ops)).toBe('534060f1fbfe');
+    expect(registryInputsHashOf(beforeSpec3(ops))).toBe('c16263281979');
+    expect(registryHashOf(beforeSpec3(ops))).toBe('534060f1fbfe');
     expect(REGISTRY_HASH).not.toBe('534060f1fbfe');
   });
 

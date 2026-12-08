@@ -98,7 +98,7 @@ export function SpecimenPage() {
         </Disclosure>
         <Disclosure title="Engineering" aside={<Caps>3</Caps>} defaultOpen>
           <Row label="Bindings" value="3" />
-          <Row label="Reading" value={<Reading text="ε#5 34η 29ι 21λ 3ν" />} />
+          <Row label="Reading" value={<Reading text="ε#7 34η 29ι 8λ 8ν" />} />
         </Disclosure>
         <EmptyState title="No devices yet" action={<Button variant="primary">Provision a board</Button>}>
           Plug a board in with a USB cable; it shows up here.

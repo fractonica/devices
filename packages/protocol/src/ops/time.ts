@@ -15,7 +15,7 @@ const instant = z
   .string()
   .min(1)
   .describe(
-    'an instant: now; Unix seconds (1791460800, 1791460800.25; a bare number is always seconds) or with a unit suffix (1791460800000ms, 1791460800000000us); a Fractonica stamp (α#6 β#4 γ#9 δ#3 ε#5 34η 29ι 21λ 3ν, ASCII a#6 b#4 … too); or a civil date (2026-10-08T12:00:00Z; without an offset, the hub\'s local zone)',
+    'an instant: now; Unix seconds (1791460800, 1791460800.25; a bare number is always seconds) or with a unit suffix (1791460800000ms, 1791460800000000us); a Fractonica stamp (α#6 β#4 γ#4 δ#2 ε#7 34η 29ι 8λ 8ν, ASCII a#6 b#4 … too); or a civil date (2026-10-08T12:00:00Z; without an offset, the hub\'s local zone)',
   );
 const at = instant.optional().describe('the instant to read (default now); now, Unix seconds (or ms/us suffix), a stamp or an ISO date');
 const earth = z.boolean().default(false).describe('add the Earth (Gregorian, local zone) translation of each instant and span, in an `earth` block; pure Fractonica only by default');
@@ -28,7 +28,7 @@ export const TIME_OPS = [
     kind: 'query',
     tier: 'read',
     summary:
-      'Fractonica time now (or at `at`), as the core reads it: the stamp (α#6 β#4 γ#9 δ#3 ε#5 34η 29ι 21λ 3ν), the date in words, the Pentad, the four majors with their quarter, the Helion and θ countdowns (place in the parent, next quarter boundary, span to it), the solar sync (number, drift, next quarter) and the next thresholds of the coarser levels. Instants are Unix µs as decimal strings; next_change_us says when the reading next changes. Readings exist only inside the Saros 141 catalogue (1613 to 2857): an instant outside it is INVALID_ARGS. earth adds the civil translation.',
+      'Fractonica time now (or at `at`), as the core reads it: the stamp (α#6 β#4 γ#4 δ#2 ε#7 34η 29ι 8λ 8ν), the date in words, the Pentad, the four majors with their quarter, the Helion and θ countdowns (place in the parent, next quarter boundary, span to it), the solar sync (number, drift, next quarter) and the next thresholds of the coarser levels. Instants are Unix µs as decimal strings; next_change_us says when the reading next changes. Readings exist only inside the Saros 141 catalogue (1613 to 2857): an instant outside it is INVALID_ARGS. earth adds the civil translation.',
     input: z.object({ at, earth }),
     output: z.looseObject({ unix_us: z.string(), stamp: z.string(), next_change_us: z.string().nullable() }),
     cli: { path: ['time'] },
@@ -42,7 +42,7 @@ export const TIME_OPS = [
       'Convert one instant between Fractonica and Earth time: from a stamp (full, partial in the date of `context`, or ASCII) to Unix µs and ISO 8601, or from an ISO date, Unix time or now to the stamp and the date in words. finest names the smallest unit a stamp gave (its first microsecond is the instant). Only instants inside the catalogue (1613 to 2857) convert.',
     input: z.object({
       at: instant,
-      context: instant.optional().describe('the instant whose date completes a partial stamp such as ε#5 34η (default now)'),
+      context: instant.optional().describe('the instant whose date completes a partial stamp such as ε#7 34η (default now)'),
     }),
     output: z.looseObject({ unix_us: z.string(), iso: z.string(), stamp: z.string() }),
     cli: { path: ['time', 'stamp'], positional: ['at'] },

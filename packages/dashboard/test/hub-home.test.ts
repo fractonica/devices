@@ -1,12 +1,12 @@
 // The Hub page's logic (src/state/hub-instrument.ts, src/state/hub-home.ts): the small instrument read from the core
 // at SPEC vector A (the numbers the design states for that instant: 29ι lit on the bezel, 8 of 9 θ beads, the next
-// threshold an END, the glyphs of the period pair), its geometry and ink, when it asks to be drawn again (never a
+// threshold an END, the Helion's quinary glyph), its geometry and ink, when it asks to be drawn again (never a
 // fixed poll), and nothing Earth in pure mode; then the fleet's order and words, the health line, the banner and the
 // threshold line.
 
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { type Core, loadCore } from '@fractonica/time';
+import { type Core, loadCore, QUINARY_BOUNDS, QUINARY_BOX_CENTRE, quinaryAt } from '@fractonica/time';
 import type { HubEvent, Prompt } from '@fractonica/protocol/client';
 
 import {
@@ -20,7 +20,8 @@ import {
   nestPath,
   nextDraw,
   nowPoint,
-  odometerInk,
+  quinaryInk,
+  quinaryScale,
   readHubInstrument,
   REFERENCE,
   settledKey,
@@ -30,7 +31,7 @@ import { bannerItems, fleetSummary, latestThresholds, needsPerson, portName } fr
 import { pureSafe } from '../src/state/pure-text.ts';
 import { eventWords, fleetCount } from '../src/state/words.ts';
 
-/** SPEC vector A: 2026-10-08T12:00:00Z, ε#5 34η 29ι 21λ 3ν. */
+/** SPEC vector A: 2026-10-08T12:00:00Z, ε#7 34η 29ι 8λ 8ν. */
 const A = 1_791_460_800_000_000n;
 /** Anything Earth: a clock time, a civil date word, a zone, an Earth unit, the Earth sign. */
 const EARTH = /⊕|\d{1,2}:\d{2}|\b(UTC|GMT|MON|TUE|WED|THU|FRI|SAT|SUN|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\b|\b\d+\s?(h|min|s|ms|Hz|m)\b|%/;
@@ -66,8 +67,12 @@ describe('the small instrument at SPEC vector A', () => {
     expect(r.beads).toEqual({ count: 9, lit: 7 }); // θ: 8 of 9 lit
     expect(r.graduations.count).toBe(36); // 36 Preons in a Helion
     expect(r.graduations.lit).toBe(29); // the bezel's lit ticks minus one: 29ι
-    expect(r.next).toBe(3); // Quarter.END: η END IN 6ι 43λ
-    expect(r.digits).toEqual([...core.cat.odometerAt(A, g.focus, 2, 2).digits]);
+    expect(r.next).toBe(3); // Quarter.END: η END IN 6ι 16λ
+    // the Helion's quinary glyph (the shim): state 39, value −9; it changes next when the θ reaches its node
+    const glyph = quinaryAt(core.cat, g.focus, core.cat.cycleAt(A, g.focus));
+    expect(r.glyph).toBe(39);
+    expect(r.glyph).toBe(glyph.state);
+    expect(r.changes).toContain(glyph.nextChange);
     expect(r.fraction).toBeCloseTo(core.cat.cycleAt(A, g.focus).fraction, 12);
     expect(r.ancestors.map((a) => a.letter)).toEqual(['ζ', 'ε', 'δ', 'γ', 'β', 'α']);
     expect(r.ancestors[0]).toMatchObject({ slots: 11, current: 0 }); // ζ: 1 of 11 lit
@@ -86,7 +91,7 @@ describe('the small instrument at SPEC vector A', () => {
     const g = hubGeometry(core.frc);
     const pure = readHubInstrument(core, A, g.focus, 2);
     expect(pure.label).toContain('34η');
-    expect(pure.label).toMatch(/End in 6ι 43λ/i);
+    expect(pure.label).toMatch(/End in 6ι 16λ/i);
     expect(pure.label).not.toMatch(EARTH);
     const earth = readHubInstrument(core, A, g.focus, 2, { earth: true });
     for (const t of earth.thresholds) {
@@ -118,7 +123,7 @@ describe('the small instrument at SPEC vector A', () => {
     expect(Math.hypot(now.x, now.y)).toBeLessThan(g.rings[0]!.radius);
   });
 
-  it('inks the counter rings, the bezel and the odometer', () => {
+  it('inks the counter rings, the bezel and the quinary glyph', () => {
     const g = hubGeometry(core.frc);
     const r = readHubInstrument(core, A, g.focus, 2);
     const zeta = counterRingInk(core.frc, r.ancestors[0]!, g.rings[0]!.radius);
@@ -130,10 +135,20 @@ describe('the small instrument at SPEC vector A', () => {
     const grads = graduationInk(core.frc, g.bezel, r.graduations);
     expect((grads.on.match(/M/g) ?? []).length).toBe(30);
     expect((grads.off.match(/M/g) ?? []).length).toBe(6);
-    const glyphs = odometerInk(core.frc, r.digits!, 8.8);
-    expect(glyphs).toHaveLength(2);
-    expect(glyphs[0]!.stroke).toMatch(/^M/);
-    expect(glyphs[0]!.lineWidth).toBeGreaterThan(0);
+    // one glyph, as tall as the pair of ternary glyphs it replaced (their ink from the core's bounds)
+    const pair = core.frc.glyphBounds(2);
+    const scale = quinaryScale(core.frc);
+    expect((QUINARY_BOUNDS.maxY - QUINARY_BOUNDS.minY) * scale).toBeCloseTo((pair.maxY - pair.minY) / core.frc.constants.GLYPH_UNIT, 12);
+    const u = 8.8;
+    const glyph = quinaryInk(core.frc, r.glyph!, u);
+    expect(glyph.stroke).toMatch(/^M/);
+    expect(glyph.lineWidth).toBeCloseTo(0.3 * u * scale, 12);
+    expect(glyph.fill).toBe(''); // 39 rises: no dot
+    // the node's 0 (a bar at each end, the dot): its box centred where the pair's stood, 0.4 of the glyph's unit down
+    const node = quinaryInk(core.frc, 24, u);
+    expect(node.fill).toMatch(/^M.*Z$/);
+    const top = Number(/^M 0 (-?[\d.]+) L/.exec(node.stroke)![1]);
+    expect(top + QUINARY_BOX_CENTRE * u * scale).toBeCloseTo(0.4 * u * scale, 3);
   });
 
   it('asks to be drawn again at its next change or when its ink has moved, never on a fixed poll', () => {
@@ -155,7 +170,7 @@ describe('the small instrument at SPEC vector A', () => {
     const r = readHubInstrument(core, before, g.focus, 2);
     expect(r.lit).toBe(false);
     expect(r.steps).toBeNull();
-    expect(r.digits).toBeNull();
+    expect(r.glyph).toBeNull();
     expect(r.ancestors.every((a) => a.current === -1 && a.fraction === null)).toBe(true);
     expect(nextDraw(core, g, r)).toBeNull();
     expect(r.label).not.toMatch(EARTH);

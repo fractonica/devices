@@ -92,7 +92,7 @@ describe('pure mode', () => {
     const t = frc.now();
     const spanOf = (us: bigint) => frc.formatSpan(cat.spanBetween(t, t + us), 2);
     const out = pureDurations('over the last 60 s', spanOf);
-    expect(out).toMatch(/^over the last 7λ \d+ν$/);
+    expect(out).toMatch(/^over the last 2λ \d+ν$/); // a Flavon is about 20 s since SPEC 3.0.0
     expect(out).not.toMatch(/\bs\b/);
   });
 });

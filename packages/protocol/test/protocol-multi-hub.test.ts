@@ -9,9 +9,10 @@ import { z } from 'zod';
 import { DeviceHubsSchema, findOp, hubEntry, MULTI_HUB_OPS, OPS, REGISTRY_HASH, REGISTRY_INPUTS_HASH } from '../src/index.ts';
 import { decodeNodeHubsGetResult, decodeNodeHubsSetArgs, encodeNodeHubsGetResult, encodeNodeHubsSetArgs, findCap } from '../src/gen/index.ts';
 import { beforeRtc } from './before-rtc.ts';
+import { beforeSpec3 } from './before-spec3.ts';
 
 /** The ops as they were here, before the hubs' link added its three (design multi-hub-m2; protocol-peers.test.ts). */
-const m1 = beforeRtc(OPS).filter((o) => !/^network_admit$|^hub_(name_set|peers)$|^haptic_tap$|^display_(image|html|text|refresh)$|^app_(dev_env|logs_wait)$|^device_pins$/.test(o.name));
+const m1 = beforeSpec3(beforeRtc(OPS)).filter((o) => !/^network_admit$|^hub_(name_set|peers)$|^haptic_tap$|^display_(image|html|text|refresh)$|^app_(dev_env|logs_wait)$|^device_pins$/.test(o.name));
 const hashOf = (ops: readonly { name: string; input: z.ZodType }[]) =>
   createHash('sha256')
     .update(JSON.stringify(ops.map((o) => [o.name, z.toJSONSchema(o.input)])))

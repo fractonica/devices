@@ -1,10 +1,10 @@
 // An instant in Fractonica notation, as the core writes it, and in Earth mode its civil translation in ash led by ⊕.
 // Pure mode shows no clock time, date, zone or second anywhere (design ruling 11), not even in an attribute.
 //
-//   <FTime at={event.t_hub_us} />                       29ι 21λ 3ν            ⊕ 14:05:40.123
+//   <FTime at={event.t_hub_us} />                       29ι 8λ 8ν             ⊕ 14:05:40.123
 //   <FTime at={job.created_at} form="relative" />        3λ 2ν ago             ⊕ 4 min 1 s ago
-//   <FTime at={lease.expires_at} form="relative" />      in 6ι 43λ             ⊕ in 56 min 12 s
-//   <FTime at={build.built_at} form="stamp" stack />     α#6 β#4 … 21λ 3ν      ⊕ THU 8 OCT 2026 · 12:00:00 CEST
+//   <FTime at={lease.expires_at} form="relative" />      in 6ι 16λ             ⊕ in 56 min 12 s
+//   <FTime at={build.built_at} form="stamp" stack />     α#6 β#4 … 8λ 8ν       ⊕ THU 8 OCT 2026 · 12:00:00 CEST
 //
 // A relative time redraws when its text next changes (the core's spanNextChange), never on a fixed poll.
 
@@ -23,9 +23,9 @@ export interface FTimeProps {
   /** Unix µs (an event's t_hub_us), BigInt Unix µs, an ISO time (an op's created_at), or a Date. */
   at: InstantLike | null | undefined;
   /**
-   * terms (default): the terms from `from` to `finest`, "29ι 21λ 3ν"; short: the core's short letters,
-   * "δ#3 ε#5 34η 29ι 21λ 3ν"; stamp: the whole date, "α#6 β#4 γ#9 δ#3 ε#5 34η 29ι 21λ 3ν"; relative: the span to or
-   * from now, "3λ 2ν ago", "in 6ι 43λ".
+   * terms (default): the terms from `from` to `finest`, "29ι 8λ 8ν"; short: the core's short letters,
+   * "δ#2 ε#7 34η 29ι 8λ 8ν"; stamp: the whole date, "α#6 β#4 γ#4 δ#2 ε#7 34η 29ι 8λ 8ν"; relative: the span to or
+   * from now, "3λ 2ν ago", "in 6ι 16λ".
    */
   form?: FTimeForm;
   /** The coarsest term of `terms` (default the Preon, ι). */

@@ -405,14 +405,14 @@ describe('spans typed by a person (DEVICE-SPEC G7) and scaled rates', () => {
   it('turns a count of a rung into the field’s unit, rounded and clamped, never back to 0 by rounding', () => {
     const blink = spanToUs(core, 1, Unit.BLINK);
     expect(blink).toBeCloseTo(blinkMicros(core), 0);
-    expect(spanToUs(core, 1, Unit.FLAVON)).toBeCloseTo(blink * 25, -1);
+    expect(spanToUs(core, 1, Unit.FLAVON)).toBeCloseTo(blink * 65, -1); // 5 x 13 Blinks since SPEC 3.0.0
     const ms = spanToField(spanToUs(core, 2, Unit.BLINK), 'ms', 10, 10_000)!;
     expect(ms.clamped).toBeNull();
     expect(ms.value).toBe(Math.round((2 * blink) / 1000));
     expect(spanToField(spanToUs(core, 9, Unit.PREON), 's', 0, 3600)).toEqual({ value: 3600, clamped: 'max' });
     expect(spanToField(1000, 'ms', 10, 100)).toEqual({ value: 10, clamped: 'min' });
     expect(spanToField(1000, 'Hz')).toBeNull();
-    const r = usToRung(core, 30 * blink);
+    const r = usToRung(core, 78 * blink);
     expect(r.rung).toBe(Unit.FLAVON);
     expect(r.count).toBeCloseTo(1.2, 1);
     expect(usToRung(core, blink / 2).rung).toBe(Unit.BLINK);
