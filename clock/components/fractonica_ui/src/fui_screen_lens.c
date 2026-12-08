@@ -9,7 +9,7 @@
  *                                       below ο2: the ladder ends there)
  *   1η · 36ι · 2 340λ                   HOW LONG: its length as a span, then counted
  *   1 per 58 500 Blinks                 in finer units; its rate ("7 pB" below the Blink)
- *   END IN 6ι 43λ · ⊕ 14:56:12          WHEN: the next threshold, levels 0..12 (changes
+ *   END IN 6ι 16λ · ⊕ 14:56:12          WHEN: the next threshold, levels 0..12 (changes
  *                                       with time); EARTH adds its civil time, or a
  *                                       line "⊕ 25 JAN 2028 17:07" when it is another day
  *   AUDIBLE                             AS A WAVE: its band, or NO BAND (ruling 4; the one

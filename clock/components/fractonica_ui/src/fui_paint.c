@@ -27,8 +27,10 @@ static const fui_layout_t LAYOUTS[FUI_FACE_COUNT] = {
       FUI_U_MONO, 64, -1, -1, -1, -1, 0, 60, 62, 32, 1, 0, 0, 26, FUI_U_MONO },
     /* MONO400X300 (e-paper): NOW is the wave alone, centred on the pixel
      * centre (199.5, 149.5) and sized at each focus so that its ink reaches
-     * 146 px (126 in EARTH, whose civil time takes the bottom centre); R 70
-     * is only where the fitting starts (fui_ring.c). The readings stand in
+     * at most 146 px (126 in EARTH); the Helion's name and its meaning at
+     * the top centre and the counts along the bottom hold it to 85 in both
+     * modes
+     * (fui_i_wave_goal). R 70 is only where the fitting starts (fui_ring.c). The readings stand in
      * the corners (fui_face_mono400.c). Cards: the whole panel; the SUN
      * card's ring at r 140 (5/4 of the colour cards' 112) round the centre. */
     { { 400, 300, 1, 0 }, FUI_FX(199.5), FUI_FX(149.5), FUI_FX(70), FUI_FX(10), FUI_FX(6.875), FUI_FX(146.25),
@@ -72,7 +74,7 @@ fui_text_style_t fui_i_style(const fui_painter_t *p, fui_style_id_t id)
         }
         break;
     case FUI_STYLE_READING:
-        /* May end in a translation ("END IN 6ι 43λ · ⊕ 14:56:12"): the tail
+        /* May end in a translation ("END IN 6ι 16λ · ⊕ 14:56:12"): the tail
          * from the Earth sign on is ash and keeps its case. */
         s.flags = FUI_TEXT_TWO_TONE | FUI_TEXT_CAPS | FUI_TEXT_EARTH_TAIL;
         break;

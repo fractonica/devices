@@ -6,7 +6,7 @@
  *             is the Helion or finer. As many as fit inside ring_limit.
  *   the hero  the focused cycle: carrier, nested arcs, beads (fui_ring.c)
  *   inside    the bezel with its graduations, the four quarter ticks (the
- *             next one lit), the two-glyph odometer at the centre
+ *             next one lit), the quinary glyph at the centre
  *   across    the alidade: one hairline through the point of now
  *
  * The round face shows no words on the instrument. The centre is lent to a
@@ -325,8 +325,9 @@ static void centre_lines(fui_painter_t *p, const char *const *line, const fui_st
     }
 }
 
-/* What the centre shows: a brief label, the status, or the odometer, its
- * glyphs at `u` px per design unit (Q16), their strokes `pen` px on one bit. */
+/* What the centre shows: a brief label, the status, or the focus's quinary
+ * glyph, as tall as the pair of ternary glyphs at `u` px per design unit
+ * (Q16) it replaced (fui_glyph5_u), its strokes `pen` px on one bit. */
 static void centre(fui_painter_t *p, uint32_t u, int pen)
 {
     const fui_ui_t *ui = p->ui;
@@ -366,17 +367,19 @@ static void centre(fui_painter_t *p, uint32_t u, int pen)
         }
     } else {
         if (p->canvas) {
-            /* The focused level's odometer: two 2-stroke glyphs, stems 5.6 u
-             * apart (a whole number of pixels), each stem and the top bar on
-             * a pixel centre so they stay crisp. */
-            fui_fx_t pitch = (fui_fx_t)((((uint64_t)u * 56) / 10) >> 16) * FUI_FX_ONE;
-            fui_fx_t left = ((lay->cx - pitch / 2) & ~0xFF) | 0x80;
-            fui_fx_t top = (fui_glyph_origin_y(lay->cy, 2, u) & ~0xFF) | 0x80;
+            /* The focused level's quinary glyph, its box where the pair's
+             * stood (centred on the centre), the stem and the top of the stem
+             * on a pixel centre so they stay crisp; on one bit at whole
+             * pixels per unit, so the arcs' ends and the bars fall on pixel
+             * centres too. */
+            uint32_t u5 = fui_glyph5_u(u, lay->info.mono);
+            fui_fx_t stem = (lay->cx & ~0xFF) | 0x80;
+            fui_fx_t top = (fui_glyph5_origin_y(lay->cy, u5) & ~0xFF) | 0x80;
 
             if (pen > 1) {
                 fui_canvas_set_pen(p->canvas, pen, 1, 2);
             }
-            fui_odometer_draw(p->canvas, ui->reading.odometer, 2, 2, left, top, pitch, u, p->theme->lumen);
+            fui_glyph5_draw(p->canvas, ui->reading.glyph, stem, top, u5, p->theme->lumen);
             fui_canvas_set_pen(p->canvas, 1, 1, 2);
         }
         if (lay->info.round && ui->mode == FUI_MODE_EARTH) {
@@ -441,7 +444,7 @@ void fui_i_instrument(fui_painter_t *p)
 /*
  * THE WAVE (the 400 x 300 paper face, the owner's layout): the focused
  * cycle's two levels alone, sized to their room (fui_i_ring_prepare), round
- * the inner circle with the two glyphs; nothing outside it (no counter
+ * the inner circle with the quinary glyph; nothing outside it (no counter
  * rings, beads, graduations, quarter ticks or alidade). One-bit marks:
  * elapsed solid, to come dotted, now a block. Thick for paper (the owner,
  * after the first look on glass): arcs and the circle 2 px, the dots of
@@ -467,11 +470,13 @@ void fui_i_wave(fui_painter_t *p)
     if (r_in > ring->reach_in - FUI_FX(2.5 + WAVE_PEN)) {
         r_in = ring->reach_in - FUI_FX(2.5 + WAVE_PEN);
     }
-    /* The glyphs as large as the circle holds (their box's half-diagonal is
-     * 6.48 u, and 3 px to spare), at a whole multiple of 10/3 px per unit so
-     * stems and bars fall on whole pixels (fui_glyph.h); where that step
-     * would waste more than a fifth of the room (a small circle: the nested
-     * factors of 5 in EARTH), at whole pixels per unit instead. */
+    /* The glyph as large as the circle holds the PAIR of ternary glyphs it
+     * replaced (their box's half-diagonal is 6.48 u, and 3 px to spare), at a
+     * whole multiple of 10/3 px per unit (fui_glyph.h); where that step would
+     * waste more than a fifth of the room (a small circle: the nested factors
+     * of 5 in EARTH), at whole pixels per unit instead. centre() draws the
+     * quinary glyph as tall as that pair, at whole pixels per unit (8 px at
+     * the Helion's 20/3), so its stem, arcs and bars fall on whole pixels. */
     k = (int32_t)(((int64_t)(r_in - FUI_FX(3)) * 30) / (648 * FUI_FX_ONE));
     whole = (int32_t)(((int64_t)(r_in - FUI_FX(3)) * 100) / (648 * FUI_FX_ONE));
     u = (uint32_t)(k < 1 ? 1 : k) * FUI_U_MONO;

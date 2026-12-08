@@ -4,13 +4,13 @@
  *
  *   words      "⬠II·2  DELTA TRIFRACTON · END"   240 x 320 only; furniture at
  *              1 px per dot: the SUN and STAMP cards say both at full size
- *   reading    "ε#5 34η 29ι 21λ 3ν"              the stamp's unit terms
- *   countdown  "η END IN 6ι 43λ"                 the focus's next threshold
+ *   reading    "ε#7 34η 29ι 8λ 8ν"               the stamp's unit terms
+ *   countdown  "η END IN 6ι 16λ"                 the focus's next threshold
  *   Earth      "⊕ 2026-10-08 14:00:00"           EARTH mode only
  *
  * Reading, countdown and Earth are 20 px rows (2 px per dot: the size rule
  * of fui_i.h). The civil time of the next threshold has no room at that size
- * here: the LENS card gives it ("END IN 6ι 43λ · ⊕ 14:56:12").
+ * here: the LENS card gives it ("END IN 6ι 16λ · ⊕ 14:56:12").
  *
  * Without a reading the rows say why (ruling 7: "the reading is replaced by
  * OUT OF CATALOGUE · α#1 – α#18"), and the instrument above stays engraved.
@@ -54,7 +54,7 @@ static void words_row(fui_painter_t *p, int y)
 }
 
 /* The unit terms of the stamp (the core's kind "unit"), Nuclide to the
- * Blink: "ε#5 34η 29ι 21λ 3ν". */
+ * Blink: "ε#7 34η 29ι 8λ 8ν". */
 static void reading_row(fui_painter_t *p, int y)
 {
     const fui_ui_t *ui = p->ui;

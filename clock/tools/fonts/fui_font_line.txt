@@ -1,5 +1,5 @@
-; fui_font_line - the monoline numeral face of the 400 x 300 paper face's
-; corners, Pentad numeral and Earth time (the owner's choice, 2026-11-24):
+; fui_font_line - the monoline face of the 400 x 300 paper face's corners,
+; Pentad numeral, Helion's name and Earth time (the owner's choice, 2026-11-24):
 ; geometric strokes in the spirit of the reading face (DESIGN.md S3), drawn
 ; with the one-bit pen the wave's glyphs use (scale + 1 px: 3 px at 2 px per dot, 28 px capitals; at
 ; 1 px per dot, the Earth time, a 1 px pen).
@@ -16,8 +16,10 @@
 ; middles stay 0.75 dot inside, half the pen at 2 px per dot), x-height from
 ; row 6.75, descenders to 19.25. A SUBSET: only what those slots write
 ; (digits, '#', ':', the space, the numerals I and V, the unit letters
-; ε η ι λ, the Earth sign); anything else draws as the missing-glyph box, and
-; sim/tests/test_ui.c "paper fonts" holds the coverage.
+; ε η ι λ, the Earth sign, the capitals of the Helions' names at the top
+; centre, SPEC S15.7, and of what they mean under them, with the comma: every
+; letter but Q; I is the numeral's, serifed); anything else draws as the
+; missing-glyph box, and sim/tests/test_ui.c "paper fonts" holds the coverage.
 
 !name fui_font_line
 !kind strokes
@@ -71,17 +73,113 @@ A 4 12.125 3.25 3.125 0 360
 A 4 6.5 3.25 3.75 0 360
 L 6.9 7.75 2.25 15.25
 
+@ ',' w=2
+L 1 14.75 1 15.5 0.25 17.75
+
 @ ':' w=2
 L 1 6.5 1 6.75
 L 1 13 1 13.25
+
+@ 'A' w=8
+L 0.75 15.25 4 2.75 7.25 15.25
+L 2 10.75 6 10.75
+
+@ 'B' w=8
+L 4.5 2.75 1 2.75 1 15.25 4.75 15.25
+L 1 8.75 4.75 8.75
+A 4.5 5.75 2.5 3 270 450
+A 4.75 12 2.5 3.25 270 450
+
+@ 'C' w=9
+A 4.5 9 3.75 6.25 40 320
+
+@ 'D' w=8
+L 3 2.75 1 2.75 1 15.25 3 15.25
+A 3 9 4.25 6.25 270 450
+
+@ 'E' w=7
+L 6.25 2.75 1 2.75 1 15.25 6.25 15.25
+L 1 9 5.25 9
+
+@ 'F' w=7
+L 6.25 2.75 1 2.75 1 15.25
+L 1 9 5.25 9
+
+@ 'G' w=9
+A 4.5 9 3.75 6.25 0 320
+L 8.25 9 5 9
+
+@ 'H' w=8
+L 1 2.75 1 15.25
+L 7 2.75 7 15.25
+L 1 9 7 9
 
 @ 'I' w=4
 L 0.75 2.75 3.25 2.75
 L 2 2.75 2 15.25
 L 0.75 15.25 3.25 15.25
 
+@ 'J' w=7
+L 5.75 2.75 5.75 12
+A 3.5 12 2.25 3.25 0 180
+
+@ 'K' w=7
+L 1 2.75 1 15.25
+L 6.5 2.75 1 10
+L 3 7.25 6.75 15.25
+
+@ 'L' w=6
+L 1 2.75 1 15.25 5.75 15.25
+
+@ 'M' w=9
+L 1 15.25 1 2.75 4.5 11 8 2.75 8 15.25
+
+@ 'N' w=8
+L 1 15.25 1 2.75 7 15.25 7 2.75
+
+@ 'O' w=9
+A 4.5 9 3.75 6.25 0 360
+
+@ 'P' w=7
+L 1 15.25 1 2.75 4 2.75
+A 4 6 2.5 3.25 270 450
+L 4 9.25 1 9.25
+
+@ 'R' w=8
+L 1 15.25 1 2.75 4 2.75
+A 4 6 2.75 3.25 270 450
+L 4 9.25 1 9.25
+L 4 9.25 7 15.25
+
+@ 'S' w=7
+A 3.5 5.875 2.75 3.125 340 90
+A 3.5 12.125 3 3.125 270 520
+
+@ 'T' w=8
+L 0.75 2.75 7.25 2.75
+L 4 2.75 4 15.25
+
+@ 'U' w=8
+L 1 2.75 1 12
+A 4 12 3 3.25 180 0
+L 7 12 7 2.75
+
 @ 'V' w=7
 L 0.75 2.75 3.5 15.25 6.25 2.75
+
+@ 'W' w=11
+L 0.75 2.75 3 15.25 5.5 5.5 8 15.25 10.25 2.75
+
+@ 'X' w=8
+L 1 2.75 7 15.25
+L 7 2.75 1 15.25
+
+@ 'Y' w=8
+L 0.75 2.75 4 9.25 7.25 2.75
+L 4 9.25 4 15.25
+
+@ 'Z' w=7
+L 0.75 2.75 6.25 2.75 0.75 15.25 6.5 15.25
 
 @ U+03B5 w=7
 A 4.25 9 2.75 2.25 -40 -270

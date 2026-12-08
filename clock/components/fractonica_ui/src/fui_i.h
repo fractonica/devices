@@ -34,7 +34,7 @@ typedef struct fui_layout {
     fui_fx_t gap;          /* g: between minor counter rings                      */
     fui_fx_t gap_major;    /* gM: between major counter rings                     */
     fui_fx_t ring_limit;   /* no counter ring beyond this radius                  */
-    uint32_t u;            /* centre odometer: px per design unit, Q16            */
+    uint32_t u;            /* centre glyph: the ternary pair's px per unit, Q16   */
     /* rows under the instrument (cell tops; -1 = the face has no such row)   */
     int16_t  instrument_bottom; /* rows [0, this) belong to the instrument        */
     int16_t  words_y, reading_y, countdown_y, earth_y;
@@ -52,8 +52,10 @@ typedef struct fui_layout {
                               400 x 300 paper face too, with one-bit marks)       */
     int16_t  wave_reach;   /* > 0: NOW is the WAVE alone (the 400 x 300 paper face):
                               the focused ring, its inner circle and glyphs, sized
-                              so its ink reaches this far from the centre (px), the
-                              readings in the corners (fui_face_mono400.c)        */
+                              so its ink reaches this far from the centre (px) or
+                              less (the texts at the top and bottom centre:
+                              fui_i_wave_goal), the readings in the corners
+                              (fui_face_mono400.c)                                */
     int16_t  wave_reach_earth; /* the same in EARTH, which takes the bottom centre */
     int16_t  sun_r;        /* the Sun's ring on the SUN card, px (colour: 112; the
                               card's other measures scale with it)                */
@@ -257,9 +259,9 @@ typedef enum fui_civil_form {
 void fui_i_add_civil(fui_str_t *s, frc_time_t t, int32_t utc_offset_s, fui_civil_form_t form);
 int fui_i_same_civil_day(frc_time_t a, frc_time_t b, int32_t utc_offset_s);
 frc_time_t fui_i_next_midnight(frc_time_t t, int32_t utc_offset_s);
-/** "End in 6ι 43λ". With a painter, also tells it until when that text holds
+/** "End in 6ι 16λ". With a painter, also tells it until when that text holds
  *  (fui_i_span_until); pass NULL where the line is flagged LIVE anyway. A
- *  card wraps it only before "in": "in 6ι 43λ" is kept whole. */
+ *  card wraps it only before "in": "in 6ι 16λ" is kept whole. */
 void fui_i_add_countdown(fui_str_t *s, const fui_ui_t *ui, uint8_t level, fui_painter_t *p);
 /** "Valley in 29ι 7λ": a quarter and the span to it, kept as fui_i_add_countdown
  *  keeps it, with no part finer than `finest` (fui_i_add_span_to). */
@@ -320,9 +322,14 @@ void fui_i_now_rows(fui_painter_t *p);     /* fui_screen_now.c: rows under it (r
 void fui_i_now_mono(fui_painter_t *p);     /* fui_face_mono.c: the 128 x 64 NOW / SCALES   */
 void fui_i_wave(fui_painter_t *p);         /* fui_instrument.c: the paper face's wave alone */
 void fui_i_now_corners(fui_painter_t *p);  /* fui_face_mono400.c: the paper face's corners  */
-/** The style of the paper face's Earth time and the top of its cell: the
- *  wave keeps above it. fui_face_mono400.c */
-int fui_i_paper_time(const fui_ui_t *ui, fui_text_style_t *style);
+/** The style of the paper face's Helion name (top centre) and the top of
+ *  its cell. fui_face_mono400.c */
+int fui_i_paper_name(const fui_ui_t *ui, fui_text_style_t *style);
+/** The same for what the name means, small under it: the wave keeps below
+ *  this one's cell. */
+int fui_i_paper_meaning(const fui_ui_t *ui, fui_text_style_t *style);
+/** The same for the counts of its bottom row: the wave keeps above them. */
+int fui_i_paper_counts(const fui_ui_t *ui, fui_text_style_t *style);
 /** The reach the ring is fitted to on a wave face, Q8 (0: a face whose ring has
  *  the layout's radius). fui_ring.c */
 fui_fx_t fui_i_wave_goal(const fui_ui_t *ui);
@@ -365,6 +372,62 @@ void fui_i_slots(fui_canvas_t *c, const fui_slots_t *s);
  *  frc_format_span_in_unit ("0ι"). FRC_UNIT_BLINK: frc_format_span itself.
  *  Wanted from the core as frc_format_span_to (section 10). fui_shim.c */
 int fui_shim_format_span_to(const frc_span_t *span, uint8_t max_parts, frc_unit_t finest, char *buf, size_t size);
+
+/** What the name of Helion `number` (1..77, SPEC S15.7) means in Hebrew:
+ *  "gift" for Jesse (34); "he who is" for the closing Helion (77), shown as
+ *  "YHWH". FRC_ERR_ARG and "" outside 1..77. Wanted from the core as
+ *  frc_format_helion_meaning (section 10). fui_shim.c */
+int fui_shim_format_helion_meaning(uint8_t number, char *buf, size_t size);
+/** The name the paper face shows for Helion `number`: the core's
+ *  (frc_format_helion_name), but "YHWH" for the last of them (77, Jesus),
+ *  where the circle of names closes (the owner's choice). Wanted from the
+ *  core as frc_format_helion_closing (section 10). fui_shim.c */
+int fui_shim_format_helion_shown(uint8_t number, char *buf, size_t size);
+/** A buffer for every meaning: 22 bytes + NUL ("YHWH has been gracious"). */
+#define FUI_SHIM_HELION_MEANING_SIZE 24
+
+/* The two-stroke balanced QUINARY phase glyph (48 states), which replaced
+ * the pair of two-stroke ternary glyphs and the Sun's three (the owner,
+ * 2026-12-08). Wanted from the core as frc_glyph5_at, frc_sync_glyph5_odometer
+ * and frc_glyph5_segments (section 10). fui_shim.c */
+#define FUI_SHIM_GLYPH5_STATES 48u
+/* Its geometry in hundredths of a design unit (FRC_GLYPH_UNIT), y down from
+ * the top of the stem; the ink is FRC_GLYPH_INK, as the ternary glyphs'. */
+#define FUI_SHIM_GLYPH5_STEM   500 /* the one stem                               */
+#define FUI_SHIM_GLYPH5_REACH  200 /* a half circle's span (radius 100)           */
+#define FUI_SHIM_GLYPH5_BAR    100 /* half-width of a zero's bar                  */
+#define FUI_SHIM_GLYPH5_CROSS   75 /* a zero's bar, this far in from the stem end */
+#define FUI_SHIM_GLYPH5_DOT_Y (-175)
+#define FUI_SHIM_GLYPH5_DOT_R   30
+/* Every state's ink box (the dot and the ink's half-width included). */
+#define FUI_SHIM_GLYPH5_MIN_X (-215)
+#define FUI_SHIM_GLYPH5_MAX_X  215
+#define FUI_SHIM_GLYPH5_MIN_Y (-205)
+#define FUI_SHIM_GLYPH5_MAX_Y  515
+
+/** The state (0..47) a cycle shows at `phase`: floor(48 phase). */
+uint8_t fui_shim_glyph5_of_phase(frc_frac_t phase);
+/** The state of `level`'s cycle at `t` and the instant the next state
+ *  begins (the cycle's end after the last). Wanted as frc_glyph5_at. */
+frc_status_t fui_shim_glyph5_at(const frc_catalogue_t *cat, frc_time_t t, uint8_t level, uint8_t *state,
+                                frc_time_t *next_change);
+/** The sync's phase as an odometer of `digits` (1..4) quinary glyphs, base
+ *  48, coarsest first (SPEC S7.3's sync odometer, the Sun's two glyphs), and
+ *  when it next changes. Wanted as frc_sync_glyph5_odometer. */
+frc_status_t fui_shim_sync_glyph5_odometer(const frc_catalogue_t *cat, frc_time_t t, uint8_t digits, uint8_t *out,
+                                           frc_time_t *next_change);
+/** State `index` (mod 48): returns 1 when it carries the dot (the falling
+ *  branch); *value (when not NULL) gets its value, -12..12. */
+uint8_t fui_shim_glyph5_state(uint8_t index, int8_t *value);
+/** The balanced quinary digits (-2..2) of `value`: low at the top end. */
+void fui_shim_glyph5_digits(int8_t value, int8_t *low, int8_t *high);
+/** The strokes of state `index` as straight segments, as frc_glyph_segments
+ *  gives a ternary glyph's (hundredths of a unit, x right, y down, the
+ *  stem's top at the origin); a half circle in 4, 8 or 16 of them (the
+ *  nearest `curve_steps` at or under, 4 at least). Returns 1 when the state
+ *  carries the dot: a filled circle of FUI_SHIM_GLYPH5_DOT_R at
+ *  (0, FUI_SHIM_GLYPH5_DOT_Y). Wanted as frc_glyph5_segments. */
+uint8_t fui_shim_glyph5_segments(uint8_t index, uint8_t curve_steps, frc_segment_sink_t sink, void *ctx);
 
 /* FNV-1a, the hash of scenes and lines. */
 #define FUI_I_HASH_SEED 2166136261u

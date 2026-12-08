@@ -10,11 +10,13 @@
  *                read for this screen (fui_model.c): it does not depend on
  *                what the instrument is focused on.
  *   ⬠II·2                     the head: the Pentad mark (SPEC S7.5: Pentad II,
- *   three glyphs              its 2nd Helion) and the sync phase as an
- *                             odometer (SPEC S7.3)
+ *   two glyphs                its 2nd Helion) and the sync phase as an
+ *                             odometer (SPEC S7.3) of two quinary glyphs
+ *                             (base 48; the owner's, for three ternary ones)
  *   SOLAR SYNC 4 820          the sync's number
- *   DRIFT −6 236λ             how far its start has slipped from the civil
- *                             grid, in whole Flavons (never in seconds here)
+ *   DRIFT −2 398λ             how far its start has slipped from the civil
+ *                             grid, in whole Flavons (never in seconds here;
+ *                             20.2 s each since SPEC 3.0.0)
  *   NODE IN 2η 24ι            the next quarter of the sync
  *   ⊕ THU 8 OCT 2026          EARTH only (the zone is said once, here and on
  *   14:00:00 UTC+2            STAMP)
@@ -117,7 +119,8 @@ static void part_sync(fui_card_t *card)
     fui_i_card_line(card, FUI_STYLE_READING, card->text, 0);
 
     /* Drift: from where the civil grid puts this sync to where it starts,
-     * in whole Flavons (DESIGN.md S9: "drift −6 236λ"). */
+     * in whole Flavons (DESIGN.md S9: "drift −6 236λ", in the 7.8 s Flavons
+     * of SPEC 2; at vector A the core now writes "−2 398λ"). */
     if (frc_span_between(ui->cat, sync.nominal, sync.start, &span) == FRC_OK) {
         size_t start;
 
@@ -125,7 +128,7 @@ static void part_sync(fui_card_t *card)
         fui_i_str_add(&s, "drift ");
         start = s.len;
         FUI_I_CORE(&s, frc_format_span_in_unit(&span, FRC_UNIT_FLAVON, at_, room_));
-        fui_i_str_keep(&s, start); /* "−6 236λ" is one value */
+        fui_i_str_keep(&s, start); /* "−2 398λ" is one value */
         fui_i_card_line(card, FUI_STYLE_READING, card->text, 0);
     }
     if (sync.next.time != FRC_TIME_NONE && frc_span_between(ui->cat, ui->t, sync.next.time, &span) == FRC_OK) {
@@ -187,7 +190,8 @@ void fui_i_screen_sun(fui_painter_t *p)
     } else {
         /* Inside the ring (r = 112 on every colour face, 140 on paper):
          * rows are chords of a circle 7 px inside it. The head is the
-         * Pentad mark (20 rows) and the three glyphs (46 rows at u = 5). */
+         * Pentad mark (20 rows) and the glyphs (46 rows at u = 5: the
+         * quinary pair is as tall as the three ternary glyphs were). */
         card.clip_cy = lay->card_cy;
         card.clip_r = (int16_t)sun_scaled(lay, 105);
         card.top = (int16_t)(lay->card_cy - sun_scaled(lay, 88));
@@ -209,8 +213,10 @@ void fui_i_screen_sun(fui_painter_t *p)
     if (!figure) {
         return;
     }
-    /* The Pentad mark, the three glyphs; on one bit the sync's number under
-     * them in the dot font, as the count sits under the odometer on NOW. */
+    /* The Pentad mark, the two quinary glyphs (the sync's phase, base 48:
+     * the three ternary glyphs of SPEC S7.3 before them, drawn as tall as
+     * those were and centred where they stood); on one bit the sync's number
+     * under them in the dot font, as the count sits under the glyph on NOW. */
     text[0] = '\0';
     if (frc_pentad_at(ui->cat, ui->t, &pentad) == FRC_OK) {
         (void)frc_format_pentad(&pentad, FRC_PENTAD_SHORT, 1, text, sizeof text);
@@ -221,9 +227,13 @@ void fui_i_screen_sun(fui_painter_t *p)
 
         fui_i_text(p, &sol, 96, 0, FUI_ALIGN_CENTER, text, (size_t)-1, 0);
         if (p->canvas && rd->sun_valid) {
-            /* stems 20 px apart on columns 76, 96, 116 */
-            fui_odometer_draw(p->canvas, rd->sun_odometer, 3, 2, FUI_FX(76.5), FUI_FX(20.5), FUI_FX(20),
-                              lay->u, p->theme->sol);
+            /* at u = 4 px, stems 24 px apart on columns 84 and 108, the box
+             * centred where the three's was (as NOW's glyph) */
+            uint32_t u5 = fui_glyph5_u(lay->u, 1);
+            fui_fx_t top = (fui_glyph5_origin_y(FUI_FX(27), u5) & ~0xFF) | 0x80;
+
+            fui_glyph5_draw(p->canvas, rd->sun_glyphs[0], FUI_FX(84.5), top, u5, p->theme->sol);
+            fui_glyph5_draw(p->canvas, rd->sun_glyphs[1], FUI_FX(108.5), top, u5, p->theme->sol);
         }
         if (frc_sync_at(ui->cat, ui->t, &sync) == FRC_OK) {
             fui_text_style_t big = fui_i_style(p, FUI_STYLE_READING_BIG);
@@ -235,14 +245,21 @@ void fui_i_screen_sun(fui_painter_t *p)
     } else {
         fui_i_text(p, &sol, lay->info.width / 2, card.head_y, FUI_ALIGN_CENTER, text, (size_t)-1, 0);
         if (p->canvas && rd->sun_valid) {
-            /* three 2-stroke glyphs, stems 6.4 u apart (DESIGN.md S6: 32 px
-             * at u = 5), each stem on a pixel centre; the stem top 12 rows
-             * under the mark (at u = 5) */
-            fui_fx_t pitch = (fui_fx_t)((((uint64_t)lay->sun_u * 64) / 10) >> 16) * FUI_FX_ONE;
+            /* two quinary glyphs as tall as the three 2-stroke ternary ones
+             * at sun_u, stems 6.4 of their u apart (DESIGN.md S6's pitch for
+             * the Sun) rounded to an even number of pixels, so both stems sit
+             * on pixel centres either side of the middle; their box centred
+             * where the three's was (whose stem top was 12 rows under the
+             * mark at u = 5) */
+            uint32_t u5 = fui_glyph5_u(lay->sun_u, lay->info.mono); /* paper: whole pixels */
+            fui_fx_t half = (fui_fx_t)((((uint64_t)u5 * 64) / 20 + 0x8000u) >> 16) * FUI_FX_ONE;
+            fui_fx_t mid = FUI_FX(lay->info.width / 2) + FUI_FX(0.5);
+            fui_fx_t cy = fui_glyph_origin_y(0, 2, lay->sun_u); /* minus the three's box centre below their top */
+            fui_fx_t top = (fui_glyph5_origin_y(FUI_FX(card.head_y + sun_scaled(lay, 33)) + FUI_FX(0.5) - cy, u5) & ~0xFF) |
+                           0x80;
 
-            fui_odometer_draw(p->canvas, rd->sun_odometer, 3, 2, FUI_FX(lay->info.width / 2) - pitch + FUI_FX(0.5),
-                              FUI_FX(card.head_y + sun_scaled(lay, 33)) + FUI_FX(0.5), pitch, lay->sun_u,
-                              p->theme->sol);
+            fui_glyph5_draw(p->canvas, rd->sun_glyphs[0], mid - half, top, u5, p->theme->sol);
+            fui_glyph5_draw(p->canvas, rd->sun_glyphs[1], mid + half, top, u5, p->theme->sol);
         }
     }
 }

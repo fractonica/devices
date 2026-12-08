@@ -2,7 +2,7 @@
 
 Firmware for a small physical Fractonica clock: an eclipse-anchored harmonic
 clock on an ESP32 with a small display. It shows the present as a ring of
-nested alternating circular arcs with the phase-glyph odometer at its centre,
+nested alternating circular arcs with a phase glyph at its centre,
 lets you step through the temporal scales, inspect one, read the Sun (the
 solar sync), and switch between two modes:
 
@@ -40,7 +40,7 @@ Working on the code? Start with [AGENTS.md](../AGENTS.md).
 ## The faces
 
 Simulator renders at 2026-10-08 12:00 UTC (SPEC test vector A,
-`α#6 β#4 γ#9 δ#3 ε#5 34η 29ι 21λ 3ν`), kept in [`docs/`](.):
+`α#6 β#4 γ#4 δ#2 ε#7 34η 29ι 8λ 8ν`), kept in [`docs/`](.):
 `cd sim && make pictures`. EARTH pictures use UTC+2.
 
 **GC9A01, 240 x 240 round** (no words on the instrument; the cards are the text)
@@ -73,10 +73,10 @@ Simulator renders at 2026-10-08 12:00 UTC (SPEC test vector A,
 
 | Screen | What it shows |
 |---|---|
-| **NOW** | The instrument: the focused cycle as a ring of nested arcs (lit = elapsed), a bead per child cycle, the bezel graduated in grandchild cycles with four quarter ticks (the next one lit), the two-glyph odometer at the centre, one counter ring per longer period around it, and the Sun's ring while the focus is the Helion or finer. Rectangular faces add the reading (`ε#5 34η 29ι 21λ 3ν`) and a countdown (`η END IN 6ι 43λ`). |
+| **NOW** | The instrument: the focused cycle as a ring of nested arcs (lit = elapsed), a bead per child cycle, the bezel graduated in grandchild cycles with four quarter ticks (the next one lit), the phase glyph at the centre (two-stroke balanced quinary, 48 states a cycle: one glyph where SPEC 9 has a pair of ternary ones; the owner's, 2026-12-08), one counter ring per longer period around it, and the Sun's ring while the focus is the Helion or finer. Rectangular faces add the reading (`ε#7 34η 29ι 8λ 8ν`) and a countdown (`η END IN 6ι 16λ`). |
 | **SCALES** | The same instrument refocused one level finer or coarser; the level is named at the centre for a moment. |
 | **LENS** | A card for one level, any of the 63: letter, name, kind, cycles per parent, what it is made of (nothing for the last rung, ο2: the ladder ends there), its length as spans, its rate (`1 per 58 500 Blinks`, `7 pB`), the next threshold, its band (`NO BAND` outside every band), and its length as a span of light (`1η light`). The 240 x 320 face adds the same length in the six other media (`AIR 5.15ο`). EARTH sets the translation beside or under each: the threshold's civil time (its date when it is another day), metres, period and frequency. |
-| **SUN** | The solar sync as a ring of 19 Helions with its three-glyph odometer, the Pentad, the sync number, the drift, the next node. EARTH adds the civil date-time and marks the civil midnights on the ring. |
+| **SUN** | The solar sync as a ring of 19 Helions with its phase as two quinary glyphs (base 48; SPEC 7.3's odometer has three ternary ones), the Pentad, the sync number, the drift, the next node. EARTH adds the civil date-time and marks the civil midnights on the ring. |
 | **STAMP** | The moment in full: Pentad, the four major periods by name, the stamp. EARTH adds the civil date-time. |
 
 EARTH only ever adds: no Fractonica line gives way to a translation on any
@@ -316,9 +316,9 @@ always prints the stamp beside it.
 
 ```
 fractonica> time 1791460800
-stamp  α#6 β#4 γ#9 δ#3 ε#5 34η 29ι 21λ 3ν
-ascii  a#6 b#4 g#9 d#3 e#5 34h 29i 21l 3n
-date   Alpha Hexafracton Valley, Beta Tetrafracton Valley, Gamma Nonafracton Valley, Delta Trifracton End, ε#5 34η 29ι 21λ 3ν
+stamp  α#6 β#4 γ#4 δ#2 ε#7 34η 29ι 8λ 8ν
+ascii  a#6 b#4 g#4 d#2 e#7 34h 29i 8l 8n
+date   Alpha Hexafracton Valley, Beta Tetrafracton Valley, Gamma Tetrafracton Node, Delta Difracton Node, ε#7 34η 29ι 8λ 8ν
 sun    Pentad II, 2nd Helion, sync 4 820
 earth  2026-10-08T12:00:00.000Z (unix 1791460800)
 ```
@@ -492,7 +492,7 @@ Host time (Apple arm64, `-O2`) is for comparing rows only.
 | Square 240 / tall 320, NOW, a ring change | 240 x 195 / 240 x 244 | 9,800 / 12,500 | as the round face + text | 0.25 / 0.31 ms |
 | One-bit, NOW, full (always) | 128 x 64 = 8,192 | about 500 | 19 arcs, 4 lines, 2 glyphs, 1 text | 0.013 ms |
 | LENS card, full | whole face | 1,317 to 2,660 | 19 arcs (the seal), 7 to 11 texts | 0.02 to 0.04 ms |
-| SUN card, ring change | whole face | 2,611 | 20 arcs, 3 glyphs, 4 discs, 4 texts | 0.09 ms |
+| SUN card, ring change | whole face | 2,611 | 20 arcs, 3 glyphs (2 since the quinary glyphs; not re-measured), 4 discs, 4 texts | 0.09 ms |
 | STAMP card, every Blink | one text row: 240 x 10 (128 x 8) | 375 (138) | 6 or 7 texts | 0.005 ms |
 
 On the wire a whole 240 x 240 frame is 115,200 bytes: 23 ms at 40 MHz SPI
@@ -510,25 +510,28 @@ redraw:
 
 | Focus | α β γ δ (0..3) | ε (4) | ζ (5) | **η (6)** | θ (7) | ι (8) | κ (9) | λ … ξ (10..13) |
 |---|---|---|---|---|---|---|---|---|
-| Round 240, NOW | 0 | 4 | 33 | **153** | 912 | 9,120 | 35,643 | 35,643 |
-| One-bit, NOW | 0 | 4 | 33 | **153** | 912 | 9,120 | 45,601 | 70,588 |
-| Square 240 and tall 320, NOW (PURE) | 11,578 | 11,581 | 11,604 | 11,724 | 12,454 | 19,949 | 35,643 | 35,643 |
+| Round 240, NOW | 0 | 3 | 28 | **114** | 628 | 3,078 | 15,390 | 35,643 |
+| One-bit, NOW | 0 | 3 | 28 | **114** | 628 | 3,078 | 15,390 | 70,588 |
+| Square 240 and tall 320, NOW (PURE) | 11,578 | 11,580 | 11,599 | 11,685 | 12,170 | 14,478 | 25,721 | 35,643 |
 
-- The round and one-bit faces wake when the core says the picture changes:
-  the focus's odometer (256 states a cycle) and the fill of the ring (16
-  steps of the level two below). At the Helion that is every 23 s on average.
+- The round and one-bit faces wake when the picture changes: the focus's
+  quinary glyph (48 states a cycle) and the fill of the ring (16 steps of the
+  level two below, as the core says). At the Helion every glyph step falls on
+  a step of the fill (48 divides the Helion's 576 sixteenths of a Preon), so
+  that is every 31.6 s. (Measured with SPEC 3.0.0's sequence, 2026-12-08;
+  under SPEC 2 with the ternary pair it was 153 an hour.)
 - From focus 9 the picture changes faster than a small panel can usefully
   show; redraws are then held 100 ms apart on colour and 50 ms on one bit
   (`FRACTONICA_MIN_FRAME_MS`). That is ten whole frames a second over SPI:
   the price of watching Blinks go by.
 - The rectangular faces wake 3.2 times a second at any focus because their
-  reading shows the Blink count (`21λ 3ν`); each such wake redraws one row of
-  text. EARTH adds a wake each civil second (15,286 an hour at the Helion).
+  reading shows the Blink count (`8λ 8ν`); each such wake redraws one row of
+  text. EARTH adds a wake each civil second (15,250 an hour at the Helion).
 
 | Card (any face, Helion) | Wake-ups per hour, PURE / EARTH | Redraws | Was, before stage 3 |
 |---|---|---|---|
-| LENS | 2,190 / 2,190 (stage 5: 2,953) | every one: the wake comes when the core says the countdown's text changes (it counts Blinks for the last Preon before each threshold; otherwise one change per Flavon) | 11,580: looked at every Blink |
-| SUN | **51** / 3,650 (the civil second; stage 5: 65 / 3,663) | 51 / 3,651 | 11,580 / 15,155 |
+| LENS | 2,185 / 2,185 (SPEC 2: 2,190; stage 5: 2,953) | every one: the wake comes when the core says the countdown's text changes (it counts Blinks for the last Preon before each threshold; otherwise one change per Flavon) | 11,580: looked at every Blink |
+| SUN | **32** / 3,631 (the civil second; SPEC 2: 51 / 3,650; stage 5: 65 / 3,663) | 32 / 3,631 | 11,580 / 15,155 |
 | STAMP | 11,580 / 15,155 | every one: the stamp shows Blinks | the same |
 | any screen, time not set | 0 | 0 | 0 |
 
@@ -667,7 +670,7 @@ this file as a claim.
 3. **Read the boot log.** After ESP-IDF's own lines, expect (tags and numbers
    will differ):
    ```
-   I (…) app: Fractonica clock 0.1.0, core 0.2.0, SPEC 2.2.0
+   I (…) app: Fractonica clock 0.1.0, core 0.2.0, SPEC 3.0.0
    W (…) fhal_time: time not set                       (or: time kept across the reset (set by: …))
    I (…) fhal_display: GC9A01 240x240 on SPI3 at 40000000 Hz, rotation 0
    I (…) app: display GC9A01 240x240, frame buffer 115200 bytes static (…), UI state 1552 bytes
@@ -699,7 +702,7 @@ this file as a claim.
    wake-ups".
 6. **Set the time**: `time <unix seconds>` (on a computer `date +%s`; with
    `1791460800` the console must answer with the stamp
-   `α#6 β#4 γ#9 δ#3 ε#5 34η 29ι 21λ 3ν`, exactly as in
+   `α#6 β#4 γ#4 δ#2 ε#7 34η 29ι 8λ 8ν`, exactly as in
    [The console](#the-console)). The instrument lights up.
 7. **Take a hardware screenshot and compare it with the simulator's**:
    ```

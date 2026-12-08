@@ -63,8 +63,8 @@
  * each boundary of L and at no other time, except that input and the brief
  * labels (the level's name, the mode's) still redraw at once and clear on
  * time. Readings go down to L's unit and no finer: at the Preon the count
- * "34η 29ι" and the countdown in whole Preons; at the Flavon "34η 29ι 21λ"
- * and "6ι 44λ"; kappa and theta, which are not units, read down to the
+ * "34η 29ι" and the countdown in whole Preons; at the Flavon "34η 29ι 8λ"
+ * and "6ι 16λ"; kappa and theta, which are not units, read down to the
  * Preon and the Helion; the paper face's corners end at the Preon. The
  * civil time of EARTH shows minutes ("⊕ 14:00")
  * at every step coarser than the Flavon. FUI_STEP_NONE (0, the default) is
@@ -78,14 +78,14 @@
  * bytes a row, bit 7 = the leftmost pixel, 15,000 bytes; or a band of whole
  * rows); pass .theme = &fui_theme_mono for a panel whose 1 is black. NOW
  * (the owner's layout): the WAVE alone in the middle, the focused level's
- * two nested levels round an inner circle with the two glyphs, as large as
+ * two nested levels round an inner circle with the quinary glyph, as large as
  * its room (one-bit rules: elapsed solid, to come dotted 1 on / 2 off, now a
- * block); in the corners the Nuclide "ε#5" (top left), the
+ * block); in the corners the Nuclide "ε#7" (top left), the
  * Helion "34η" (top right), the Preon "29ι" (bottom right), and the Pentad's
  * mark (a pentagon round its numeral; bottom left), all in the monoline
  * stroke font fui_font_line (28 px capitals, a 3 px pen); EARTH adds the
  * civil time at the bottom centre in it (14 px, 1 px pen). Lines are 2 px
- * (arcs, the inner circle; to come dotted 2 on / 3 off), the glyphs' strokes
+ * (arcs, the inner circle; to come dotted 2 on / 3 off), the glyph's strokes
  * 3 px. The cards use the whole panel.
  */
 #ifndef FUI_UI_H
@@ -205,7 +205,7 @@ typedef struct fui_level {
 /** Everything the rings and glyphs show, read from the core in one go. */
 typedef struct fui_reading {
     fui_level_t level[FUI_FOCUS_MAX + 3]; /* levels 0 .. focus + 2                        */
-    uint16_t    odometer[2];              /* the focus: two 2-stroke glyphs               */
+    uint8_t     glyph;                    /* the focus: its quinary glyph's state, 0..47  */
     uint8_t     next_quarter;             /* frc_quarter_t of the focus's next threshold  */
     uint8_t     sun_valid;                /* a whole solar sync holds the instant         */
     uint8_t     sun_within;               /* Helion of the sync, 0..18                    */
@@ -214,7 +214,7 @@ typedef struct fui_reading {
     frc_frac_t  sun_slot_phase;           /* the running Helion's own phase: how far its
                                              slot of the Sun's ring is lit, whatever the
                                              instrument is focused on                     */
-    uint16_t    sun_odometer[3];          /* three 2-stroke glyphs (SPEC S7.3)            */
+    uint8_t     sun_glyphs[2];            /* two quinary glyphs, base 48 (SPEC S7.3)      */
     frc_frac_t  midnight[5];              /* their sync phases                            */
 } fui_reading_t;
 

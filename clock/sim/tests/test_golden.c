@@ -160,7 +160,7 @@ static void render_all(int check)
         SCENE(name, (fui_face_t)face, FUI_SCREEN_SUN, FUI_MODE_EARTH, 6, t_a, "S");
         snprintf(name, sizeof name, "%s-stamp-earth-page2", fname);
         SCENE(name, (fui_face_t)face, FUI_SCREEN_STAMP, FUI_MODE_EARTH, 6, t_a, "S");
-        /* a level between two units: "11η · 396ι · 25 740λ", the span said once */
+        /* a level between two units: "11η · 396ι · 9 900λ", the span said once */
         snprintf(name, sizeof name, "%s-lens-zeta", fname);
         SCENE(name, (fui_face_t)face, FUI_SCREEN_LENS, FUI_MODE_PURE, 5, t_a, "");
         /* the Sun's running slot is lit whatever the focus (it was not at 0..3) */

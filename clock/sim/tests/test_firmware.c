@@ -25,7 +25,7 @@
 #include "sim_test.h"
 
 #define T_A FRC_TIME_FROM_S(SIM_VECTOR_A_S)
-#define STAMP_A "\xCE\xB1#6 \xCE\xB2#4 \xCE\xB3#9 \xCE\xB4#3 \xCE\xB5#5 34\xCE\xB7 29\xCE\xB9 21\xCE\xBB 3\xCE\xBD"
+#define STAMP_A "\xCE\xB1#6 \xCE\xB2#4 \xCE\xB3#4 \xCE\xB4#2 \xCE\xB5#7 34\xCE\xB7 29\xCE\xB9 8\xCE\xBB 8\xCE\xBD"
 
 static sim_port_t port;
 static app_t app;
@@ -113,9 +113,10 @@ static void test_idle_hour(void)
     sim_port_run(&port, &app, 3600u * 1000u);
     wakes = app.stats.wakes - port.end_wakes;
     redraws = app.stats.redraws;
-    /* The picture changes when the Helion's two-glyph odometer steps (256
-     * states in 5.05 h: about 51 an hour) or the Preon's coarse phase does
-     * (16 states in 8.4 min: about 114 an hour). Nothing else wakes it. */
+    /* The picture changes when the Helion's quinary glyph steps (48 states
+     * in 5.05 h: about 9.5 an hour, each where a sixteenth of a Preon ends)
+     * or the Preon's coarse phase does (16 states in 8.4 min: about 114 an
+     * hour). Nothing else wakes it. */
     CHECK(wakes >= 100 && wakes <= 200);
     CHECK_EQ(app.stats.messages, 0);
     CHECK_EQ(app.stats.timeouts - port.end_wakes, wakes);
@@ -287,8 +288,8 @@ static void test_time_not_set(void)
     CHECK_EQ(port.time_sets, 1);
     CHECK_EQ(app.ui.status, FUI_STATUS_OK);
     CHECK(strstr(port.out, "stamp  " STAMP_A "\n") != NULL);
-    CHECK(strstr(port.out, "ascii  a#6 b#4 g#9 d#3 e#5 34h 29i 21l 3n\n") != NULL);
-    CHECK(strstr(port.out, "Delta Trifracton End") != NULL);
+    CHECK(strstr(port.out, "ascii  a#6 b#4 g#4 d#2 e#7 34h 29i 8l 8n\n") != NULL);
+    CHECK(strstr(port.out, "Delta Difracton Node") != NULL);
     CHECK(strstr(port.out, "Pentad II") != NULL);
     CHECK(strstr(port.out, "sync 4") != NULL);
     CHECK(strstr(port.out, "earth  2026-10-08T12:00:00.000Z (unix 1791460800)\n") != NULL);

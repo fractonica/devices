@@ -8,7 +8,8 @@
  *   lit beads   the sibling counter of the children: local(F+1) + 1 of factor(F)
  *   arc         the running first-level arc (half-cycle of F+1) of 2 x factor(F),
  *               and how far it is lit, in sixteenths
- *   odometer    the two centre glyphs (2 strokes): state index, value, dotted
+ *   glyph       the centre's quinary glyph (48 states): state, value, dotted,
+ *               as fui_shim_glyph5_at and fui_shim_glyph5_state count it
  *   next        the next threshold of the level and the span until it
  * then the counter rings (slot and fill of every ancestor), the Sun and the
  * Earth translation. Phases are printed here as sixteenths ONLY because this
@@ -24,12 +25,20 @@ static int sixteenths(frc_frac_t phase)
     return (int)(phase >> 28);
 }
 
-static void glyph_text(uint16_t index, char *out, size_t size)
+/* A quinary state (0..47) as "state(value[ dot])": rising 0..12, falling
+ * 11..-11 with the dot, -12, rising -11..-1 (fui_shim.c, the stand-in for
+ * the core's frc_glyph5_at). */
+static void glyph_text(unsigned state, char *out, size_t size)
 {
-    frc_glyph_t g;
+    int value = state <= 12 ? (int)state : state < 36 ? 24 - (int)state : (int)state - 48;
 
-    frc_glyph_from_index(index, 2, &g);
-    snprintf(out, size, "%2u(%+d%s)", (unsigned)index, g.value, g.dotted ? " dot" : "");
+    snprintf(out, size, "%2u(%+d%s)", state, value, state > 12 && state < 36 ? " dot" : "");
+}
+
+/* floor(48 x phase): the quinary state at a phase. */
+static unsigned quinary(frc_frac_t phase)
+{
+    return (unsigned)(((uint64_t)phase * 48u) >> 32);
 }
 
 int main(int argc, char **argv)
@@ -41,7 +50,6 @@ int main(int argc, char **argv)
     frc_date_t date;
     frc_sync_t sync;
     frc_pentad_t pentad;
-    frc_odometer_t odo;
     frc_civil_t civil;
     char text[176], a[24], b[24];
     int level;
@@ -56,7 +64,7 @@ int main(int argc, char **argv)
     frc_format_date(&date, FRC_DATE_FULL, FRC_UNIT_BLINK, text, sizeof text);
     printf("full    %s\n\n", text);
 
-    printf("focus name  beads-lit  running-arc      odometer              next threshold\n");
+    printf("focus name  beads-lit  running-arc      glyph        next threshold\n");
     for (level = 0; level <= 13; level++) {
         frc_cycle_t self, child;
         frc_threshold_t next;
@@ -67,16 +75,14 @@ int main(int argc, char **argv)
         frc_format_level_name((uint8_t)level, name, sizeof name);
         frc_cycle_at(cat, t, (uint8_t)level, &self);
         frc_cycle_at(cat, t, (uint8_t)(level + 1), &child);
-        frc_odometer_at(cat, t, (uint8_t)level, 2, 2, &odo);
         frc_next_threshold(cat, t, (uint8_t)level, &next);
         frc_format_quarter((frc_quarter_t)next.name, 0, quarter, sizeof quarter);
         frc_span_between(cat, t, next.time, &span);
         frc_format_span(&span, 0, until, sizeof until);
-        glyph_text(odo.digit[0], a, sizeof a);
-        glyph_text(odo.digit[1], b, sizeof b);
-        printf("%5d %-4s  %2d of %-2d   %2d of %-2d +%2d/16  %-10s %-10s %-6s in %s   (cycle fill %d/16, slot %d of %d)\n",
+        glyph_text(quinary(self.phase), a, sizeof a);
+        printf("%5d %-4s  %2d of %-2d   %2d of %-2d +%2d/16  %-12s %-6s in %s   (cycle fill %d/16, slot %d of %d)\n",
                level, name, child.local + 1, frc_factor((uint8_t)level),
-               2 * child.local + (child.phase >= FRC_FRAC_HALF), arcs, sixteenths(child.phase << 1), a, b, quarter,
+               2 * child.local + (child.phase >= FRC_FRAC_HALF), arcs, sixteenths(child.phase << 1), a, quarter,
                until, sixteenths(self.phase), self.local + 1, self.siblings);
     }
 
@@ -84,15 +90,14 @@ int main(int argc, char **argv)
         frc_span_t span;
         char until[48], quarter[12];
 
-        frc_sync_odometer(cat, t, 2, 3, &odo);
+        uint64_t state = ((uint64_t)sync.phase * 48u * 48u) >> 32; /* two quinary glyphs, base 48 */
+
         frc_format_pentad(&pentad, FRC_PENTAD_FULL, 1, text, sizeof text);
         printf("\nsun     sync %d, fill %d/16, running Helion %d of %d (slot %d), Pentad from slot %d, %s\n",
                (int)sync.sync, sixteenths(sync.phase), sync.helion + 1, FRC_SYNC_CYCLES, sync.helion, pentad.first, text);
-        glyph_text(odo.digit[0], a, sizeof a);
-        glyph_text(odo.digit[1], b, sizeof b);
-        printf("        digits %s %s", a, b);
-        glyph_text(odo.digit[2], a, sizeof a);
-        printf(" %s\n", a);
+        glyph_text((unsigned)(state / 48u), a, sizeof a);
+        glyph_text((unsigned)(state % 48u), b, sizeof b);
+        printf("        glyphs %s %s\n", a, b);
         frc_span_between(cat, sync.nominal, sync.start, &span);
         frc_format_span_in_unit(&span, FRC_UNIT_FLAVON, until, sizeof until);
         printf("        drift %s (%lld us)\n", until, (long long)sync.drift_us);

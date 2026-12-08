@@ -12,8 +12,9 @@
  *                   scale 2 for the count, scale 1 for cards)
  *   fui_font_text   5 x 7 class, 10-row cell: the colour faces
  *   fui_font_line   STROKES (monoline, geometric), 20-row cell, a SUBSET
- *                   (digits, '#', ':', I, V, ε η ι λ, ⊕): the 400 x 300 paper
- *                   face's corners, Pentad numeral and Earth time
+ *                   (digits, '#', ':', ',', ε η ι λ, ⊕, and the capitals
+ *                   but Q): the 400 x 300 paper face's corners, Pentad
+ *                   numeral, Helion's name and meaning, and Earth time
  *
  * A code point without a glyph draws as a hollow box, so a gap is seen on
  * the display; sim/tests/test_font.c fails the build before that happens.

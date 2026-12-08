@@ -9,8 +9,10 @@
  *                   block (3 x 3 with a cleared 1 px frame)
  *   right, top      the focus's sibling counter: a row of beads, 3 x 3 lit
  *                   through the running one, 1 x 1 for the rest
- *   right, middle   the two-glyph odometer at u = 10/3 px, 1 px ink, stems
- *                   on pixel columns 84 and 108
+ *   right, middle   the focus's quinary glyph at u = 4 px (as tall as the
+ *                   pair of ternary glyphs it replaced, at 10/3 px), 1 px
+ *                   ink, its stem on pixel column 96, its box centred where
+ *                   the pair's was
  *   right, bottom   the count ("34η 29ι") in the dot font at 2 px per dot:
  *                   the two terms of the date that the focus sits between;
  *                   two columns stay blank at the right edge
@@ -29,9 +31,8 @@
 #define RIGHT_MID  96  /* centre of the right half's text         */
 #define BEADS_X0   69
 #define BEADS_Y    1
-#define STEM_LEFT  FUI_FX(84.5)
-#define STEM_TOP   FUI_FX(20.5)
-#define STEM_PITCH FUI_FX(24)
+#define GLYPH_X    FUI_FX(96.5) /* the stem: pixel column 96, midway between the pair's 84 and 108 */
+#define GLYPH_CY   FUI_FX(27)   /* the box's centre: the pair's (stems' top 20.5 + 1.975 x 10/3)    */
 #define COUNT_Y    48  /* cell top: body rows 50..59, descenders to 63 */
 
 static void quarter_ticks(fui_painter_t *p)
@@ -85,7 +86,7 @@ static void bead_row(fui_painter_t *p)
 /*
  * The bottom row: the count, or a label (a level's name after a scale step,
  * the mode after a toggle), always in the dot font at 2 px per dot, so it keeps its
- * size as the user steps through the levels. Centred under the odometer when
+ * size as the user steps through the levels. Centred under the glyph when
  * it fits there; a longer one ("η HELION" 64 px, "ε NUCLIDE" 70 px) ends at
  * LABEL_RIGHT and runs left into the corner the ring leaves free at these
  * rows: there the ring's ink ends at column 48 at the Helion and 41 at the
@@ -111,7 +112,7 @@ static void label_row(fui_painter_t *p, const char *text, size_t bytes)
 }
 
 /*
- * The count under the odometer: the two date terms around the focus, as the
+ * The count under the glyph: the two date terms around the focus, as the
  * stamp writes them (frc_format_date_term): the first unit finer than the
  * focus and the one before it ("34η 29ι" for the Helion and for theta).
  */
@@ -169,8 +170,10 @@ void fui_i_now_mono(fui_painter_t *p)
             fui_i_text(p, &style, RIGHT_MID, 16 + i * 10, FUI_ALIGN_CENTER, text[i], (size_t)-1, 0);
         }
     } else if (p->canvas) {
-        fui_odometer_draw(p->canvas, ui->reading.odometer, 2, 2, STEM_LEFT, STEM_TOP, STEM_PITCH,
-                          p->lay->u, p->theme->lumen);
+        uint32_t u5 = fui_glyph5_u(p->lay->u, 1);
+
+        fui_glyph5_draw(p->canvas, ui->reading.glyph, GLYPH_X, (fui_glyph5_origin_y(GLYPH_CY, u5) & ~0xFF) | 0x80, u5,
+                        p->theme->lumen);
     }
     /* The bottom row: a brief label answers the user even while there is no
      * reading (a clock without Wi-Fi boots that way); otherwise the count. */

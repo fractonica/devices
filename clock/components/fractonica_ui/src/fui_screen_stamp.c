@@ -3,8 +3,8 @@
  *
  *   PENTAD II,                            a date leads with its Pentad
  *   2ND HELION
- *   α#6 β#4 γ#9 δ#3                       the stamp, broken where the notation
- *   ε#5 34η 29ι 21λ 3ν                    does when a row cannot hold it
+ *   α#6 β#4 γ#4 δ#2                       the stamp, broken where the notation
+ *   ε#7 34η 29ι 8λ 8ν                     does when a row cannot hold it
  *   ⊕ THU 8 OCT 2026                      EARTH only
  *   14:00:00 UTC+2
  *                                         then, on the pages that follow:
@@ -47,7 +47,7 @@ static void part_moment(fui_card_t *card)
         /* (with a step, down to its unit: finer terms would be held at 0) */
         fui_i_add_date_terms(&s, &date, FRC_UNIT_NUCLIDE, fui_i_finest_unit(ui));
         if (fui_text_width(&style, card->text, (size_t)-1) > p->lay->info.width - 8) {
-            card->text[units - 1] = '\0'; /* the space before "ε#5" */
+            card->text[units - 1] = '\0'; /* the space before "ε#7" */
             fui_i_card_line(card, FUI_STYLE_READING, card->text, FUI_LINE_LIVE);
             fui_i_card_line(card, FUI_STYLE_READING, card->text + units, FUI_LINE_LIVE);
         } else {

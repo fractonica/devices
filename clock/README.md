@@ -18,7 +18,7 @@ with a dotted ring, two glyphs and 34η 29ι.](docs/hero.jpg)
 Fractonica is an eclipse-anchored harmonic clock. Its anchor is the solar Saros series 141.
 It counts time in nested cycles, from the Alpha (about 72 years) down through the Helion to the Blink,
 and draws them as nested alternating arcs with phase glyphs.
-This firmware shows the present as a ring of nested alternating arcs with a phase-glyph odometer at its centre.
+This firmware shows the present as a ring of nested alternating arcs with a quinary phase glyph at its centre.
 You can step through the cycles, read a card about one of them and read the Sun. It has two modes: PURE shows only Fractonica units, and EARTH adds the Gregorian and SI translation beside them, marked ⊕.
 All clock arithmetic and text come from the shared C core.
 The same clock runs in the browser at [fractonica.com](https://fractonica.com).
@@ -78,7 +78,7 @@ Choose the display, input and pins with `idf.py menuconfig`, under *Fractonica c
 
 ## Status
 
-Version 0.1.0, built on core 0.2.0.
+Version 0.1.0, built on core 0.2.0; its working tree (SPEC 3.0.0, the sequence 5 5 5 13 7 11 9 4, unreleased) since 2026-12-08.
 All eleven build variants in `tools/build-all.sh` compile without a warning for the ESP32, S3 and C3, and every face has been rendered and checked against the core on the host.
 **It has run on hardware once**, on 2026-11-13: an ESP32-C6 with a round GC9A01 (SCL 6, SDA 7, CS 10, DC 2, RST 3; the BOOT button on GPIO 9 is the one button), `configs/esp32c6-gc9a01.defaults`.
 The owner confirmed the colours and the orientation on glass.

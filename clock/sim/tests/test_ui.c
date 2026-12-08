@@ -305,30 +305,27 @@ static void test_vector_a(void)
     TEST_SECTION("vector A: the model holds SPEC S12");
     CHECK(frc_date_at(&FRC_SAROS_141, T_A, &date) == FRC_OK);
     frc_format_date(&date, FRC_DATE_LETTERS, FRC_UNIT_BLINK, text, sizeof text);
-    CHECK(strcmp(text, "\xCE\xB1#6 \xCE\xB2#4 \xCE\xB3#9 \xCE\xB4#3 \xCE\xB5#5 34\xCE\xB7 29\xCE\xB9 21\xCE\xBB 3\xCE\xBD") == 0);
+    CHECK(strcmp(text, "\xCE\xB1#6 \xCE\xB2#4 \xCE\xB3#4 \xCE\xB4#2 \xCE\xB5#7 34\xCE\xB7 29\xCE\xB9 8\xCE\xBB 8\xCE\xBD") == 0);
 
     start(&ui, FUI_FACE_ROUND240, FUI_MODE_PURE, 6);
     fui_ui_update(&ui, T_A, 0);
     CHECK_EQ(ui.status, FUI_STATUS_OK);
-    CHECK_EQ(ui.reading.odometer[0], 13); /* the Helion odometer [13, 0] */
-    CHECK_EQ(ui.reading.odometer[1], 0);
+    CHECK_EQ(ui.reading.glyph, 39); /* the Helion's quinary glyph: state 39 (-9) */
     CHECK_EQ(ui.reading.level[6].local, 0);  /* local 0 of 11 */
     CHECK_EQ(ui.reading.level[7].local, 7);  /* theta: local 7 of 9 -> 8 beads lit */
     CHECK_EQ(ui.reading.next_quarter, FRC_END);
     CHECK_EQ(ui.reading.sun_valid, 1);
     CHECK_EQ(ui.reading.sun_within, 6);      /* Pentad II (5 Helions done) + its 2nd Helion */
     CHECK_EQ(ui.pentad_starts, 0x8421u);     /* SPEC S7.5: Pentads begin at Helions 0, 5, 10, 15 */
-    CHECK_EQ(ui.reading.sun_odometer[0], 5); /* sync digits [5, 11, 13] */
-    CHECK_EQ(ui.reading.sun_odometer[1], 11);
-    CHECK_EQ(ui.reading.sun_odometer[2], 13);
+    CHECK_EQ(ui.reading.sun_glyphs[0], 17); /* the sync as two quinary glyphs [17, 10] (the web's and iOS's) */
+    CHECK_EQ(ui.reading.sun_glyphs[1], 10);
     CHECK_EQ(ui.reading.midnights, 0);       /* pure: no civil midnight is computed */
     CHECK_EQ(ui.ring.children, 18);          /* 2 x 9 half-cycles of theta */
     CHECK_EQ(ui.ring.per_child, 4);          /* each carrying 4 half-cycles of iota */
 
     start(&ui, FUI_FACE_ROUND240, FUI_MODE_EARTH, 7);
     fui_ui_update(&ui, T_A, 0);
-    CHECK_EQ(ui.reading.odometer[0], 5); /* level 7: [5, 4] */
-    CHECK_EQ(ui.reading.odometer[1], 4);
+    CHECK_EQ(ui.reading.glyph, 15); /* level 7: state 15 (9, dotted) */
     CHECK_EQ(ui.reading.next_quarter, FRC_NODE);
     CHECK_EQ(ui.reading.midnights, 4); /* four civil days to a sync */
     CHECK_EQ(ui.ring.children, 8);
@@ -340,13 +337,129 @@ static void test_vector_a(void)
     CHECK_EQ(ui.ring.per_child, 0);
 }
 
+/* The quinary glyph's stand-in (fui_shim.c): the count, the outline, the
+ * wakes, and where the one-bit face draws it. */
+typedef struct q5_box {
+    int count, min_x, min_y, max_x, max_y, stem;
+} q5_box_t;
+
+static void q5_collect(void *ctx, int16_t x0, int16_t y0, int16_t x1, int16_t y1)
+{
+    q5_box_t *b = (q5_box_t *)ctx;
+
+    if (b->count++ == 0) {
+        b->min_x = b->max_x = x0;
+        b->min_y = b->max_y = y0;
+        b->stem = x0 == 0 && x1 == 0 && y1 > y0; /* the first segment is the stem */
+    }
+    b->min_x = x0 < b->min_x ? x0 : b->min_x;
+    b->min_x = x1 < b->min_x ? x1 : b->min_x;
+    b->max_x = x0 > b->max_x ? x0 : b->max_x;
+    b->max_x = x1 > b->max_x ? x1 : b->max_x;
+    b->min_y = y0 < b->min_y ? y0 : b->min_y;
+    b->min_y = y1 < b->min_y ? y1 : b->min_y;
+    b->max_y = y0 > b->max_y ? y0 : b->max_y;
+    b->max_y = y1 > b->max_y ? y1 : b->max_y;
+}
+
+static void test_quinary(void)
+{
+    const frc_catalogue_t *cat = &FRC_SAROS_141;
+    fui_ui_t ui;
+    sim_frame_t frame;
+    frc_time_t t, next, sun_next;
+    uint8_t state, prev, sun[2], again[2];
+    int i, x, y, x0, y0, x1, y1;
+
+    TEST_SECTION("quinary glyph: 48 states, two balanced digits, the dot on the falling branch");
+    for (i = 0; i < 48; i++) {
+        int8_t value, low, high;
+        uint8_t dotted = fui_shim_glyph5_state((uint8_t)i, &value);
+        q5_box_t box = { 0 };
+
+        CHECK_EQ(value, i <= 12 ? i : i < 36 ? 24 - i : i - 48);
+        CHECK_EQ(dotted, i > 12 && i < 36);
+        fui_shim_glyph5_digits(value, &low, &high);
+        CHECK(low >= -2 && low <= 2 && high >= -2 && high <= 2);
+        CHECK_EQ(low + 5 * high, value);
+        /* its outline: a stem on x = 0, and every stroke inside the box the
+         * glyph is sized by (ink and dot aside), as tall at every state */
+        CHECK_EQ(fui_shim_glyph5_segments((uint8_t)i, 8, q5_collect, &box), dotted);
+        CHECK(box.stem);
+        CHECK_EQ(box.count, 1 + (low ? 8 : 1) + (high ? 8 : 1));
+        CHECK(box.min_x >= -FUI_SHIM_GLYPH5_REACH && box.max_x <= FUI_SHIM_GLYPH5_REACH);
+        CHECK_EQ(box.min_y, 0);
+        CHECK_EQ(box.max_y, FUI_SHIM_GLYPH5_STEM);
+        /* positive digits on the left, negative on the right */
+        CHECK(low <= 0 || box.min_x == -(low == 0 ? FUI_SHIM_GLYPH5_BAR : FUI_SHIM_GLYPH5_REACH));
+    }
+    CHECK_EQ(fui_shim_glyph5_of_phase(0), 0);
+    CHECK_EQ(fui_shim_glyph5_of_phase(0xFFFFFFFFu), 47);
+    CHECK_EQ(fui_shim_glyph5_of_phase(0x40000000u), 12); /* the peak: 12, as frc_glyph_at_quarter gives M */
+    CHECK_EQ(fui_shim_glyph5_of_phase(0x80000000u), 24);
+    CHECK_EQ(fui_shim_glyph5_of_phase(0xC0000000u), 36);
+
+    TEST_SECTION("quinary glyph: each wake is the instant the next state begins");
+    t = T_A;
+    CHECK(fui_shim_glyph5_at(cat, t, 6, &state, &next) == FRC_OK);
+    CHECK_EQ(state, 39);
+    for (i = 0; i < 60; i++) { /* past the Helion's end: 40 .. 47, then 0 .. */
+        prev = state;
+        CHECK(next > t);
+        CHECK(fui_shim_glyph5_at(cat, next - 1, 6, &state, NULL) == FRC_OK);
+        CHECK_EQ(state, prev);
+        t = next;
+        CHECK(fui_shim_glyph5_at(cat, t, 6, &state, &next) == FRC_OK);
+        CHECK_EQ(state, (prev + 1) % 48);
+    }
+    /* the Sun: two glyphs, base 48 (the web's and iOS's [17, 10] at A) */
+    CHECK(fui_shim_sync_glyph5_odometer(cat, T_A, 2, sun, &sun_next) == FRC_OK);
+    CHECK(sun[0] == 17 && sun[1] == 10);
+    CHECK(sun_next > T_A && sun_next - T_A < FRC_TIME_FROM_S(160)); /* about 2.5 min a state */
+    CHECK(fui_shim_sync_glyph5_odometer(cat, sun_next - 1, 2, again, NULL) == FRC_OK);
+    CHECK(again[0] == 17 && again[1] == 10);
+    CHECK(fui_shim_sync_glyph5_odometer(cat, sun_next, 2, again, NULL) == FRC_OK);
+    CHECK(again[0] == 17 && again[1] == 11);
+    CHECK(fui_shim_sync_glyph5_odometer(cat, T_A, 0, sun, NULL) == FRC_ERR_ARG);
+    CHECK(fui_shim_sync_glyph5_odometer(cat, T_A, 5, sun, NULL) == FRC_ERR_ARG);
+
+    TEST_SECTION("quinary glyph: as tall as the ternary pair, where the pair stood");
+    CHECK_EQ(fui_glyph5_u(FUI_U_MONO, 1), FUI_U_PX(4)); /* 10/3 x 8.35 / 7.2 = 3.87: 4 px */
+    CHECK_EQ(fui_glyph5_u(2u * FUI_U_MONO, 1), FUI_U_PX(8)); /* the paper face's 20/3: 8 px */
+    CHECK(fui_glyph5_u(FUI_U_PX(5), 0) > FUI_U_PX(5) * 115 / 100 && fui_glyph5_u(FUI_U_PX(5), 0) < FUI_U_PX(5) * 117 / 100);
+    /* the 128 x 64 face at A (state 39, -9: no dot, a convex 1 at the top,
+     * a concave -2 at the foot): the ink in the right half's middle, the stem
+     * on column 96, 4 px per unit: the stem's top on row 21 (the box, dot
+     * included, centred on row 27 where the pair's was: 21.5 + 1.475 x 4)
+     * and its foot 5 u = 20 rows below */
+    start(&ui, FUI_FACE_MONO128, FUI_MODE_PURE, 6);
+    sim_frame_init(&frame, FUI_FACE_MONO128);
+    sim_render(&ui, &frame, T_A, 0, 0);
+    x0 = y0 = 1000;
+    x1 = y1 = -1;
+    for (y = 10; y < 46; y++) {
+        for (x = 72; x < 122; x++) {
+            if (fui_canvas_get(&frame.canvas, x, y)) {
+                x0 = x < x0 ? x : x0;
+                x1 = x > x1 ? x : x1;
+                y0 = y < y0 ? y : y0;
+                y1 = y > y1 ? y : y1;
+            }
+        }
+    }
+    CHECK(x0 >= 88 && x1 <= 105);
+    CHECK(fui_canvas_get(&frame.canvas, 96, 30)); /* the stem */
+    CHECK_EQ(y0, 21);
+    CHECK_EQ(y1, 41);
+}
+
 static void test_frames(void)
 {
     fui_ui_t ui;
     const fui_frame_t *f;
     const fui_face_info_t *info;
-    frc_odometer_t odo, grid;
-    frc_time_t t, wake;
+    frc_odometer_t grid;
+    frc_time_t t, wake, glyph_wake;
     int face, i;
 
     TEST_SECTION("frames: first, idle, wake");
@@ -370,9 +483,13 @@ static void test_frames(void)
     TEST_SECTION("frames: the round face wakes when the core says the rings change");
     start(&ui, FUI_FACE_ROUND240, FUI_MODE_PURE, 6);
     f = fui_ui_update(&ui, T_A, 0);
-    frc_odometer_at(&FRC_SAROS_141, T_A, 6, 2, 2, &odo);
+    CHECK(fui_shim_glyph5_at(&FRC_SAROS_141, T_A, 6, NULL, &glyph_wake) == FRC_OK);
     frc_odometer_at(&FRC_SAROS_141, T_A, 8, 2, 1, &grid);
-    wake = odo.next_change < grid.next_change ? odo.next_change : grid.next_change;
+    wake = glyph_wake < grid.next_change ? glyph_wake : grid.next_change;
+    /* (two changes under a millisecond apart are drawn at the later: fui_model.c) */
+    if ((glyph_wake > grid.next_change ? glyph_wake - grid.next_change : grid.next_change - glyph_wake) < 1000) {
+        wake = glyph_wake > grid.next_change ? glyph_wake : grid.next_change;
+    }
     CHECK_EQ(f->next_wake, wake); /* no text on this face: the rings alone decide */
     CHECK(f->sleep_us > 20 * 1000000);
     f = fui_ui_update(&ui, wake, 0);
@@ -580,13 +697,14 @@ static void test_geometry(void)
                 CHECK(in >= ring->reach_in / 256.0 - 0.5);   /* the bezel is inside reach_in */
                 CHECK(out <= ring->reach_out / 256.0 + 0.5); /* the first counter ring outside reach_out */
             }
-            /* The nested arcs leave the centre to the odometer ... */
+            /* The nested arcs leave the centre to the glyph ... */
             CHECK(ring->per_child == 0 || ring->reach_in / 256.0 >= 0.6 * radius);
             /* ... and the whole ring fits the face with room for a counter ring. */
             CHECK(ring->reach_out / 256.0 <= 1.6 * radius);
-            /* Which levels nest is a decision of AGENTS.md, held here. */
+            /* Which levels nest is a decision of AGENTS.md, held here
+             * (SPEC 3.0.0's sequence: 2, 3, 6, 10, 11 under SPEC 2). */
             CHECK_EQ(ring->per_child != 0,
-                     focus == 2 || focus == 3 || focus == 6 || focus == 10 || focus == 11);
+                     focus == 0 || focus == 1 || focus == 6 || focus == 8 || focus == 9);
         }
     }
 
@@ -859,11 +977,11 @@ static void test_cards(void)
     ui.lens_level = 5;
     pure[0] = '\0';
     (void)check_card(&ui, T_A, pure);
-    CHECK(contains(pure, "11\xCE\xB7 396\xCE\xB9 25\xE2\x80\xAF" "740\xCE\xBB ")); /* "11η · 396ι · 25 740λ" */
+    CHECK(contains(pure, "11\xCE\xB7 396\xCE\xB9 9\xE2\x80\xAF" "900\xCE\xBB ")); /* "11η · 396ι · 9 900λ" */
     ui.lens_level = 6;
     pure[0] = '\0';
     (void)check_card(&ui, T_A, pure);
-    CHECK(contains(pure, "1\xCE\xB7 36\xCE\xB9 2\xE2\x80\xAF" "340\xCE\xBB ")); /* a unit level still counts two finer units */
+    CHECK(contains(pure, "1\xCE\xB7 36\xCE\xB9 900\xCE\xBB ")); /* a unit level still counts two finer units */
     /* "pB" reaches the one-bit face as the core wrote it */
     start(&ui, FUI_FACE_MONO128, FUI_MODE_PURE, 6);
     ui.screen = FUI_SCREEN_LENS;
@@ -1008,7 +1126,7 @@ static void test_words(void)
     start(&ui, FUI_FACE_ROUND240, FUI_MODE_PURE, 6);
     ui.screen = FUI_SCREEN_SUN;
     n = card_rows(&ui, FRC_TIME_FROM_S(1700000000LL), rows);
-    CHECK(some_row_has(rows, n, "in 29\xCE\xB9 7\xCE\xBB"));
+    CHECK(some_row_has(rows, n, "in 29\xCE\xB9 3\xCE\xBB"));
 
     TEST_SECTION("words: the ladder ends at its last rung (nothing below \xCE\xBF" "2)");
     frc_format_level_name(FRC_LEVEL_COUNT, below, sizeof below); /* "π2": named by the core, not on the ladder */
@@ -1286,10 +1404,10 @@ static void test_marks(void)
             /* furniture: the words row of the tall face (Pentad mark + the
              * Delta's name: 2 texts), the Earth hallmark of the round face */
             CHECK_EQ(page.small, face == FUI_FACE_RECT240X320 ? 2 : face == FUI_FACE_ROUND240 && mode ? 1 : 0);
-            /* (the paper face's corners: ε, η, ι and the Pentad's numeral;
-             * EARTH adds the civil time) */
+            /* (the paper face's corners: ε, η, ι and the Pentad's numeral,
+             * the Helion's name and what it means; EARTH adds the civil time) */
             CHECK_EQ(page.rows, face == FUI_FACE_ROUND240 ? mode : face == FUI_FACE_RECT240 ? 2 + mode
-                                : face == FUI_FACE_RECT240X320 ? 4 + mode : face == FUI_FACE_MONO400X300 ? 4 + mode
+                                : face == FUI_FACE_RECT240X320 ? 4 + mode : face == FUI_FACE_MONO400X300 ? 6 + mode
                                 : 1 + mode);
             /* the status, when there is no reading, is never furniture */
             start(&ui, (fui_face_t)face, (fui_mode_t)mode, 6);
@@ -1365,11 +1483,12 @@ static void test_quiet_lines(void)
             }
         }
     }
-    /* And it does sleep: 800 Blinks at A are 32 Flavons. The Helion's
-     * countdown ("6ι 43λ") changes once a Flavon and costs three looks each;
-     * the Sun's ("2η 24ι") does not change at all in that time. Looking every
-     * Blink would be 800 wakes. */
-    CHECK(lens6_wakes > 30 && lens6_wakes < 130);
+    /* And it does sleep: 800 Blinks at A are 12.3 Flavons (65 Blinks each
+     * since SPEC 3.0.0; 32 of 25 before). The Helion's countdown ("6ι 16λ")
+     * changes once a Flavon, 12 times here, and costs at most three looks
+     * each; the Sun's ("2η 24ι") does not change at all in that time. Looking
+     * every Blink would be 800 wakes. */
+    CHECK(lens6_wakes >= 12 && lens6_wakes <= 40);
     CHECK(sun_wakes < 12);
 }
 
@@ -1529,36 +1648,62 @@ static void test_step(void)
             }
         }
     }
-    /* the owner's corners at the instant the step shows (vector A: ε#5 34η 29ι 21λ 3ν,
-     * Pentad II): the core's terms, nothing finer than the step */
+    /* the owner's corners at the instant the step shows (vector A: ε#7 34η 29ι 8λ 8ν,
+     * Pentad II): the core's terms, nothing finer than the step; the
+     * Helion's name at the top centre (SPEC S15.7: the 34th is Jesse), what
+     * it means under it ("gift") */
     start(&ui, FUI_FACE_MONO400X300, FUI_MODE_PURE, 6);
     fui_ui_set_step(&ui, FUI_STEP_PREON);
     fui_ui_update(&ui, T_A, 0);
     read_page(&ui, &page);
-    CHECK(page_has_row(&page, "\xCE\xB5#5") && page_has_row(&page, "34\xCE\xB7") && page_has_row(&page, "29\xCE\xB9"));
-    CHECK(page_has_row(&page, "II"));
-    CHECK_EQ(page.rows, 4);
+    CHECK(page_has_row(&page, "\xCE\xB5#7") && page_has_row(&page, "34\xCE\xB7") && page_has_row(&page, "29\xCE\xB9"));
+    CHECK(page_has_row(&page, "II") && page_has_row(&page, "Jesse") && page_has_row(&page, "gift"));
+    CHECK_EQ(page.rows, 6);
     fui_ui_set_step(&ui, FUI_STEP_FLAVON); /* the corners stop at the Preon: the same rows */
     fui_ui_update(&ui, T_A, 0);
     read_page(&ui, &page);
     CHECK(page_has_row(&page, "29\xCE\xB9"));
-    CHECK_EQ(page.rows, 4);
+    CHECK_EQ(page.rows, 6);
     fui_ui_set_step(&ui, FUI_STEP_HELION); /* the Preon is finer than the step: not shown */
     fui_ui_update(&ui, T_A, 0);
     read_page(&ui, &page);
-    CHECK(page_has_row(&page, "34\xCE\xB7") && !page_has_row(&page, "29\xCE\xB9"));
-    CHECK_EQ(page.rows, 3);
-    /* EARTH: minutes at the Preon, seconds at the Flavon; led by the Earth sign */
+    CHECK(page_has_row(&page, "34\xCE\xB7") && !page_has_row(&page, "29\xCE\xB9") && page_has_row(&page, "Jesse"));
+    CHECK(page_has_row(&page, "gift"));
+    CHECK_EQ(page.rows, 5);
+    /* the last Helion shows the Name, "YHWH", "he who is" (the owner's
+     * choice; the core's name there is "Jesus"): walk to 77η */
+    {
+        frc_date_t date;
+        int walk;
+
+        t = T_A;
+
+        for (walk = 0; walk < 80; walk++) {
+            CHECK(frc_date_at(cat, t, &date) == FRC_OK);
+            if (date.eta == 77) {
+                break;
+            }
+            CHECK(frc_cycle_at(cat, t, frc_unit_level(FRC_UNIT_HELION), &cycle) == FRC_OK);
+            t = cycle.end;
+        }
+        CHECK_EQ(date.eta, 77);
+        fui_ui_update(&ui, t, 0);
+        read_page(&ui, &page);
+        CHECK(page_has_row(&page, "77\xCE\xB7") && page_has_row(&page, "YHWH") && page_has_row(&page, "he who is"));
+        CHECK(!page_has_row(&page, "Jesus"));
+    }
+    /* EARTH: minutes at the Preon, seconds at the Flavon (the start of the
+     * Flavon that holds A: 20 s long since SPEC 3.0.0); led by the Earth sign */
     start(&ui, FUI_FACE_MONO400X300, FUI_MODE_EARTH, 6);
     fui_ui_set_step(&ui, FUI_STEP_PREON);
     fui_ui_update(&ui, T_A, 0);
     read_page(&ui, &page);
     CHECK(page_has_row(&page, FUI_S_EARTH " 13:57"));
-    CHECK_EQ(page.rows, 5);
+    CHECK_EQ(page.rows, 7);
     fui_ui_set_step(&ui, FUI_STEP_FLAVON);
     fui_ui_update(&ui, T_A, 0);
     read_page(&ui, &page);
-    CHECK(page_has_row(&page, FUI_S_EARTH " 13:59:58"));
+    CHECK(page_has_row(&page, FUI_S_EARTH " 13:59:57"));
     /* a countdown at a step: the core's span cut to the step's unit (the shim);
      * under one unit "0" of it */
     {
@@ -1571,9 +1716,9 @@ static void test_step(void)
         CHECK_EQ(strcmp(text, "7\xCE\xB9"), 0); /* 29ι + 7ι = 36ι, the Helion's END */
         CHECK(frc_span_between(cat, T_A, next.time, &span) == FRC_OK);
         fui_shim_format_span_to(&span, 0, FRC_UNIT_PREON, text, sizeof text);
-        CHECK_EQ(strcmp(text, "6\xCE\xB9"), 0); /* 6ι 43λ live, cut */
+        CHECK_EQ(strcmp(text, "6\xCE\xB9"), 0); /* 6ι 16λ live, cut */
         fui_shim_format_span_to(&span, 0, FRC_UNIT_FLAVON, text, sizeof text);
-        CHECK_EQ(strcmp(text, "6\xCE\xB9 43\xCE\xBB"), 0);
+        CHECK_EQ(strcmp(text, "6\xCE\xB9 16\xCE\xBB"), 0);
         fui_shim_format_span_to(&span, 0, FRC_UNIT_BLINK, text, sizeof text);
         frc_format_span(&span, 0, text + 64, sizeof text - 64);
         CHECK_EQ(strcmp(text, text + 64), 0); /* the Blink: frc_format_span itself */
@@ -1652,23 +1797,28 @@ static void test_wave(void)
             cy = ring->cy / 256.0;
             reach = ring->reach_out / 256.0;
             CHECK(cx == 199.5 && cy == 149.5);
-            /* 146 px; in EARTH 4 px above the time's cell: 122 */
-            CHECK_EQ(ring->goal, FUI_FX(mode ? 122 : 146));
+            /* 4 px below the cell of what the Helion's name means (14 px
+             * capitals under the name, top centre), in both modes: 85 px
+             * (the bottom row would allow 106) */
+            CHECK_EQ(ring->goal, FUI_FX(85));
             CHECK(ring->reach_out <= ring->goal && ring->reach_out > ring->goal - FUI_FX_ONE);
             read_page(&ui, &page);
             CHECK_EQ(page.outside, 0);
-            /* every row's cell (the corners, the Pentad's numeral, EARTH's
-             * time) and the Pentad's mark (its 60 px box, bottom left) lie
-             * more than 2 px outside the circle the wave's ink keeps to */
+            /* every row's cell (the Helion's name and its meaning, EARTH's
+             * time, the bottom row's counts and the Pentad's numeral) and the
+             * Pentad's mark
+             * (its 60 px box, bottom left) lie more than 2 px outside the
+             * circle the wave's ink keeps to */
             {
-                /* three counts, the Pentad's numeral (none for the Hypopentad), EARTH's time */
+                /* three counts, the Helion's name and its meaning, the
+                 * Pentad's numeral (none for the Hypopentad), EARTH's time */
                 frc_pentad_t pentad;
                 char numeral[8] = "";
 
                 if (frc_pentad_at(&FRC_SAROS_141, ui.t, &pentad) == FRC_OK) {
                     frc_format_pentad(&pentad, FRC_PENTAD_NUMERAL, 0, numeral, sizeof numeral);
                 }
-                CHECK_EQ(page.rows, 3 + (numeral[0] != '\0') + mode);
+                CHECK_EQ(page.rows, 5 + (numeral[0] != '\0') + mode);
             }
             for (i = 0; i <= page.rows; i++) {
                 double x0 = i < page.rows ? page.x[i] : 8, y0 = i < page.rows ? page.y[i] : 234;
@@ -1690,7 +1840,7 @@ static void test_paper_fonts(void)
     char text[64];
     int k, f, missing = 0, n = 0;
 
-    TEST_SECTION("paper font: the corners' texts at 2,000 instants have every glyph");
+    TEST_SECTION("paper font: the corners' texts at 2,000 instants and the 77 Helions' names and meanings have every glyph");
     for (k = 0; k < 2000; k++) {
         frc_time_t t = first + (frc_time_t)(((uint64_t)test_random() << 21) % (uint64_t)(last - first));
         frc_date_t date;
@@ -1730,10 +1880,98 @@ static void test_paper_fonts(void)
     }
     CHECK_EQ(missing, 0);
     CHECK(n > 20000);
+    /* every Helion's name in capitals (the top centre; FUI_TEXT_CAPS folds the
+     * core's "Jesse" as it draws) */
+    for (k = 1; k <= 77; k++) {
+        const char *p = text;
+        uint32_t cp;
+
+        CHECK(frc_format_helion_name((uint8_t)k, text, sizeof text) > 0);
+        while ((cp = fui_utf8_next(&p)) != 0) {
+            missing += !fui_font_has(&fui_font_line, cp >= 'a' && cp <= 'z' ? cp - ('a' - 'A') : cp);
+        }
+    }
+    CHECK_EQ(missing, 0);
+    /* ... and what each means, as shown (the shim: "gift"; "YHWH", "he who
+     * is" for the last) */
+    for (k = 1; k <= 77; k++) {
+        int part;
+
+        for (part = 0; part < 2; part++) {
+            const char *p = text;
+            uint32_t cp;
+
+            CHECK((part ? fui_shim_format_helion_meaning((uint8_t)k, text, sizeof text)
+                        : fui_shim_format_helion_shown((uint8_t)k, text, sizeof text)) > 0);
+            while ((cp = fui_utf8_next(&p)) != 0) {
+                missing += !fui_font_has(&fui_font_line, cp >= 'a' && cp <= 'z' ? cp - ('a' - 'A') : cp);
+            }
+        }
+    }
+    CHECK_EQ(missing, 0);
+    CHECK(fui_shim_format_helion_meaning(34, text, sizeof text) == 4 && strcmp(text, "gift") == 0);
+    CHECK(fui_shim_format_helion_meaning(1, text, sizeof text) > 0 && strcmp(text, "man, of the ground") == 0);
+    CHECK(fui_shim_format_helion_meaning(76, text, sizeof text) > 0 && strcmp(text, "he will add") == 0);
+    CHECK(fui_shim_format_helion_meaning(77, text, sizeof text) > 0 && strcmp(text, "he who is") == 0);
+    CHECK(fui_shim_format_helion_shown(77, text, sizeof text) == 4 && strcmp(text, "YHWH") == 0);
+    CHECK(fui_shim_format_helion_shown(76, text, sizeof text) > 0 && strcmp(text, "Joseph III") == 0);
+    CHECK(fui_shim_format_helion_meaning(0, text, sizeof text) == FRC_ERR_ARG && text[0] == '\0');
+    CHECK(fui_shim_format_helion_meaning(78, text, sizeof text) == FRC_ERR_ARG && text[0] == '\0');
+    CHECK(fui_shim_format_helion_shown(78, text, sizeof text) == FRC_ERR_ARG && text[0] == '\0');
+    CHECK(fui_shim_format_helion_meaning(34, text, 4) == FRC_ERR_BUFFER && text[0] == '\0');
+    CHECK(fui_shim_format_helion_meaning(34, NULL, 0) == FRC_ERR_BUFFER);
+    for (k = 1; k <= 77; k++) {
+        CHECK(fui_shim_format_helion_meaning((uint8_t)k, text, FUI_SHIM_HELION_MEANING_SIZE) > 0);
+    }
+    /* the longest name keeps 8 px from the widest Earth time beside it (top
+     * centre; top right, 8 px from the edge) */
+    {
+        fui_ui_t ui;
+        fui_config_t config;
+        fui_text_style_t name, earth;
+        int widest = 0;
+
+        memset(&config, 0, sizeof config);
+        config.face = FUI_FACE_MONO400X300;
+        fui_ui_init(&ui, &config);
+        fui_i_paper_name(&ui, &name);
+        for (k = 1; k <= 77; k++) {
+            int width;
+
+            frc_format_helion_name((uint8_t)k, text, sizeof text);
+            width = fui_text_width(&name, text, strlen(text));
+            widest = width > widest ? width : widest;
+        }
+        CHECK(widest >= 180); /* "MATTATHIAS II" at 2 px per dot */
+        earth = name;
+        earth.scale = 1;
+        earth.flags = 0;
+        CHECK(199 - widest / 2 + widest + 8 <= 400 - 8 - fui_text_width(&earth, FUI_S_EARTH " 23:59:59", 12));
+        /* the longest meaning, centred under it, keeps 8 px from both edges
+         * and starts below the Earth time's cell */
+        {
+            fui_text_style_t meaning;
+            int under = fui_i_paper_meaning(&ui, &meaning);
+
+            widest = 0;
+            for (k = 1; k <= 77; k++) {
+                int width;
+
+                fui_shim_format_helion_meaning((uint8_t)k, text, sizeof text);
+                width = fui_text_width(&meaning, text, strlen(text));
+                widest = width > widest ? width : widest;
+            }
+            CHECK(widest >= 150); /* "YHWH HAS BEEN GRACIOUS" at 1 px per dot */
+            CHECK(199 - widest / 2 >= 8 && 199 - widest / 2 + widest <= 400 - 8);
+            CHECK(under >= fui_i_paper_name(&ui, &name) + name.font->baseline * name.scale -
+                               earth.font->baseline * earth.scale + fui_text_height(&earth));
+        }
+    }
     /* and the numeral V the owner listed, though the core writes I..III only */
     CHECK(fui_font_has(&fui_font_line, 'V'));
     /* ... and nothing else: a letter they lack is the missing box, not a blank */
-    CHECK(!fui_font_has(&fui_font_line, 'A'));
+    CHECK(fui_font_has(&fui_font_line, 'F') && fui_font_has(&fui_font_line, ','));
+    CHECK(!fui_font_has(&fui_font_line, 'Q') && !fui_font_has(&fui_font_line, 'a'));
 }
 
 /* The paper face in the framework's canvas: MONO_ROW, a set bit is white. */
@@ -1822,6 +2060,7 @@ int main(void)
 {
     test_navigation();
     test_vector_a();
+    test_quinary();
     test_frames();
     test_partial_redraw();
     test_bands();

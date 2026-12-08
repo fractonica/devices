@@ -23,7 +23,7 @@
  * second level is drawn only if its smallest arc has a radius of 2.3 px.
  * It also stops when the arcs would be too LARGE: a factor of 4 (theta)
  * makes second-level arcs that reach in to 0.56 R, across the bezel and into
- * the odometer. The second level is kept only while it stays outside 0.6 R.
+ * the glyph. The second level is kept only while it stays outside 0.6 R.
  *
  * REACH: ring->reach_in / reach_out are how near and how far from the centre
  * the ring's ink comes, with the second level when it is drawn. The bezel
@@ -37,7 +37,9 @@
  * the square face (R = 40), so the same levels nest on every colour face. */
 #define NEST_MIN_RADIUS FUI_FX(2.3)
 /* Nearest the nested arcs may come to the centre, in hundredths of R: the
- * bezel, its quarter ticks and the two glyphs need what is inside. */
+ * bezel, its quarter ticks and the glyph need what is inside (0.6 R was
+ * set for the pair of ternary glyphs; the quinary glyph that replaced them is
+ * as tall and narrower). */
 #define NEST_MIN_REACH_IN 60
 
 fui_arc_t fui_i_arc(const fui_arc16_t *a)
@@ -151,18 +153,20 @@ static void build(fui_ring_t *ring, const fui_layout_t *lay, uint8_t focus, fui_
 fui_fx_t fui_i_wave_goal(const fui_ui_t *ui)
 {
     const fui_layout_t *lay = fui_i_layout(ui->face);
+    fui_text_style_t style;
+    int reach, room;
 
     if (lay->wave_reach <= 0) {
         return 0;
     }
-    if (ui->mode == FUI_MODE_EARTH) {
-        /* above the Earth time's cell (the line font at 14 px), 4 px clear */
-        fui_text_style_t style;
-        int room = fui_i_paper_time(ui, &style) - 4 - fui_i_px(lay->cy) - 1;
-
-        return FUI_FX(room < lay->wave_reach_earth ? room : lay->wave_reach_earth);
-    }
-    return FUI_FX(lay->wave_reach);
+    reach = ui->mode == FUI_MODE_EARTH ? lay->wave_reach_earth : lay->wave_reach;
+    /* below the cell of what the Helion's name means (the line font at
+     * 14 px, under the name at the top centre), 4 px clear, in both modes */
+    room = fui_i_px(lay->cy) - (fui_i_paper_meaning(ui, &style) + fui_text_height(&style)) - 4;
+    reach = room < reach ? room : reach;
+    /* above the bottom row's cells (the same size), 4 px clear */
+    room = fui_i_paper_counts(ui, &style) - 4 - fui_i_px(lay->cy) - 1;
+    return FUI_FX(room < reach ? room : reach);
 }
 
 void fui_i_ring_prepare(fui_ui_t *ui)

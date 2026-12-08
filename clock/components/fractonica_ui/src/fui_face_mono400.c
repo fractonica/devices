@@ -1,78 +1,114 @@
 /*
- * fui_face_mono400.c - the corners of the 400 x 300 paper face's NOW
- * (FUI_FACE_MONO400X300; the wave in the middle is fui_i_wave, fui_instrument.c).
- * The owner's layout (2026-11-24):
+ * fui_face_mono400.c - the texts and the Pentad's mark round the 400 x 300
+ * paper face's NOW (FUI_FACE_MONO400X300; the wave in the middle is
+ * fui_i_wave, fui_instrument.c). The owner's layout (2026-12-04; the corners
+ * of 2026-11-24 before it):
  *
- *     ε#5                              34η     the Nuclide         the Helion
+ *                       JESSE              ⊕ 13:57     the Helion's name; EARTH's time
+ *                        GIFT                          what the name means
  *
  *                     (the wave)
  *
- *     ⬠                    ⊕ 13:57      29ι     the Pentad's mark    the Preon
- *     II                (EARTH only)
+ *      ⬠        ε#7        34η        29ι              the Pentad's mark, the Nuclide,
+ *      II                                              the Helion, the Preon
  *
  * Each count is one term of the stamp as the core writes it
- * (frc_format_date_term): the Nuclide is an ordinal in its Delta ("ε#5",
- * 1..5), the Helion an ordinal in its Nuclide ("34η", 1..77), the Preon a
- * count of the Preons done in the Helion ("29ι", 0..35). The monoline
- * stroke font fui_font_line (the owner's choice): 28 px capitals, a 3 px
- * pen, "77η" 52 px wide; the counts on the right ended 8 px from the edge. With a step coarser
- * than the Preon (the Helion's, theta's) the Preon is finer than the step
- * and is not shown.
+ * (frc_format_date_term): the Nuclide is an ordinal in its Delta ("ε#7",
+ * 1..13 since SPEC 3.0.0), the Helion an ordinal in its Nuclide ("34η",
+ * 1..77), the Preon a count of the Preons done in the Helion ("29ι",
+ * 0..35). The monoline stroke font fui_font_line (the owner's choice): 28 px
+ * capitals, a 3 px pen. The bottom row stands on the line MARGIN above the
+ * panel's edge: the mark at the left edge, the Preon ending at the right,
+ * the Nuclide and the Helion centred between them where the four stand
+ * evenly apart at their widest ("ε#13" 64 px of ink, "77η" 48, "35ι" 40, the
+ * mark 60): each keeps its place whatever it says. With a step coarser than the Preon (the Helion's,
+ * theta's) the Preon is finer than the step and is not shown.
  *
  * The Pentad's mark (SPEC S7.5, reference/js ui/pentad.js): a regular
  * pentagon standing on its base round the core's numeral (28 px, serifed)
  * (FRC_PENTAD_NUMERAL: "I", "II", "III"); the Hypopentad's is a square, empty
  * (the core writes no numeral for it). Nothing when the core has no Pentad.
  *
- * EARTH adds the civil time, small (the same font at 14 px), at the bottom
- * centre: the wave is sized smaller in EARTH to stay 4 px above it (122 px
- * from the centre, fui_i_wave_goal). Minutes at a step coarser than the
+ * The Helion's name (SPEC S15.7, frc_format_helion_name: "Jesse", 34) at the
+ * top centre, in capitals the counts' size, its caps' top MARGIN from the
+ * edge, and under it, small (14 px capitals, a 1 px pen), what the name means
+ * in Hebrew ("gift"); both hold until the Helion ends. The last Helion (77,
+ * Jesus) shows the Name instead, "YHWH", "he who is", where the circle of
+ * names closes (the owner's choice, 2026-12-04, as the iOS app's NOW; the
+ * texts are the shim's until the core writes them: fui_shim.c). The wave
+ * keeps 4 px clear of the meaning's cell and of the counts' (85 px from the
+ * centre, fui_i_wave_goal), in both modes.
+ *
+ * EARTH adds the civil time, small (the same font at 14 px), in the top
+ * right corner on the name's baseline. Minutes at a step coarser than the
  * Flavon, seconds otherwise.
  *
- * Without a reading the corners are empty: the centre says why.
+ * Without a reading nothing is written here: the centre says why.
  */
 #include "fui_i.h"
 
-#define MARGIN    8  /* from the panel's edges to the ink                   */
+#define MARGIN    8   /* from the panel's edges to the ink                  */
+#define MEANING_GAP 6 /* from the name's baseline to the meaning's capitals */
+#define NUCLIDE_X 157 /* the centres of the Nuclide's and the Helion's      */
+#define HELION_X  271 /* counts in the bottom row (see above): 57 px apart  */
 
-/* The corners' three sizes of the monoline font: the counts and the
- * Pentad's numeral at 2 px per dot (28 px capitals, a 3 px pen), the Earth
- * time at 1 (14 px, a 1 px pen). */
+/* The monoline font's sizes here: the counts (0), and the Pentad's numeral
+ * and the Helion's name (1, capitals) at 2 px per dot (28 px capitals, a
+ * 3 px pen), the Earth time (2) and the name's meaning (3, capitals) at 1
+ * (14 px, a 1 px pen). */
 static fui_text_style_t corner_style(const fui_painter_t *p, int which)
 {
-    fui_text_style_t s = fui_i_style(p, which == 2 ? FUI_STYLE_EARTH : which == 1 ? FUI_STYLE_NAME
-                                                                     : FUI_STYLE_READING_BIG);
+    fui_text_style_t s = fui_i_style(p, which == 2 ? FUI_STYLE_EARTH
+                                        : which == 0 ? FUI_STYLE_READING_BIG
+                                                     : FUI_STYLE_NAME);
 
     s.font = &fui_font_line;
-    s.scale = (uint8_t)(which == 2 ? 1 : 2);
+    s.scale = (uint8_t)(which >= 2 ? 1 : 2);
     return s;
 }
 
-int fui_i_paper_time(const fui_ui_t *ui, fui_text_style_t *style)
+int fui_i_paper_name(const fui_ui_t *ui, fui_text_style_t *style)
 {
     fui_painter_t p;
 
     fui_i_painter_init(&p, ui, NULL);
-    *style = corner_style(&p, 2);
+    *style = corner_style(&p, 1);
+    return MARGIN - style->font->cap_top * style->scale;
+}
+
+int fui_i_paper_meaning(const fui_ui_t *ui, fui_text_style_t *style)
+{
+    fui_text_style_t name;
+    int baseline = fui_i_paper_name(ui, &name) + name.font->baseline * name.scale;
+    fui_painter_t p;
+
+    fui_i_painter_init(&p, ui, NULL);
+    *style = corner_style(&p, 3);
+    return baseline + MEANING_GAP - style->font->cap_top * style->scale;
+}
+
+int fui_i_paper_counts(const fui_ui_t *ui, fui_text_style_t *style)
+{
+    fui_painter_t p;
+
+    fui_i_painter_init(&p, ui, NULL);
+    *style = corner_style(&p, 0);
     return fui_i_layout(ui->face)->info.height - MARGIN - style->font->baseline * style->scale;
 }
 #define MARK_BOX  60 /* the Pentad's mark: the reference's 12-unit box, px
                         (a pentagon 50 px tall: "III" at 3 px per dot fits) */
 #define MARK_LINE FUI_FX(3)
 
-/* One corner count: the term of `unit`, its capitals' top or bottom MARGIN
- * from the panel's edge, left- or right-aligned. Holds until that unit's
- * cycle ends. */
-static void corner(fui_painter_t *p, const frc_date_t *date, frc_unit_t unit, int top, fui_align_t align)
+/* One count of the bottom row: the term of `unit` at x, centred or
+ * right-aligned. Holds until that unit's cycle ends. */
+static void count(fui_painter_t *p, const frc_date_t *date, frc_unit_t unit, int x, fui_align_t align)
 {
-    const fui_layout_t *lay = p->lay;
-    fui_text_style_t big = corner_style(p, 0);
+    fui_text_style_t big;
+    int y = fui_i_paper_counts(p->ui, &big);
     char text[16];
     frc_cycle_t cycle;
     fui_str_t s;
-    int x = align == FUI_ALIGN_LEFT ? MARGIN : lay->info.width - MARGIN, y;
 
-    y = top ? MARGIN - big.font->cap_top * big.scale : lay->info.height - MARGIN - big.font->baseline * big.scale;
     fui_i_str_init(&s, text, sizeof text);
     FUI_I_CORE(&s, frc_format_date_term(date, unit, at_, room_));
     fui_i_text(p, &big, x, y, align, text, s.len, 0);
@@ -80,7 +116,7 @@ static void corner(fui_painter_t *p, const frc_date_t *date, frc_unit_t unit, in
                                                                                                      : FRC_TIME_NONE);
 }
 
-/* The Pentad's mark in the bottom left corner. */
+/* The Pentad's mark at the left end of the bottom row. */
 static void pentad_mark(fui_painter_t *p)
 {
     const fui_ui_t *ui = p->ui;
@@ -154,21 +190,47 @@ void fui_i_now_corners(fui_painter_t *p)
     if (ui->status != FUI_STATUS_OK || frc_date_at(ui->cat, ui->t, &date) != FRC_OK) {
         return; /* the centre of the wave says why */
     }
-    corner(p, &date, FRC_UNIT_NUCLIDE, 1, FUI_ALIGN_LEFT);
-    corner(p, &date, FRC_UNIT_HELION, 1, FUI_ALIGN_RIGHT);
-    if (fui_i_finest_unit(ui) >= FRC_UNIT_PREON) {
-        corner(p, &date, FRC_UNIT_PREON, 0, FUI_ALIGN_RIGHT);
-    }
-    pentad_mark(p);
-
-    if (ui->mode == FUI_MODE_EARTH) {
-        fui_text_style_t small;
-        int seconds = fui_i_civil_seconds(ui), y = fui_i_paper_time(ui, &small);
-        char text[32];
+    {
+        /* the Helion's name, top centre, and what it means under it, until
+         * the Helion ends */
+        fui_text_style_t big, meaning;
+        int y = fui_i_paper_name(ui, &big);
+        char text[FUI_SHIM_HELION_MEANING_SIZE];
+        frc_cycle_t cycle;
+        frc_time_t end = frc_cycle_at(ui->cat, ui->t, frc_unit_level(FRC_UNIT_HELION), &cycle) == FRC_OK
+                             ? cycle.end
+                             : FRC_TIME_NONE;
         fui_str_t s;
 
         fui_i_str_init(&s, text, sizeof text);
-        fui_i_add_civil(&s, ui->t, ui->utc_offset_s, seconds ? FUI_CIVIL_TIME : FUI_CIVIL_MINUTE);
-        fui_i_text(p, &small, fui_i_px(lay->cx), y, FUI_ALIGN_CENTER, text, s.len, seconds ? FUI_LINE_SECONDS : 0u);
+        FUI_I_CORE(&s, fui_shim_format_helion_shown(date.eta, at_, room_));
+        fui_i_text(p, &big, fui_i_px(lay->cx), y, FUI_ALIGN_CENTER, text, s.len, 0);
+        fui_i_line_until(p, end);
+        fui_i_str_init(&s, text, sizeof text);
+        FUI_I_CORE(&s, fui_shim_format_helion_meaning(date.eta, at_, room_));
+        {
+            int under = fui_i_paper_meaning(ui, &meaning);
+
+            fui_i_text(p, &meaning, fui_i_px(lay->cx), under, FUI_ALIGN_CENTER, text, s.len, 0);
+        }
+        fui_i_line_until(p, end);
+        if (ui->mode == FUI_MODE_EARTH) {
+            /* the civil time, small, top right, on the name's baseline */
+            fui_text_style_t small = corner_style(p, 2);
+            int seconds = fui_i_civil_seconds(ui);
+            char civil[32];
+
+            y += (big.font->baseline * big.scale) - (small.font->baseline * small.scale);
+            fui_i_str_init(&s, civil, sizeof civil);
+            fui_i_add_civil(&s, ui->t, ui->utc_offset_s, seconds ? FUI_CIVIL_TIME : FUI_CIVIL_MINUTE);
+            fui_i_text(p, &small, lay->info.width - MARGIN, y, FUI_ALIGN_RIGHT, civil, s.len,
+                       seconds ? FUI_LINE_SECONDS : 0u);
+        }
+    }
+    pentad_mark(p);
+    count(p, &date, FRC_UNIT_NUCLIDE, NUCLIDE_X, FUI_ALIGN_CENTER);
+    count(p, &date, FRC_UNIT_HELION, HELION_X, FUI_ALIGN_CENTER);
+    if (fui_i_finest_unit(ui) >= FRC_UNIT_PREON) {
+        count(p, &date, FRC_UNIT_PREON, lay->info.width - MARGIN, FUI_ALIGN_RIGHT);
     }
 }

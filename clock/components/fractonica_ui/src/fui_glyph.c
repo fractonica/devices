@@ -4,11 +4,15 @@
  * Glyphs: frc_glyph_segments hands us the strokes of SPEC S9.1 as straight
  * pieces; we scale them, collect them on the stack and ink them as one stroke
  * (fui_draw_segments). The dot of a falling state is a disc. No glyph shape
- * is decided here.
+ * is decided here. The faces draw the two-stroke QUINARY glyph (48 states),
+ * whose strokes come the same way from its stand-in until the core draws it
+ * (fui_shim_glyph5_segments, fui_shim.c); the ternary ones are kept for the
+ * core's glyphs (and test_raster).
  *
  * Arcs: fui_arc_from_frc is the single float-to-fixed conversion.
  */
 #include "fui_glyph.h"
+#include "fui_i.h" /* the quinary glyph's outline: a stand-in (fui_shim.c) */
 
 /* Most segments a glyph may bring: 5 strokes x (1 stem + 2 cubics x 4 steps)
  * = 45. Two-stroke glyphs with 8 steps a cubic need 34. */
@@ -86,14 +90,52 @@ void fui_glyph_draw_index(fui_canvas_t *c, uint16_t index, uint8_t strokes, fui_
     }
 }
 
-void fui_odometer_draw(fui_canvas_t *c, const uint16_t *digits, uint8_t count, uint8_t strokes,
-                       fui_fx_t ox, fui_fx_t oy, fui_fx_t pitch, uint32_t u, fui_color_t color)
+void fui_glyph5_draw(fui_canvas_t *c, uint8_t state, fui_fx_t ox, fui_fx_t oy, uint32_t u, fui_color_t color)
 {
-    uint8_t i;
+    collector_t k;
+    fui_fx_t ink = (fui_fx_t)(((uint64_t)FRC_GLYPH_INK * u + 12800) / 25600);
+    fui_fx_t dot_r = (fui_fx_t)(((uint64_t)FUI_SHIM_GLYPH5_DOT_R * u + 12800) / 25600);
+    /* A half circle of radius u px in 4, 8 or 16 chords: each chord's sag
+     * (r (1 - cos(pi / 2n))) stays under a quarter of a pixel. */
+    uint32_t px = u >> 16;
+    uint8_t steps = px <= 3 ? 4 : px <= 13 ? 8 : 16, dotted;
 
-    for (i = 0; i < count; i++) {
-        fui_glyph_draw_index(c, digits[i], strokes, ox + (fui_fx_t)i * pitch, oy, u, color);
+    k.count = 0;
+    k.ox = ox >> 2;
+    k.oy = oy >> 2;
+    k.u = u;
+    dotted = fui_shim_glyph5_segments(state, steps, collect, &k);
+    fui_draw_segments(c, k.seg, k.count, ink, color);
+    if (dotted) {
+        fui_fill_disc(c, ox, oy + scale_coord(FUI_SHIM_GLYPH5_DOT_Y, u) * 4, dot_r, color);
     }
+}
+
+fui_fx_t fui_glyph5_origin_y(fui_fx_t cy, uint32_t u)
+{
+    /* the box's centre, from the dot's top to the stem's foot (the ink's
+     * half-width aside, as fui_glyph_origin_y): (5 - 2.05) / 2 = 1.475 u
+     * below the stem's top */
+    int64_t half = ((int64_t)(FUI_SHIM_GLYPH5_STEM + FUI_SHIM_GLYPH5_DOT_Y - FUI_SHIM_GLYPH5_DOT_R) * (int64_t)u) / 200;
+
+    return cy - (fui_fx_t)(half >> 8);
+}
+
+uint32_t fui_glyph5_u(uint32_t pair_u, int whole)
+{
+    int16_t min_x, min_y, max_x, max_y;
+    uint64_t pair, scaled;
+
+    frc_glyph_bounds(2, &min_x, &min_y, &max_x, &max_y);
+    pair = (uint64_t)(max_y - min_y);
+    scaled = ((uint64_t)pair_u * pair) / (uint64_t)(FUI_SHIM_GLYPH5_MAX_Y - FUI_SHIM_GLYPH5_MIN_Y);
+    if (whole) {
+        scaled = (scaled + 0x8000u) & ~(uint64_t)0xFFFFu;
+        if (scaled < FUI_U_PX(2)) {
+            scaled = FUI_U_PX(2);
+        }
+    }
+    return (uint32_t)scaled;
 }
 
 fui_fx_t fui_glyph_origin_y(fui_fx_t cy, uint8_t strokes, uint32_t u)

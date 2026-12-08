@@ -73,7 +73,7 @@ void fui_i_add_civil(fui_str_t *s, frc_time_t t, int32_t utc_offset_s, fui_civil
 }
 
 /* The terms of the date from unit `first` to unit `last`, as the stamp
- * writes them, joined by spaces: "ε#5 34η 29ι 21λ 3ν" (frc_format_date_term;
+ * writes them, joined by spaces: "ε#7 34η 29ι 8λ 8ν" (frc_format_date_term;
  * Nuclide .. Blink). All nine are the stamp itself. */
 void fui_i_add_date_terms(fui_str_t *s, const frc_date_t *date, frc_unit_t first, frc_unit_t last)
 {
@@ -144,7 +144,7 @@ int fui_i_civil_seconds(const fui_ui_t *ui)
     return ui->step == FUI_STEP_NONE || ui->step >= FUI_STEP_FLAVON;
 }
 
-/* "End in 6ι 43λ": the next threshold of a level as a span from now (with a
+/* "End in 6ι 16λ": the next threshold of a level as a span from now (with a
  * step: from the instant shown, no part finer than the step's unit). */
 void fui_i_add_countdown(fui_str_t *s, const fui_ui_t *ui, uint8_t level, fui_painter_t *p)
 {
