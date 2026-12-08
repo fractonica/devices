@@ -1,0 +1,17 @@
+profile: c3t-tap
+board: esp32c3-supermini
+app: node
+net: { link_profile: default }
+# Design tap-race-t1 D10: a big button for tap-race on an ESP32-C3 Super Mini. The push button is between GPIO7 and GND
+# (the internal pull-up); a bare passive buzzer between GPIO6 and GND (a magnetic coil under 100 ohm through a 100 ohm
+# resistor); a strip of 6 WS2812 with DIN on GPIO10, powered from 5V and GND (at full white about 360 mA; brightness 64
+# at boot). Nothing is wired to GPIO8 and GPIO9, the chip's strapping pins; the onboard LED on GPIO8 is left out, the
+# strip is the light. Link profile default: game, which the design asks for, generates the same firmware here.
+# Design sleep-key-s1: the button held 5 s puts the node to light sleep (GPIO7 cannot wake a C3 from deep sleep); a press
+# wakes it.
+sleep: { button: button, hold_ms: 5000, buzzer: buzzer, light: strip }
+caps:
+  boot:   { cap: fr.button, driver: button_gpio,   bind: buttons.boot }
+  button: { cap: fr.button, driver: button_pin,    bind: gpio.7 }
+  buzzer: { cap: fr.buzzer, driver: ledc_buzzer,   bind: gpio.6 }
+  strip:  { cap: fr.pixels, driver: pixels_ws2812, bind: gpio.10, config: { count: 6, max_count: 6 } }

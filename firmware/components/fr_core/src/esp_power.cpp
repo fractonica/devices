@@ -13,6 +13,7 @@
 #include "esp_sleep.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "esp_wifi.h"
 #include "fr/core.hpp"
 #include "fr/hal/sleep.hpp"
 #include "fr/wall_clock.hpp"
@@ -27,12 +28,24 @@ constexpr const char *kNs = "fr_core";
 constexpr const char *kKeyOffline = "offline";
 constexpr uint32_t kTimeMagic = 0x54494D45;  // "TIME"
 
+/** How a pin wakes the chip from deep sleep: ext1, or the GPIO wake on a chip without it (the C3). */
+#if SOC_PM_SUPPORT_EXT1_WAKEUP
+constexpr auto kPinWakeCause = ESP_SLEEP_WAKEUP_EXT1;
+#else
+constexpr auto kPinWakeCause = ESP_SLEEP_WAKEUP_GPIO;
+#endif
+
 /** The wall clock's source as of the last time taken: a software reset or a deep-sleep wake carries the time. */
 struct TimeMarker {
     uint32_t magic;
     uint8_t source;
 };
 RTC_NOINIT_ATTR TimeMarker s_marker;
+
+constexpr uint32_t kStandbyMagic = 0x534C504B;  // "SLPK"
+/** Set as a key ends a standby, just before the restart; taken once by that boot. */
+RTC_NOINIT_ATTR uint32_t s_standby_marker;
+bool s_woken = false;
 
 bool s_offline = false;
 bool s_offline_read = false;
@@ -61,7 +74,7 @@ public:
     {
         if (esp_reset_reason() == ESP_RST_DEEPSLEEP) {
             const uint32_t causes = esp_sleep_get_wakeup_causes();
-            if ((causes & (1u << ESP_SLEEP_WAKEUP_EXT1)) != 0) {
+            if ((causes & (1u << kPinWakeCause)) != 0) {
                 return hal::WakeCause::pin;
             }
             return hal::WakeCause::timer;
@@ -70,7 +83,14 @@ public:
     }
     uint64_t wake_pins() const override
     {
-        return esp_reset_reason() == ESP_RST_DEEPSLEEP ? esp_sleep_get_ext1_wakeup_status() : 0;
+        if (esp_reset_reason() != ESP_RST_DEEPSLEEP) {
+            return 0;
+        }
+#if SOC_PM_SUPPORT_EXT1_WAKEUP
+        return esp_sleep_get_ext1_wakeup_status();
+#else
+        return esp_sleep_get_gpio_wakeup_status();
+#endif
     }
     bool offline() const override { return fr::core::offline(); }
     Status set_offline(bool on) override
@@ -95,19 +115,25 @@ public:
             if ((hold >> pin & 1u) != 0) {
                 (void)gpio_hold_en(static_cast<gpio_num_t>(pin));
             }
+#if SOC_PM_SUPPORT_EXT1_WAKEUP
             if ((wake_low >> pin & 1u) != 0) {
                 // A button to GND needs its pull-up while asleep (the DS3231's SQW has the module's own).
                 (void)rtc_gpio_pullup_en(static_cast<gpio_num_t>(pin));
                 (void)rtc_gpio_pulldown_dis(static_cast<gpio_num_t>(pin));
             }
+#endif
         }
         if (wake_low != 0) {
 #if CONFIG_IDF_TARGET_ESP32
             // The ESP32 has no "any low" wake (only all low or any high): the same for one pin, and with several it
             // wakes only when all of them are low. No ESP32 profile carries power save today.
             (void)esp_sleep_enable_ext1_wakeup_io(wake_low, ESP_EXT1_WAKEUP_ALL_LOW);
-#else
+#elif SOC_PM_SUPPORT_EXT1_WAKEUP
             (void)esp_sleep_enable_ext1_wakeup_io(wake_low, ESP_EXT1_WAKEUP_ANY_LOW);
+#else
+            // The C3 has no ext1 and no RTC IO: its GPIO0-5 wake it through this call, which sets their pull-ups too.
+            // No C3 profile carries power save today.
+            (void)esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown(wake_low, ESP_GPIO_WAKEUP_GPIO_LOW);
 #endif
         }
         if (after_us != 0) {
@@ -123,6 +149,44 @@ public:
 EspSleep s_sleep;
 
 }  // namespace
+
+bool standby_woken()
+{
+    return s_woken;
+}
+
+/** Design sleep-key-s1: light sleep until the GPIO reads low. Back once it woke, or could not sleep: restart then. */
+void standby_sleep(int wake_low, uint64_t hold)
+{
+    const auto key = static_cast<gpio_num_t>(wake_low);
+    ESP_LOGI(TAG, "standby until GPIO%d is low, held 0x%" PRIx64, wake_low, hold);
+    (void)esp_wifi_stop();
+    // Its edge interrupt off first: gpio_wakeup_enable makes it a level one, which a pressed key would raise without end.
+    (void)gpio_intr_disable(key);
+    (void)gpio_sleep_sel_dis(key);  // the pull-up stays while asleep
+    for (int pin = 0; pin < SOC_GPIO_PIN_COUNT; ++pin) {
+        if ((hold >> pin & 1u) != 0) {
+            (void)gpio_hold_en(static_cast<gpio_num_t>(pin));
+        }
+    }
+    esp_err_t err = gpio_wakeup_enable(key, GPIO_INTR_LOW_LEVEL);
+    if (err == ESP_OK) {
+        err = esp_sleep_enable_gpio_wakeup();
+    }
+    if (err == ESP_OK) {
+        err = esp_light_sleep_start();
+    }
+    for (int pin = 0; pin < SOC_GPIO_PIN_COUNT; ++pin) {
+        if ((hold >> pin & 1u) != 0) {
+            (void)gpio_hold_dis(static_cast<gpio_num_t>(pin));
+        }
+    }
+    if (err == ESP_OK) {
+        s_standby_marker = kStandbyMagic;
+    } else {
+        ESP_LOGE(TAG, "standby: %s", esp_err_to_name(err));
+    }
+}
 
 hal::Sleep &sleep()
 {
@@ -140,6 +204,8 @@ bool offline()
 
 void power_boot()
 {
+    s_woken = esp_reset_reason() == ESP_RST_SW && s_standby_marker == kStandbyMagic;
+    s_standby_marker = 0;
     if (esp_reset_reason() == ESP_RST_DEEPSLEEP) {
         // The pins power save held (the panel's lines) are released before any driver sets them up.
         for (int pin = 0; pin < SOC_GPIO_PIN_COUNT; ++pin) {

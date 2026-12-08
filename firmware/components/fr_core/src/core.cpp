@@ -166,6 +166,8 @@ SelftestFn s_selftest = nullptr;
 
 Timer *s_reboot_timer = nullptr;
 bool s_reboot_bootloader = false;
+int s_standby_gpio = -1;  // 0 and up: the reboot timer sleeps until this GPIO is low first (design sleep-key-s1)
+uint64_t s_standby_hold = 0;
 Timer *s_serial_timer = nullptr;
 
 // HELLO's facts (05 §5.7), fixed once the ports are known; `caps` gains `wifi` when Wi-Fi starts.
@@ -282,6 +284,8 @@ void schedule_reboot(bool bootloader);
 }  // namespace
 
 void power_boot();  // src/esp_power.cpp
+bool standby_woken();
+void standby_sleep(int wake_low, uint64_t hold);
 
 void restart_soon(bool sleeping)
 {
@@ -296,8 +300,33 @@ void restart_soon(bool sleeping)
 
 namespace {
 
+class EspStandby final : public hal::Standby
+{
+public:
+    bool woken() const override { return standby_woken(); }
+    bool busy() const override { return s_ota.busy() || s_ota.pending_verify(); }
+    void enter(int wake_low, uint64_t hold) override
+    {
+        s_standby_gpio = wake_low;
+        s_standby_hold = hold;
+        restart_soon(true);
+    }
+};
+
+EspStandby s_standby;
+
+}  // namespace
+
+hal::Standby &standby()
+{
+    return s_standby;
+}
+
+namespace {
+
 void schedule_reboot(bool bootloader)
 {
+    s_standby_gpio = -1;
     s_net->bye(bootloader ? net::kByeMaintenance : net::kByeReboot);
     s_reboot_bootloader = bootloader;
     if (s_reboot_timer == nullptr) {
@@ -1737,7 +1766,12 @@ Core &start()
     // answers before it restarts. Without the wake-up alarm no timer would fire: reboot then restarts
     // at once and the serial link stays down.
     if (s_core.begin()) {
-        s_reboot_timer = s_core.timer([] { diag::restart(s_reboot_bootloader); });
+        s_reboot_timer = s_core.timer([] {
+            if (s_standby_gpio >= 0 && !s_reboot_bootloader) {
+                standby_sleep(s_standby_gpio, s_standby_hold);
+            }
+            diag::restart(s_reboot_bootloader);
+        });
         s_serial_timer = s_core.timer([] {
             s_serial.poll();
             if (s_stores) {

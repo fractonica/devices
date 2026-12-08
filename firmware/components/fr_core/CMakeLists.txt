@@ -54,6 +54,7 @@ idf_component_register(SRCS "src/adc1.cpp"
                             "src/services/pixels_service.cpp"
                             "src/services/radio_tx_service.cpp"
                             "src/services/scale_service.cpp"
+                            "src/services/sleep_key.cpp"
                             "src/services/stepper_service.cpp"
                             "src/services/storage_service.cpp"
                             "src/services/touch_service.cpp"
@@ -82,7 +83,7 @@ idf_component_register(SRCS "src/adc1.cpp"
                        # SPI buses (src/spi_bus.cpp, fr/platform/spi_bus.hpp, design lcd-clock-c1 D3), likewise.
                        PRIV_REQUIRES fr_serial fr_diag fr_net fr_gw fr_ota app_update esp_app_format esp_partition
                                      esp_system esp_timer espcoredump nvs_flash esp_driver_gpio esp_adc esp_driver_i2c
-                                     esp_driver_spi
+                                     esp_driver_spi esp_wifi
                        LDFRAGMENTS "linker.lf")
 
 # fr_app_desc is referenced by nothing: without this the linker would leave app_desc.cpp's object out of

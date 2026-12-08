@@ -16,6 +16,7 @@
 #include "fr/core/port.hpp"
 #include "fr/hal/selftest.hpp"
 #include "fr/hal/sleep.hpp"
+#include "fr/hal/standby.hpp"
 #include "fr/id.h"
 
 namespace fr::core {
@@ -46,6 +47,8 @@ cap::Sink &sink();
 
 /** Design face-f1 D13-D15: power save's platform (src/esp_power.cpp): wake causes, the offline flag, deep sleep. */
 hal::Sleep &sleep();
+/** Design sleep-key-s1: sleep until a key, then a restart (core.cpp, src/esp_power.cpp). */
+hal::Standby &standby();
 /** This boot runs with no network (power save's NVS flag): no Wi-Fi, ESP-NOW, TCP or UDP link is started. */
 bool offline();
 /** BYE (`sleep` or `reboot`) on every hub session, then the restart once the answers have left. */

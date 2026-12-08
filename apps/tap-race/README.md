@@ -53,7 +53,7 @@ has.
 | `c6-pad` | boot | the onboard RGB LED | none |
 | `c3s-stepper` | boot | status LED | buzzer |
 | `c6e-paper` | key, left, right, boot | status LED | buzzer |
-| `c6t-tap` (planned) | an arcade button | a WS2812 strip | a passive buzzer |
+| `c3t-tap` | a big button | a strip of 6 WS2812 | a passive buzzer |
 
 **Timing:**
 - The winner is decided by each press's own time on the device, which the hub keeps in sync. Wi-Fi delivering two

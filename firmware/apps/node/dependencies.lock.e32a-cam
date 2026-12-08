@@ -33,6 +33,16 @@ dependencies:
       registry_url: https://components.espressif.com
       type: service
     version: 1.3.2
+  espressif/led_strip:
+    component_hash: 097f698887601de00bed7ff58f91b9e074fa1ae1bcf53582034b01191cc88e9f
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.2'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 3.1.0~1
   espressif/mdns:
     component_hash: b5b30022c46302eab89c1d2e3b6fb5918a627563a7462f0ee284b22b9a934967
     dependencies:
@@ -81,8 +91,9 @@ dependencies:
 direct_dependencies:
 - espressif/cjson
 - espressif/esp32-camera
+- espressif/led_strip
 - espressif/mdns
 - lvgl/lvgl
-manifest_hash: cb50712835b040c340bd5bd376c786fd883a2e2a86ebf926a69ae46422cbf684
+manifest_hash: 34cd333e80eaef3ebced68d2bd6a9ff3780335f670ec9dd62ebc15008c0e5ed1
 target: esp32
 version: 3.0.0

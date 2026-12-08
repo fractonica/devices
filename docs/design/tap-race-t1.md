@@ -1,7 +1,7 @@
 # TAP-1: tap-race, a hub app that finds the first to press
 
-> **As built (2026-11-30): approved "build as designed" the same day, built and checked here (§9); not on a board yet,
-> nothing committed.** It takes the round part of GATEWAY-1 (the `buzzers` draft) and makes it an app of its own,
+> **As built (2026-11-30): approved "build as designed" the same day, built and checked here (§9); no round on
+> real boards yet. The first button exists (§11).** It takes the round part of GATEWAY-1 (the `buzzers` draft) and makes it an app of its own,
 > small and generic; the rest of that draft (pairing, the client's panel layers) waits until a client needs it.
 > Anything marked *inferred* was not read in code or measured.
 
@@ -310,3 +310,21 @@ PLAYERS is open).
     saving with a label kept, going back without saving, an empty save refused, a client's round closing it, S2
     refused during a round, and an S1 round won by the new player.
 - **Not checked:** the board's own shell and keys, real buttons.
+
+## 11. The first button (2026-12-01)
+
+Q1's answer for one player: an ESP32-C3 Super Mini, not the C6 of D10, with the profile `c3t-tap`:
+- **Button:** GPIO7 to GND.
+- **Buzzer:** a bare passive buzzer, GPIO6 to GND.
+- **Strip:** 6 WS2812, DIN on GPIO10, power from 5V.
+- **GPIO8 and GPIO9 stay free:** the buzzer and the strip were first on them. They are the chip's strapping pins, and
+  codegen refuses them. The onboard LED (GPIO8) is left out.
+- **Link profile:** `default`. `game` generates the same firmware for this board.
+
+**On the board** (flashed and provisioned over USB on the lab hub): presses, single and double clicks logged by the
+hub; the owner saw the strip and heard the buzzer.
+
+**Not checked:** a round of tap-race with it, its timing, a Wi-Fi update of it.
+
+The C3 firmware did not compile before this: `esp_power.cpp` used the ext1 wake, which the C3 lacks. It uses the C3's
+GPIO wake there now (compiled only: no C3 profile carries power save).

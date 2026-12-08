@@ -572,6 +572,13 @@ const RawProfile = z.strictObject({
    * Without it, or `default`, nothing is rendered: every size is its Kconfig default.
    */
   memory: z.enum(['default', 'small']).optional(),
+  /**
+   * Design sleep-key-s1: the fr.button instance that, held for hold_ms, puts the node to sleep until it is pressed, with
+   * an fr.buzzer and an fr.pixels instance for its notes and its dark. No capability: nothing of it is on the wire.
+   */
+  sleep: z
+    .strictObject({ button: ident, hold_ms: int.min(1000).max(30_000).default(5000), buzzer: ident.optional(), light: ident.optional() })
+    .optional(),
   caps: z.record(
     z.string(),
     z.strictObject({
@@ -2457,6 +2464,57 @@ function pinOf(i: ResolvedInstance, field: string): number {
   return typeof v === 'number' && v >= 0 ? v : -1;
 }
 
+/** What the glue hands fr::SleepKey (design sleep-key-s1). */
+interface SleepKeyGlue {
+  button: string;
+  buzzer?: string;
+  light?: string;
+  holdMs: number;
+  wakeGpio: number;
+  /** Output pins kept at their level while asleep: the buzzer's and the light's. */
+  hold: number[];
+}
+
+/** The profile's `sleep` section against its instances: the capabilities, the button's pin and level, its one listener. */
+function bindSleepKey(inp: Inputs, insts: ResolvedInstance[], issues: Issues): SleepKeyGlue | null {
+  const s = inp.profile.sleep;
+  if (!s) {
+    return null;
+  }
+  const pf = profileFile(inp.profile.profile);
+  if (inp.profile.role !== undefined && inp.profile.role !== 'node') {
+    issues.add(pf, ['sleep'], `a role: ${inp.profile.role} profile does not sleep`);
+  }
+  const named = (key: 'button' | 'buzzer' | 'light', cap: string): ResolvedInstance | undefined => {
+    const name = s[key];
+    if (name === undefined) {
+      return undefined;
+    }
+    const i = insts.find((x) => x.name === name);
+    if (!i || i.cap.name !== cap) {
+      issues.add(pf, ['sleep', key], i ? `'${name}' is ${i.cap.name}, not ${cap}` : `no instance '${name}'`);
+      return undefined;
+    }
+    return i;
+  };
+  const button = named('button', 'fr.button');
+  const buzzer = named('buzzer', 'fr.buzzer');
+  const light = named('light', 'fr.pixels');
+  if (!button) {
+    return null;
+  }
+  const wakeGpio = pinOf(button, 'gpio');
+  if (wakeGpio < 0 || button.driverConfig.find((c) => c.name === 'active_level')?.value !== 'low') {
+    issues.add(pf, ['sleep', 'button'], `'${button.name}' is not a GPIO that reads low when pressed, so it cannot wake the chip`);
+  }
+  const listener = insts.find((i) => peersOf(i, insts).some((p) => p.inst === button));
+  if (listener) {
+    issues.add(pf, ['sleep', 'button'], `'${button.name}' is already ${listener.name}'s key; a button has one listener on the node`);
+  }
+  const hold = [buzzer ? pinOf(buzzer, 'out') : -1, light ? pinOf(light, 'gpio') : -1].filter((p) => p >= 0);
+  return { button: button.name, buzzer: buzzer?.name, light: light?.name, holdMs: s.hold_ms, wakeGpio, hold };
+}
+
 /** What the glue hands a face for power save (FaceService::SleepPins), or null when it cannot sleep. */
 interface FaceSleep {
   wakeLow: number[];
@@ -2840,7 +2898,7 @@ function emitBoardHpp(inp: Inputs, insts: ResolvedInstance[]): string {
   ].join('\n');
 }
 
-function emitBoardCpp(inp: Inputs, insts: ResolvedInstance[], driverIds: string[], faceSleep: ReadonlyMap<string, FaceSleep> = new Map()): string {
+function emitBoardCpp(inp: Inputs, insts: ResolvedInstance[], driverIds: string[], faceSleep: ReadonlyMap<string, FaceSleep> = new Map(), sleepKey: SleepKeyGlue | null = null): string {
   const inputs = [boardFile(inp.board.id), ...driverIds.map(driverFile)];
   const lines: string[] = [
     header(inp.profile.profile),
@@ -2853,7 +2911,9 @@ function emitBoardCpp(inp: Inputs, insts: ResolvedInstance[], driverIds: string[
     ...driverIds.map((d) => `#include "fr/drv/${d}.hpp"`),
     ...[...new Set(insts.map((i) => displayBackend(i)?.header).filter((h): h is string => h !== undefined))].sort().map((h) => `#include "${h}"`),
     ...(insts.some((i) => i.service.settings) ? ['#include "fr/platform/nvs_settings.hpp"'] : []),
-    ...(faceSleep.size > 0 ? ['#include "esp_attr.h"', '#include "fr/core.hpp"'] : []),
+    ...(faceSleep.size > 0 ? ['#include "esp_attr.h"'] : []),
+    ...(faceSleep.size > 0 || sleepKey ? ['#include "fr/core.hpp"'] : []),
+    ...(sleepKey ? ['#include "fr/services/sleep_key.hpp"'] : []),
     '',
     'namespace fr::board {',
     '',
@@ -2938,6 +2998,14 @@ function emitBoardCpp(inp: Inputs, insts: ResolvedInstance[], driverIds: string[
     }
     lines.push(`}  // namespace ${ns}`, '');
   }
+  if (sleepKey) {
+    const mask = `0x${sleepKey.hold.reduce((m, p) => m | (1n << BigInt(p)), 0n).toString(16)}ull`;
+    lines.push(
+      '// Design sleep-key-s1: held, the button puts the node to sleep; its next press wakes it.',
+      `fr::SleepKey sleep_key{inst_${sleepKey.button}::service, {.hold_ms = ${sleepKey.holdMs}, .wake_gpio = ${sleepKey.wakeGpio}, .hold = ${mask}}};`,
+      '',
+    );
+  }
   if (insts.length > 0) {
     lines.push(
       '// Until init() has run every port reads as failed.',
@@ -2986,6 +3054,16 @@ function emitBoardCpp(inp: Inputs, insts: ResolvedInstance[], driverIds: string[
       }
     }
     insts.forEach((i, n) => lines.push(`    s_init[${n}] = inst_${i.name}::service.init(core);`));
+    if (sleepKey) {
+      const n = insts.findIndex((i) => i.name === sleepKey.button);
+      lines.push(
+        ...(sleepKey.buzzer ? [`    sleep_key.bind_buzzer(inst_${sleepKey.buzzer}::service);`] : []),
+        ...(sleepKey.light ? [`    sleep_key.bind_light(inst_${sleepKey.light}::service);`] : []),
+        `    if (s_init[${n}]) {`,
+        `        s_init[${n}] = sleep_key.init(core, fr::core::standby());`,
+        '    }',
+      );
+    }
     lines.push('    for (const Status &s : s_init) {', '        if (!s) {', '            return s;', '        }', '    }', '    return {};');
   }
   lines.push('}', '');
@@ -3118,6 +3196,7 @@ export function generateFirmware(opts: FirmwareOptions): FirmwareResult {
   bindTouch(opts.profile, insts, issues);
   bindPeers(opts.profile, insts, issues);
   const faceSleep = bindFace(opts.profile, insts, inp!.board.idf_target, issues);
+  const sleepKey = bindSleepKey(inp!, insts, issues);
   bindI2s(opts.profile, inp!.board, insts, issues);
   bindLedc(opts.profile, inp!.board, insts, issues);
   issues.throwIfAny();
@@ -3127,7 +3206,7 @@ export function generateFirmware(opts: FirmwareOptions): FirmwareResult {
   const files: GeneratedFile[] = [
     { path: 'fr_board/CMakeLists.txt', content: emitComponentCmake(opts.profile, insts) },
     { path: 'fr_board/include/fr/board.hpp', content: emitBoardHpp(inp!, insts) },
-    { path: 'fr_board/fr_board.cpp', content: emitBoardCpp(inp!, insts, driverIds, faceSleep) },
+    { path: 'fr_board/fr_board.cpp', content: emitBoardCpp(inp!, insts, driverIds, faceSleep, sleepKey) },
     { path: 'components.cmake', content: emitComponentsCmake(opts.profile, sourceDir, driverIds, [...new Set(insts.flatMap((i) => i.driver.component_dirs ?? []))]) },
     { path: 'sdkconfig.board', content: renderFragment(inp!, driverLines) },
     ...(opts.fault ? [{ path: FAULT_LAYER, content: renderFaultLayer(opts.fault) }] : []),
