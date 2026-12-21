@@ -49,6 +49,7 @@ import { OTA_HANDLERS } from './ota/ops.ts';
 import { normalizeMac, pathKey } from './serial.ts';
 import { TESTS_HANDLERS } from './tests/ops.ts';
 import { TIME_HANDLERS } from './time/ops.ts';
+import { RECORD_HANDLERS } from './records/ops.ts';
 
 // Moved to context.ts (design c3 §4); re-exported for existing importers.
 export type { Handler, HubContext } from './context.ts';
@@ -286,7 +287,7 @@ export const HANDLERS: Record<OpName, Handler> = {
       // a registry that cannot list yet: the count is unknown, not an error of hub_status
     }
     // C6 parts (design c6 §3.3): each may add warnings (LNP_DENIED, the advert, a stale dashboard, ...).
-    for (const part of [hub.portPolicy, hub.prompts, hub.leases, hub.lnp, hub.advert, hub.appServer, hub.wsServer, hub.staticSite, hub.latencyProbe, hub.fixture, hub.peers]) {
+    for (const part of [hub.portPolicy, hub.prompts, hub.leases, hub.lnp, hub.advert, hub.appServer, hub.wsServer, hub.staticSite, hub.latencyProbe, hub.fixture, hub.peers, hub.records]) {
       warnings.push(...(part?.warnings?.() ?? []));
     }
     const lnp = hub.lnp?.status();
@@ -328,6 +329,8 @@ export const HANDLERS: Record<OpName, Handler> = {
       ...(hub.advert ? { advert: hub.advert.status() } : {}),
       ...(hub.staticSite ? { dashboard: hub.staticSite.dashboard() } : {}),
       ...(hub.sleepGuard ? { sleep_guard: { active: hub.sleepGuard.active() } } : {}),
+      // The record store and the client port (design unify-u1): record_status has the rest.
+      ...(hub.records ? { records: hub.records.status() } : {}),
       ...(router ? { router: { counters: router.counters, scale: router.scale, reorder: router.reorder } } : {}),
       // STATE rows the event store thinned (design m2-c3-inputs D6): streaming STATEs replaced before being written.
       ...(db ? { db } : {}),
@@ -622,4 +625,5 @@ export const HANDLERS: Record<OpName, Handler> = {
   ...PEER_HANDLERS,
   // WIRING-2 (design wiring-w2 D2): device_pins.
   ...DEVICE_PINS_HANDLERS,
+  ...RECORD_HANDLERS, // record_*, client_*, pairing_make: the record store and the hub's clients (design unify-u1)
 };

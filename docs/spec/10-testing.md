@@ -102,6 +102,12 @@ The value of the framework is ESP-NOW flooding, node ↔ node behaviour and inpu
   - `decodeOnly: true`: the bytes only decode, because they are not what the encoder writes for `value` (unknown fields, field order, repeats, non-minimal varints, line terminators).
   - `error: <DecodeError>` with `value: null`: the bytes must fail to decode with that code.
   - `*.lenient_*` cases hold values the codec carries but the schema rejects (outside `range`, an unnamed enum value): the codecs round-trip them, while C++ dispatch and the TS JSON accessors refuse them ([07 §7.5](07-capabilities-sdk.md)).
+- **Record vectors** (`schema/vectors/records.json`, `schema: fractonica/record-vectors@1`; design unify-u1 D16) pin the canonical JSON of a record, its hash and the last-writer rule ([12 §12.4](12-records.md)) for the hub and for every app's package. `fr gen` writes them from a reference of its own (`packages/codegen/src/emit/records.ts`); they are no part of the wire's cases above (no C++ reads them, and T-CODEC does not count them). Four sections, one case a line:
+  - `json`: `{name, value, text}`, the canonical text of a JSON value (escapes, key order).
+  - `numbers`: `{bits, text}`, a double by its 16 hex digits and how it is written.
+  - `records`: `{name, record, fields, canonical, hash, equals?}`, a body as a client writes it, its normalised fields, their canonical text and its SHA-256.
+  - `order`: `{name, a, b, winner}`, two versions of one id by name and the one every side ends with.
+  - Checked by `packages/hub/test/records-vectors.test.ts` (also through a store, in both arrival orders) and `packages/codegen/test/records-vectors.test.ts`.
 - **Fuzzing.** Every decoder target (header, envelope, each system message, each capability struct, serial line) runs random buffers and mutations of the golden vectors from xorshift32 seeded with FNV-1a 32 of the target name, the same in TS and C++. Each target folds its outcomes (accept or the error code) into a digest. `FR_FUZZ_N` sets the cases per target (default 10⁴).
 - **Digest parity.** Equal digests show that both decoders accept and reject exactly the same inputs with the same codes. The `wire.*` digests at 10⁴ are pinned in both suites. The gate compares every target both sides run at 10⁶: the TS suite writes its digests to `FR_FUZZ_DIGESTS`, and `host-test.mjs --fuzz N --expect <file>` checks the C++ ones against them, so the `gen.*` digests, which move with every schema or vector change, need no pins.
 

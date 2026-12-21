@@ -4,14 +4,14 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import { findOp, HUB_EVENT_FIELDS, HUB_EVENT_TYPES, LOCAL_TIME_OPS, OPS, REGISTRY_HASH, REGISTRY_INPUTS_HASH, registryHashOf, registryInputsHashOf, TIME_OPS } from '../src/index.ts';
+import { findOp, HUB_EVENT_FIELDS, HUB_EVENT_TYPES, LOCAL_TIME_OPS, type OpDef, OPS, REGISTRY_HASH, REGISTRY_INPUTS_HASH, registryHashOf, registryInputsHashOf, TIME_OPS } from '../src/index.ts';
 import { beforeRtc } from './before-rtc.ts';
 import { beforeSpec3 } from './before-spec3.ts';
 
 describe('time ops', () => {
   it('adds four read-only queries at the end, on `fr time …`, and moves REGISTRY_HASH', () => {
-    expect(beforeRtc(OPS).filter((o) => o.name !== 'hub_doctor_fix' && o.name !== 'device_enroll' && !/^device_(hubs_set|hubs_get|share)$|^network_join$|^network_admit$|^hub_(name_set|peers)$|^haptic_tap$|^display_(image|html|text|refresh)$|^app_(dev_env|logs_wait)$|^device_pins$/.test(o.name))).toHaveLength(122); // the dashboard's health adds one (protocol-hub-health.test.ts), a board for another hub one (protocol-for-hub.test.ts)
-    expect(beforeRtc(OPS).filter((o) => !/^device_(hubs_set|hubs_get|share)$|^network_join$|^network_admit$|^hub_(name_set|peers)$|^haptic_tap$|^display_(image|html|text|refresh)$|^app_(dev_env|logs_wait)$|^device_pins$/.test(o.name)).slice(-4).map((o) => o.name)).toEqual(['time_now', 'time_convert', 'time_ladder', 'time_next']); // the multi-hub ops follow (protocol-multi-hub.test.ts)
+    expect(beforeRtc(OPS).filter((o) => o.name !== 'hub_doctor_fix' && o.name !== 'device_enroll' && !/^device_(hubs_set|hubs_get|share)$|^network_join$|^network_admit$|^hub_(name_set|peers)$|^haptic_tap$|^display_(image|html|text|refresh)$|^app_(dev_env|logs_wait)$|^device_pins$|^record_|^client_(list|update|revoke)$|^pairing_make$/.test(o.name))).toHaveLength(122); // the dashboard's health adds one (protocol-hub-health.test.ts), a board for another hub one (protocol-for-hub.test.ts)
+    expect(beforeRtc(OPS).filter((o) => !/^device_(hubs_set|hubs_get|share)$|^network_join$|^network_admit$|^hub_(name_set|peers)$|^haptic_tap$|^display_(image|html|text|refresh)$|^app_(dev_env|logs_wait)$|^device_pins$|^record_|^client_(list|update|revoke)$|^pairing_make$/.test(o.name)).slice(-4).map((o) => o.name)).toEqual(['time_now', 'time_convert', 'time_ladder', 'time_next']); // the multi-hub ops follow (protocol-multi-hub.test.ts)
     expect(LOCAL_TIME_OPS).toEqual(TIME_OPS.map((o) => o.name));
     for (const o of TIME_OPS) {
       expect(o, o.name).toMatchObject({ kind: 'query', tier: 'read' });
@@ -33,10 +33,14 @@ describe('time ops', () => {
     expect(texts).toContain('ε#7 34η');
     expect(texts).not.toMatch(/γ#9|ε#5|21λ/); // a Beta holds 5 Gammas since SPEC 3.0.0
     // only time_convert's input text changed: with it as it was, the hashes are WIRING-2's (protocol-wiring-w2.test.ts)
-    expect(registryInputsHashOf(beforeSpec3(OPS))).toBe('1ab334be6ddf');
-    expect(registryHashOf(beforeSpec3(OPS))).toBe('699ed87a3209');
-    expect(REGISTRY_INPUTS_HASH).toBe('03204e7864ae');
-    expect(REGISTRY_HASH).toBe('e2741a9b831f');
+    // UNIFY-1 adds the record ops after these (protocol-records.test.ts pins the registry as it is now).
+    const ops = OPS.filter((o) => !/^record_|^client_(list|update|revoke)$|^pairing_make$/.test(o.name)) as readonly OpDef[];
+    expect(registryInputsHashOf(beforeSpec3(ops))).toBe('1ab334be6ddf');
+    expect(registryHashOf(beforeSpec3(ops))).toBe('699ed87a3209');
+    expect(registryInputsHashOf(ops)).toBe('03204e7864ae');
+    expect(registryHashOf(ops)).toBe('e2741a9b831f');
+    expect(REGISTRY_INPUTS_HASH).not.toBe('03204e7864ae');
+    expect(REGISTRY_HASH).not.toBe('e2741a9b831f');
   });
 
   it('takes an instant as text, pure by default, and bounds next', () => {

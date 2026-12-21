@@ -32,6 +32,7 @@ import type { AudioStreams } from './audio/streams.ts';
 import type { Db } from './db.ts';
 import type { JobRunner } from './jobs.ts';
 import type { Peers } from './peers/index.ts';
+import type { Records } from './records/index.ts';
 import type { LogStore } from './logstore.ts';
 import type { PortPolicyHandle } from './ports/policy.ts';
 import type { PruneReport } from './retention.ts';
@@ -420,6 +421,11 @@ export interface HubRunOptions {
    * holds its network's key. Absent: 7423.
    */
   peerPort?: number;
+  /**
+   * The client port (design unify-u1 D3, spec 13 §13.1): `--client-port`, default 7424 for a hub on the usual node
+   * port and 0 (any free one) for a test hub. It binds where the node listeners do (nodeHost). Absent: 7424.
+   */
+  clientPort?: number;
 }
 
 /**
@@ -615,6 +621,8 @@ export interface HubContext {
   fixture?: Fixture;
   /** The hubs' link (design multi-hub-m2: members, the peer link, who is where); absent in test contexts built for other ops. */
   peers?: Peers;
+  /** The record store and the client port (design unify-u1; records/index.ts); absent in test contexts built for other ops. */
+  records?: Records;
 }
 
 /** An op handler (packages/protocol/src/ops.ts): the parsed input (typed per handler) and the hub. */

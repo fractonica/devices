@@ -29,8 +29,8 @@ const VIEW = {
 
 describe('APPS-2 ops (design apps-a2 §5)', () => {
   it('adds two read ops at the end, on `fr app dev` and `fr app logs-wait`, and moves REGISTRY_HASH', () => {
-    // WIRING-2 adds device_pins after them (protocol-wiring-w2.test.ts).
-    const ops = OPS.filter((o) => o.name !== 'device_pins') as readonly OpDef[];
+    // WIRING-2 adds device_pins after them (protocol-wiring-w2.test.ts), UNIFY-1 the record ops (protocol-records.test.ts).
+    const ops = OPS.filter((o) => !/^device_pins$|^record_|^client_(list|update|revoke)$|^pairing_make$/.test(o.name)) as readonly OpDef[];
     expect(ops).toHaveLength(138);
     expect(ops.slice(-2).map((o) => o.name)).toEqual(NAMES);
     expect(APP_DEV_OPS.map((o) => o.name)).toEqual(NAMES);

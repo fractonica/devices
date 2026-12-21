@@ -14,7 +14,8 @@
 // SCALE-1 (design scale-round-c1 D10) adds ops/scale.ts (scale_status, scale_read, scale_tare, scale_calibrate,
 // scale_reset_calibration, scale_watch). POWER-1 (design power-p1 D11) adds ops/power.ts (battery_*, cell_*, haptic_*).
 // WIRING-1 (design wiring-w1 D3) adds ops/wiring.ts (wiring_*, part_*). The hubs' link (design multi-hub-m2, step 2.1)
-// adds ops/peers.ts (network_admit, hub_name_set, hub_peers).
+// adds ops/peers.ts (network_admit, hub_name_set, hub_peers). UNIFY-1 (design unify-u1) adds ops/records.ts (record_*,
+// client_*, pairing_make).
 // This module loads no Node builtin: the browser entry (browser.ts) exports it, and REGISTRY_HASH,
 // which hashes it with node:crypto, lives in registry-hash.ts.
 
@@ -120,6 +121,7 @@ export {
   type PowerOpName,
 } from './ops/power.ts';
 export * from './ops/wiring.ts';
+export * from './ops/records.ts';
 export * from './ops/storage.ts';
 export * from './ops/clock.ts';
 export * from './ops/app-host.ts';
@@ -135,6 +137,7 @@ import { OTA_OPS } from './ops/ota.ts';
 import { PEER_OPS } from './ops/peers.ts';
 import { PORTS_OPS } from './ops/ports.ts';
 import { POWER_OPS } from './ops/power.ts';
+import { RECORD_OPS } from './ops/records.ts';
 import { DEVICE_PINS_OPS, WIRING_OPS } from './ops/wiring.ts';
 import { STORAGE_OPS } from './ops/storage.ts';
 import { APP_DEV_OPS, APP_HOST_OPS } from './ops/app-host.ts';
@@ -567,6 +570,8 @@ export const OPS = [
   ...APP_DEV_OPS,
   // WIRING-2 (design wiring-w2 D2): device_pins, which GPIO each instance of a device uses.
   ...DEVICE_PINS_OPS,
+  // UNIFY-1 (design unify-u1 D1-D3): records and the hub's clients (record_*, client_*, pairing_make).
+  ...RECORD_OPS,
 ] as const;
 
 export type OpName = (typeof OPS)[number]['name'];

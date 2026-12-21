@@ -256,7 +256,7 @@ function addOp(op: OpDef): void {
     if (def !== undefined) {
       desc += `${desc ? ' ' : ''}(default ${JSON.stringify(def)})`;
     }
-    if (key === 'wait_s') {
+    if (key === 'wait_s' && op.kind === 'job') {
       desc = `seconds to wait for the job (CLI default ${MAX_WAIT_S}, max ${MAX_WAIT_S})`;
     }
     if (base instanceof z.ZodArray) {

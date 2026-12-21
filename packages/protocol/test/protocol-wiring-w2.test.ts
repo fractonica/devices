@@ -27,14 +27,16 @@ const PINS = {
 
 describe('WIRING-2 ops (design wiring-w2 D2)', () => {
   it('adds device_pins at the end, a read query on `fr devices pins <device>` that runs where the board is, and moves REGISTRY_HASH', () => {
-    expect(OPS).toHaveLength(139);
-    expect(OPS.at(-1)!.name).toBe('device_pins');
+    // UNIFY-1 adds fourteen after it (protocol-records.test.ts).
+    const ops = OPS.filter((o) => !/^record_|^client_(list|update|revoke)$|^pairing_make$/.test(o.name));
+    expect(ops).toHaveLength(139);
+    expect(ops.at(-1)!.name).toBe('device_pins');
     expect(DEVICE_PINS_OPS.map((o) => o.name)).toEqual(['device_pins']);
     expect(findOp('device_pins')).toMatchObject({ target: 'device', kind: 'query', tier: 'read', cli: { path: ['devices', 'pins'], positional: ['device'] } });
     expect(findOp('device_pins')!.summary.length).toBeLessThan(1000);
     // WIRING-2's own pins, before SPEC 3.0.0's stamps in time_convert's text (protocol-time.test.ts pins the current ones).
-    expect(registryInputsHashOf(beforeSpec3(OPS))).toBe('1ab334be6ddf');
-    expect(registryHashOf(beforeSpec3(OPS))).toBe('699ed87a3209');
+    expect(registryInputsHashOf(beforeSpec3(ops))).toBe('1ab334be6ddf');
+    expect(registryHashOf(beforeSpec3(ops))).toBe('699ed87a3209');
     expect(REGISTRY_HASH).not.toBe('699ed87a3209');
   });
 

@@ -7,7 +7,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { idfStatus, liveConfig, paths, pytoolsStatus, readIdfLock, rotateLog, type IdfStatus, type PytoolsStatus } from '@fractonica/host';
-import { HUB_API_PORT, HUB_VERSION, PEER_LINK_PORT, REGISTRY_HASH } from '@fractonica/protocol';
+import { CLIENT_PORT, HUB_API_PORT, HUB_VERSION, PEER_LINK_PORT, REGISTRY_HASH } from '@fractonica/protocol';
 
 import { createAppServer } from './apps/server.ts';
 import { sweepAudioTempsAtStart } from './audio/ops.ts';
@@ -38,6 +38,7 @@ import { createPortHolders } from './ports/holders.ts';
 import { createLeases } from './ports/leases.ts';
 import { createPortPolicy } from './ports/policy.ts';
 import { createPrompts } from './prompts.ts';
+import { createRecords } from './records/index.ts';
 import { createRegistry, sweepIdentAtStart } from './registry/index.ts';
 import { compactDb, JobRetention } from './retention.ts';
 import { RingRetention } from './ring.ts';
@@ -118,6 +119,10 @@ async function main(): Promise<void> {
   // network's key. 7423 for a hub on the usual node port; a test hub (another node port) takes any free port unless
   // told one, so it never meets the running hub's.
   const peerPort = Number(arg('--peer-port', String(nodePort === NODE_LINK_PORT ? PEER_LINK_PORT : 0)));
+  // The client port (design unify-u1 D3): where apps, scripts and the embedding worker sign in for the record store.
+  // 7424 for a hub on the usual node port; a test hub takes any free port unless told one. It binds where the node
+  // links do.
+  const clientPort = Number(arg('--client-port', String(nodePort === NODE_LINK_PORT ? CLIENT_PORT : 0)));
   // `--serial-bridge 127.0.0.1:<port>` (design m2-c1-hil §5.1, tests only): the serial ports are a test's virtual
   // USB hub on loopback (packages/hub/test/virtual-usb.ts), never the Mac's; it implies leaving those alone. A
   // malformed flag (no value, `=` with nothing, not loopback) stops the start, before any port is opened.
@@ -135,6 +140,7 @@ async function main(): Promise<void> {
     noAdvert: process.argv.includes('--no-advert'),
     serial: useSerial,
     peerPort,
+    clientPort,
   };
   mkdirSync(paths.home(), { recursive: true });
   // Single instance: hold the API address before opening hub.db or any serial port.
@@ -330,6 +336,7 @@ async function main(): Promise<void> {
     sleepGuard,
     fixture: createFixture(ctx, runOpts, { benchName }),
     peers: createPeers(ctx, runOpts),
+    records: createRecords(ctx, runOpts, { nodePort: () => router.ports()?.tcp ?? nodePort }),
   };
   const app = buildServer(hub, port);
   await new Promise<void>((r) => guard.close(() => r()));
@@ -357,6 +364,9 @@ async function main(): Promise<void> {
   // Step 2.2: before the link comes up, so the first call a peer sends is served (ops passed on, files, firmware).
   const stopPassing = installPassing(hub);
   await hub.peers!.start();
+  // The record store and the client port (design unify-u1): after the node listeners, whose ports `GET /v1` names. A
+  // store that cannot be opened or a port that is taken leaves the hub up, with a warning in hub_status.
+  await hub.records!.start();
   // The rest of C6: prompts, the lease sweeper, the LAN self-test, the advert (of :7421, so after the
   // router), the latency probe and the dashboard's staleness check.
   for (const part of [hub.prompts, hub.leases, hub.lnp, hub.advert, hub.latencyProbe, hub.staticSite]) {
@@ -390,6 +400,8 @@ async function main(): Promise<void> {
       hub: identity,
       // The hubs' link: its bound port when this hub holds a key (a line `peer_link_listening` follows a later join).
       ...(hub.peers!.status().link.port !== null ? { peer_port: hub.peers!.status().link.port } : {}),
+      // The client port (records over /v1); absent when it could not be bound (hub_status says why).
+      ...(hub.records!.status().port !== null ? { client_port: hub.records!.status().port } : {}),
       pid: process.pid,
     }),
   );
@@ -422,6 +434,8 @@ async function main(): Promise<void> {
       await Promise.resolve(part.stop()).catch(() => undefined);
     }
     await app.close().catch(() => undefined);
+    // The client port: its streams and waits end, then the record store closes.
+    await Promise.resolve(hub.records?.stop()).catch(() => undefined);
     // Before the router: the peers see this hub's link close at once, not its boards leave one by one.
     stopPassing();
     await Promise.resolve(hub.peers?.stop()).catch(() => undefined);

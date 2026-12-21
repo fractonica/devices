@@ -81,7 +81,7 @@ describe('fr.display 1.3 (design epaper-e1 D2)', () => {
 describe('EPAPER-1 ops (design epaper-e1 D9)', () => {
   it('adds four device ops at the end, on `fr display image|html|text|refresh`, and moves REGISTRY_HASH', () => {
     // APPS-2's two ops came after (protocol-apps-a2.test.ts).
-    const ops = OPS.filter((o) => !/^app_(dev_env|logs_wait)$|^device_pins$/.test(o.name));
+    const ops = OPS.filter((o) => !/^app_(dev_env|logs_wait)$|^device_pins$|^record_|^client_(list|update|revoke)$|^pairing_make$/.test(o.name));
     expect(ops).toHaveLength(136);
     expect(ops.slice(-4).map((o) => o.name)).toEqual(NAMES);
     expect(PAPER_OPS.map((o) => o.name)).toEqual(NAMES);

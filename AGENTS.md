@@ -34,7 +34,8 @@ read [plugin/AGENTS.md](plugin/AGENTS.md).
    edit the vendored files; to take a newer core, update `../web` and run `pnpm fr gen` (it copies them and rewrites
    the lock; `fr gen --check` reports drift).
 6. Do not push. Changes to `.github/workflows/*` need the owner to push them (the local token lacks that scope).
-7. Security scope: a LAN lab, unauthenticated (README "Security"). Do not describe it as more.
+7. Security scope: a LAN lab, unauthenticated (README "Security"). Do not describe it as more. The client port's
+   tokens (rule 11) say which client is calling and what it may do; they cross the network as plain HTTP.
 8. **Every op declares where it runs among several hubs** (`target` in its definition, `packages/protocol/src/ops`;
    design multi-hub-m2 §7.1, §15): `device` (it runs at the hub that holds the board; name the board fields with
    `boards` when they are not `device`), `selector` (with `across`: `split`, `one`, `live` or `here`), `fleet`, `port`
@@ -61,6 +62,22 @@ read [plugin/AGENTS.md](plugin/AGENTS.md).
    needs a line in `crosses` and in §17.1's table. Never put a secret or a path of this machine into an event: every
    hub of the network and every `/ws` client reads it. Do not move `REGISTRY_HASH` for a change to the `event`
    message or the stream channel: each has its own version in the hello (`EVENTS_WIRE`, `STREAMS_WIRE`).
+
+11. **Records are the data plane, apart from the control plane** (design unify-u1; `packages/hub/src/records/`,
+   spec 12 and 13). The store is `FR_HOME/records` (`records.db`, `blobs/`): nothing of it goes into `hub.db`, and the
+   hub runs its devices when the store cannot be opened. API v1 on the client port (7424) is a contract that apps and
+   workers outside this repository hold: add a field or a route, never change or remove one, and ignore what you do
+   not know. `fx` comes from `packages/time` (rule 5): never compose a stamp or a name. A client's rights (scopes,
+   kinds, whose record it is) are checked in `store.ts`: a new route or op calls the store's functions with a client
+   (the ops with `store.local()`), never its tables. A token is answered once, to the client that redeems a pairing
+   code: never store one (the store keeps its hash), log one, answer one from an op or put one in an event; record
+   text stays out of events and logs too. The client port serves `/v1` and nothing else. `record_import` only reads
+   its source; never point a test at a real journal folder (the suites build their own).
+   A record's canonical JSON, its hash and the last-writer rule are pinned by `schema/vectors/records.json`, which
+   `fr gen` writes from `packages/codegen/src/emit/records.ts`: that reference and `records/record.ts` share no code
+   and change together, and apps outside this repository hold the same file. A feed cursor is good only with its
+   epoch (spec 12 §12.6): the store begins one each time it is opened, so never write `epochs` rows by hand and never
+   swap the store's files under an open store.
 
 ## 2. Setup
 
@@ -163,7 +180,7 @@ node tools/dash-shoot.mjs --url "$(cat /tmp/hub.url)" --out <dir> /=hub /devices
 | `hardware/` | `boards/`, `drivers/`, `parts/`, `wiring/`; `bench/bench.example.yaml` |
 | `firmware/` | `apps/` (node, gateway, hwprobe), `components/fr_*`, `profiles/`, `partitions/`, `config/`, `test/host/` |
 | `packages/protocol` | ops registry, frames, generated types; `packages/codegen`: the YAML → C++/TS/vectors generator |
-| `packages/hub` | the daemon (serial, links, registry, jobs, OTA, bench modules: camera, audio, CSI, scale, power, fixture; `src/app-host`: the apps a hub runs, through a runner, systemd's units or the hub's own child processes, design apps-a2; `src/peers`: the link between the hubs of one network, the ops, jobs, files and firmware it passes on, the registry it replicates, and the events and live streams it relays, design multi-hub-m2) |
+| `packages/hub` | the daemon (serial, links, registry, jobs, OTA, bench modules: camera, audio, CSI, scale, power, fixture; `src/app-host`: the apps a hub runs, through a runner, systemd's units or the hub's own child processes, design apps-a2; `src/peers`: the link between the hubs of one network, the ops, jobs, files and firmware it passes on, the registry it replicates, and the events and live streams it relays, design multi-hub-m2; `src/records`: the record store, the client port (7424) with its tokens and pairing, the embedding worker's queue, search, and the import of the journal hub's data, design unify-u1, spec 12 and 13) |
 | `packages/cli` | `fr` and `fr mcp`; `packages/host`: doctor, IDF env, pytools; `packages/sdk` (`/app`: `startApp()` for hub apps); `packages/dashboard` |
 | `apps/` | example hub apps (`fr app new`, `fr app dev`, `fr app deploy`; [apps/README.md](apps/README.md)) |
 | `packages/time` | the temporal core (vendored wasm and binding, `time.lock`), its readings and layouts: `fr time`, the `time_*` ops |

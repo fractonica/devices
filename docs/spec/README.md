@@ -29,6 +29,8 @@
 | 09 | [Agent API](09-agent-api.md) | One operation registry → CLI, REST, WS, MCP; jobs, cursors, leases, safety; plugin |
 | 10 | [Testing](10-testing.md) | Host core tests, golden vectors, on-target, HIL; acceptance gates |
 | 11 | [Roadmap](11-roadmap.md) | M0 spikes + go/no-go → M1 PoC (checkpoints) → M2 gateway → M3 hardening; demo script |
+| 12 | [Records](12-records.md) | The hub's data store: records (a journal entry, a sensor reading), their files, the last-writer rule, the change feed, search and the embedding worker, the import of the journal hub's data, the `record_*` ops |
+| 13 | [The client port](13-clients.md) | Port 7424: API v1 for apps, scripts and workers; clients, tokens, scopes and kinds, pairing, discovery, what the port protects and what it does not |
 
 ## Key decisions (proposed)
 

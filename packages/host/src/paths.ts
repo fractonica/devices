@@ -14,6 +14,8 @@ export const paths = {
   secrets: () => join(frHome(), 'secrets.json'),
   config: () => join(frHome(), 'config.json'),
   artifacts: () => join(frHome(), 'artifacts'),
+  /** The record store (design unify-u1 D2): records.db, blobs/, thumbs/. */
+  records: () => join(frHome(), 'records'),
   pytoolsVenv: () => join(frHome(), 'pytools'),
   idfEnvCache: (commit: string) => join(frHome(), `idf-env-${commit.slice(0, 12)}.json`),
   shim: () => join(homedir(), '.local', 'bin', 'fr'),

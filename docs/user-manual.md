@@ -28,6 +28,10 @@ Contents:
 20. [Fractonica time](#20-fractonica-time)
 21. [The dashboard](#21-the-dashboard)
 22. [Stepper motor](#22-stepper-motor)
+23. [Buzzer](#23-buzzer)
+24. [Haptics: a solenoid and a vibration motor](#24-haptics-a-solenoid-and-a-vibration-motor)
+25. [An e-paper panel](#25-an-e-paper-panel)
+26. [Records and the client port](#26-records-and-the-client-port)
 
 `fr` runs from any directory once `fr doctor --fix` has written its shim (section 1); commands that build use the checkout around the current directory, or else the one the shim points at. Add `--json` to any of them for machine-readable output, and `--help` to see all options.
 
@@ -1816,3 +1820,103 @@ redraws and **never turns Wi-Fi on**.
 | Power save refused (`FAILED`) | Neither the hub's time nor the DS3231's: connect to the hub first. |
 | Power save refused (`INVALID_ARGS`) | The profile has no wake button or no SQW wire: see the `epaper-c6` guide. |
 | It wakes but never sleeps | A key is stuck pressed, or SQW is held low: check the wires. |
+
+---
+
+## 26. Records and the client port
+
+The hub keeps **records**: what apps, scripts and loggers log into it. A journal entry with its photos is a record;
+so is a temperature reading or a note from the bench. Programs on the network read and write them over the **client
+port** (7424), each with its own token; on the hub's own machine `fr records` does the same without one. The full
+contract is in [spec 12](spec/12-records.md) (records) and [spec 13](spec/13-clients.md) (the port).
+
+### Look at the store
+
+```sh
+fr records status
+# record store: open, 2 records, 0 deleted, 0 files (0 B), rev 2
+#   folder ~/.fractonica/records
+#   client port: 7424, http://192.0.2.10:7424, advertised as "Fractonica lab-mac"
+#   clients: 1
+#   worker: not connected, model google/embeddinggemma-2, 0 queued, 0 parked, 0 vectors of 2 records
+```
+
+`fr hub status` has the head of it under `records`, and a warning when the store or the port did not start.
+
+### Write and read a record
+
+```sh
+fr records put --kind bench.note --text "Calibrated the scale" --tags bench --tags scale
+# created 87d3f20e-…  bench.note  rev 1
+#   time     2026-12-21 11:44:09Z
+#   stamp    α#6 β#4 γ#4 δ#2 ε#12 1η 9ι, Helion 1 Adam, Hypopentad
+#   text     Calibrated the scale
+#   tags     bench, scale
+#   written  2026-12-21 11:44:09Z by c_local
+
+fr records put entry-1 --kind journal.entry --time 2026-10-08T12:00:00Z --zone Europe/Kyiv \
+  --data '{"emoji":"🌙","title":"Night walk","markdown":"Saw the moon rise"}'
+fr records ls                       # newest first; --kind 'journal.*', --tag, --since, --until, --q words
+fr records get entry-1
+fr records search moon rise         # by words; by meaning once an embedding worker is connected
+fr records kinds                    # what the store holds, and who wrote it
+fr records rm entry-1               # every copy learns of the delete
+```
+
+- `put` replaces the **whole** record. To change one field, `get` it, change it and `put` it back.
+- `--time` takes `now`, Unix seconds, a Fractonica stamp or an ISO date. Each record is shown with the Fractonica
+  reading of its time.
+- A kind is a dotted lowercase name you choose (`sensor.temperature`). The hub stores any kind.
+- Files (photos, recordings) are sent over the client port, not by `fr`.
+
+### Pair an app, a script or a worker
+
+```sh
+fr records pair --name "Phone"
+# code 7VJK-32PX (good for 10 min)
+#   hub  http://192.0.2.10:7424
+#   link fractonica://pair?hub=http%3A%2F%2F192.0.2.10%3A7424&code=7VJK-32PX
+```
+
+Type the code into the app, or give it the link. The app then holds its own token. To limit a script to its own
+data: `fr records pair --name "Studio thermometer" --kind service --scopes write --kinds 'sensor.*'`; the script
+redeems the code with one request ([spec 13 §13.6](spec/13-clients.md)). An embedding worker pairs with
+`--kind worker --scopes worker`.
+
+```sh
+fr records clients                                  # who holds a token, their rights, when they were last seen
+fr records client set <id> --scopes read            # change a client's rights
+fr records client revoke <id>                       # its token stops working; its records stay
+```
+
+`c_local` in that list is the hub itself: `fr records put` writes as it.
+
+### Bring the journal hub's data over
+
+The journal hub of the earlier Fractonica app keeps its data in one folder (`hub.sqlite`, `blobs/`). To move it:
+
+```sh
+fr records import <its data folder> --dry-run       # reads and counts; writes nothing
+fr records import <its data folder>                 # into an empty store: this hub becomes that hub
+```
+
+- The folder is only read. Files are cloned on an APFS disk (no extra space), copied elsewhere.
+- Into an empty store the import keeps that hub's id, its change numbers, its vectors and its clients, so a paired
+  app goes on once it is given this hub's address (port 7424 in place of 8787).
+- Stop the journal hub first for an exact copy. If it was running, import again later with `--merge` for what it
+  wrote in between.
+- Into a store that already has records, add `--merge`.
+
+| You see | Do this |
+|---|---|
+| `fr hub status` warns that the client port could not be bound | Another program holds 7424: stop it and restart the hub. `fr records` still works. |
+| `the record store could not be opened` | Look at the folder the warning names, then restart the hub. Boards are not affected. |
+| An app cannot find the hub | Give it the address from `fr records status` (the pairing link carries it). Browsing needs the hub's Bonjour advert: `fr records status` says `advertised` or not. |
+| `ENV_MISSING` from `fr records search --mode semantic` | No embedding worker is connected. Leave `--mode` out: it searches by words. |
+| `INVALID_ARGS` with `reason: conflict` on `put` | The store has a newer version (it is in `details.current`): read it, change it, write it back. |
+| A phone's entry is refused with `updated_ahead` | That device's clock is more than a day ahead. Set its clock. |
+| An app reads the whole store again and sends all its entries | The hub's record folder was put back from an older copy, and the app was told (`410 gone`). Nothing to do: the app's entries fill what the copy lacked. |
+| `INVALID_ARGS` with `reason: gone` on `fr records changes --epoch` | The same, for a script: start again with `--after 0` and no `--epoch`. |
+
+The client port is plain HTTP for a network you trust: tokens and records are not encrypted
+([spec 13 §13.7](spec/13-clients.md)).

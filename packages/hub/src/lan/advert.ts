@@ -19,21 +19,25 @@ export const ADVERT_RETRY_MS = 30_000;
 const REGISTERED_RE = /Name now registered and active/;
 
 /**
- * The watchdog: dns-sd in the background, and beside it a loop that ends dns-sd once the hub's pid ($5) is
- * gone; the shell exits with dns-sd's status as soon as dns-sd exits, and ends both when signalled.
- * Positional: $0 dns-sd, $1 the instance name, $2 the node port, $3 and $4 the TXT records, $5 the hub's pid.
+ * The watchdog: dns-sd in the background, and beside it a loop that ends dns-sd once the hub's pid is gone; the
+ * shell exits with dns-sd's status as soon as dns-sd exits, and ends both when signalled.
+ * Positional: $0 dns-sd, $1 the instance name, $2 the port, then the `txt` TXT records, then the hub's pid.
  */
-const WATCHDOG = [
-  `"$0" -R "$1" ${ADVERT_SERVICE} local "$2" "$3" "$4" &`,
-  'p=$!',
-  '(while kill -0 "$5" 2>/dev/null; do sleep 1; done; kill $p 2>/dev/null) &',
-  'w=$!',
-  'trap \'kill $p $w 2>/dev/null; exit 0\' TERM INT HUP',
-  'wait $p',
-  'c=$?',
-  'kill $w 2>/dev/null',
-  'exit $c',
-].join('\n');
+function watchdog(service: string, txt: number): string {
+  const records = Array.from({ length: txt }, (_, i) => `"\${${i + 3}}"`).join(' ');
+  const pid = `"\${${txt + 3}}"`;
+  return [
+    `"$0" -R "$1" ${service} local "$2" ${records} &`,
+    'p=$!',
+    `(while kill -0 ${pid} 2>/dev/null; do sleep 1; done; kill $p 2>/dev/null) &`,
+    'w=$!',
+    'trap \'kill $p $w 2>/dev/null; exit 0\' TERM INT HUP',
+    'wait $p',
+    'c=$?',
+    'kill $w 2>/dev/null',
+    'exit $c',
+  ].join('\n');
+}
 /** The shell's own report of a job it lost to a signal: not dns-sd's error. */
 const SHELL_NOISE_RE = /\b(Terminated|Killed|Hangup)(: \d+)?\b/;
 
@@ -47,6 +51,11 @@ export interface AdvertOptions {
   name?: string;
   /** The process whose exit ends the advert (default this one). */
   hubPid?: number;
+  /**
+   * Another service than the nodes' (the client port's `_fractonica-hub._tcp`, records/index.ts): its type, its port,
+   * its TXT records (`key=value`, at most 6), and what a missing advert means, for the warning.
+   */
+  service?: { type: string; port: number; txt: string[]; lost: string };
 }
 
 /** Why the advert is off for a hub run as `run`, or null when it runs. */
@@ -62,6 +71,8 @@ export function advertOff(run: HubRunOptions): string | null {
 
 export function createAdvert(_hub: () => HubContext, run: HubRunOptions, opts: AdvertOptions = {}): Advert & { readonly launches: number } {
   const off = advertOff(run);
+  const service = opts.service?.type ?? ADVERT_SERVICE;
+  const lost = opts.service?.lost ?? 'nodes that lose hub_host cannot find the hub';
   const retryMs = opts.retryMs ?? ADVERT_RETRY_MS;
   const registerMs = opts.registerMs ?? retryMs;
   // scutil only for a hub that advertises.
@@ -95,11 +106,13 @@ export function createAdvert(_hub: () => HubContext, run: HubRunOptions, opts: A
       return;
     }
     launches++;
-    const c = spawn(
-      '/bin/sh',
-      ['-c', WATCHDOG, opts.dnsSd ?? '/usr/bin/dns-sd', name, String(run.nodePort), `http=${run.nodeHttpPort}`, `api=${run.apiPort}`, String(opts.hubPid ?? process.pid)],
-      { detached: true, stdio: ['ignore', 'pipe', 'pipe'] },
-    );
+    // The nodes' advert reads the ports at each launch: the API's is the bound one by then.
+    const port = opts.service?.port ?? run.nodePort;
+    const txt = opts.service?.txt ?? [`http=${run.nodeHttpPort}`, `api=${run.apiPort}`];
+    const c = spawn('/bin/sh', ['-c', watchdog(service, txt.length), opts.dnsSd ?? '/usr/bin/dns-sd', name, String(port), ...txt, String(opts.hubPid ?? process.pid)], {
+      detached: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
     child = c;
     let lastLine = '';
     let gaveUp: string | null = null;
@@ -164,7 +177,7 @@ export function createAdvert(_hub: () => HubContext, run: HubRunOptions, opts: A
     status: () => ({ ...status }),
     warnings: () =>
       status.state === 'retrying' && status.error && !stopped
-        ? [`mDNS advert ${ADVERT_SERVICE} not registered (${status.error}): nodes that lose hub_host cannot find the hub; retried every ${Math.round(retryMs / 1000)} s`]
+        ? [`mDNS advert ${service} not registered (${status.error}): ${lost}; retried every ${Math.round(retryMs / 1000)} s`]
         : [],
   };
 }

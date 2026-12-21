@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { PromptSchema } from '../events.ts';
 import { cursor, op } from './common.ts';
 import { HubIdentitySchema } from './peers.ts';
+import { RecordsStatusSchema } from './records.ts';
 import { GatewayInfoSchema } from './registry.ts';
 
 /** One doctor check (packages/host doctor.ts Check): `fix` says what to do, `fixed` that --fix did it. */
@@ -75,6 +76,8 @@ export const HubStatusSchema = z.looseObject({
   advert: z.looseObject({ state: z.enum(ADVERT_STATES), name: z.string().optional(), error: z.string().optional() }).optional(),
   dashboard: z.looseObject({ url: z.string(), built: z.boolean(), stale: z.boolean() }).optional(),
   sleep_guard: z.looseObject({ active: z.boolean() }).optional(),
+  /** The record store and the client port (design unify-u1 D2-D3): open or not, the port and URL clients use, counts. */
+  records: RecordsStatusSchema.optional(),
   /**
    * The router's counters; since M2-C3 `reorder` (design m2-c3-inputs D9): ordered-port events held, released in
    * order, released without their predecessor (timeout, cap, reset), holds ended by the 8 cap, the longest hold in

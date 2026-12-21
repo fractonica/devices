@@ -36,7 +36,9 @@ describe('where an op runs (target)', () => {
     );
     // Everything else acts on the hub that is asked.
     expect(names((o) => o.target === 'hub')).toHaveLength(ops.length - 2 - 11 - 13 - 53);
-    for (const name of ['hub_status', 'build_start', 'artifact_list', 'network_join', 'hub_peers', 'job_get', 'job_wait', 'job_logs', 'job_cancel', 'ota_status', 'binding_list', 'time_now', 'cell_test', 'app_deploy', 'app_dev_env', 'app_logs_wait']) {
+    for (const name of ['hub_status', 'build_start', 'artifact_list', 'network_join', 'hub_peers', 'job_get', 'job_wait', 'job_logs', 'job_cancel', 'ota_status', 'binding_list', 'time_now', 'cell_test', 'app_deploy', 'app_dev_env', 'app_logs_wait',
+      'record_status', 'record_list', 'record_get', 'record_put', 'record_delete', 'record_changes', 'record_kinds', 'record_search', 'record_retry', 'record_import',
+      'client_list', 'client_update', 'client_revoke', 'pairing_make']) {
       expect(ops.find((o) => o.name === name)!.target, name).toBe('hub');
     }
   });
@@ -93,7 +95,7 @@ describe('where an op runs (target)', () => {
   it('what may be tried again after a lost link: the read ops and the ops marked idempotent', () => {
     expect(ops.filter((o) => o.tier === 'read').every(opRepeatable)).toBe(true);
     expect(names((o) => o.tier === 'mutate' && opRepeatable(o))).toEqual(
-      words('camera_sd_delete rtc_set device_hubs_set device_share device_update haptic_stop hub_name_set network_admit network_set port_claim port_ignore wiring_reset'),
+      words('camera_sd_delete client_update rtc_set device_hubs_set device_share device_update haptic_stop hub_name_set network_admit network_set port_claim port_ignore record_retry wiring_reset'),
     );
   });
 

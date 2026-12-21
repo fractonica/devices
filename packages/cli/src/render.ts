@@ -4,6 +4,7 @@ import type { Check } from '@fractonica/host';
 import { cliFlag, exitCodeForResult, findOp, type Job, type LogLine, type PortInfo, type Remediation, type Result, type ToolError } from '@fractonica/protocol';
 
 import { renderProbe } from './render-latency.ts';
+import { recordsRenderer, renderImport } from './render-records.ts';
 import { powerRenderer, renderCellTest } from './render-power.ts';
 import { wiringRenderer } from './render-wiring.ts';
 import { renderClockDrift, renderStorageJob, storageClockRenderer } from './render-storage-clock.ts';
@@ -313,6 +314,9 @@ function renderJob(job: Job): string {
   }
   if (job.kind === 'clock' && job.result && typeof job.result === 'object') {
     return [head, renderClockDrift(job.result as Row)].join('\n'); // fr rtc drift (design lcd-clock-c1 D8)
+  }
+  if (job.kind === 'records' && job.result && typeof job.result === 'object') {
+    return [head, renderImport(job.result as Row)].join('\n'); // fr records import (design unify-u1 D13)
   }
   if (job.kind === 'cell' && job.result && typeof job.result === 'object') {
     return [head, renderCellTest(job.result as Row)].join('\n'); // fr cell test (design power-p1 D10)
@@ -653,6 +657,10 @@ export function renderResult(op: string, r: Result): { out: string; err: string 
   const storageClock = storageClockRenderer(op); // fr storage|clock (design lcd-clock-c1 D9)
   if (storageClock && data && typeof data === 'object') {
     return { out: storageClock(data), err: '' };
+  }
+  const records = recordsRenderer(op); // fr records (design unify-u1 D4)
+  if (records && data && typeof data === 'object') {
+    return { out: records(data), err: '' };
   }
   const wiring = wiringRenderer(op); // fr wiring|parts (design wiring-w1 D4)
   if (wiring && data && typeof data === 'object') {

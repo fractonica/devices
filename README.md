@@ -12,6 +12,11 @@ clock firmware that is to become one of them.
   the air, routes and logs, with a React dashboard (`packages/dashboard`).
 - **One operation registry** (`packages/protocol`), served as REST, as the `fr` CLI (`packages/cli`) and as MCP
   tools, plus an app SDK (`packages/sdk`) and a Claude Code plugin (`plugin/`).
+- **Records** (`packages/hub/src/records`): the hub's data store. Apps, scripts and loggers on the network log
+  **records** into it (a journal entry with its photos, a sensor reading) and keep copies in sync, over the **client
+  port** (7424) with a token each; `fr records` reads and writes them on the hub's own machine. An embedding worker
+  can add search by meaning. It serves the API of the earlier Fractonica app's journal hub and can import that hub's
+  data ([spec 12](docs/spec/12-records.md), [13](docs/spec/13-clients.md)).
 - **Fractonica time** (`packages/time`): the temporal core's WebAssembly build, vendored from the web repository and
   locked, behind `fr time` (no hub needed), the hub's `time_*` operations and its `time.threshold` events.
 - **The clock** (`clock/`): the Fractonica clock firmware with its host simulator, a standalone ESP-IDF 5.5
@@ -89,6 +94,9 @@ Checked at the merge, on the owner's Mac (a record of that day: `web/bench` has 
 **A LAN lab, unauthenticated.** Use it on a network you trust, with boards you own:
 
 - Node links (TCP and UDP 7421) and OTA images (HTTP 7422) are served on the local network without authentication.
+- The client port (HTTP 7424) asks each app, script and worker for its own token, which limits what that client may
+  read and write. It is plain HTTP: tokens, records and files are not encrypted, and anyone who can read the
+  network's traffic can take them ([spec 13 §13.7](docs/spec/13-clients.md)).
 - OTA checks an image's integrity (SHA-256), not its authenticity: there is no signature.
 - Wi-Fi credentials are stored on each board unencrypted, in NVS (the `fr_ident` partition); on the Mac in
   `~/.fractonica/secrets.json` (mode 0600).
@@ -106,7 +114,8 @@ Checked at the merge, on the owner's Mac (a record of that day: `web/bench` has 
 
 ## Upgrading
 
-The operation registry changed (the Fractonica time operations, and before them the port operations), so
+The operation registry changed (the record operations, the Fractonica time operations, and before them the port
+operations), so
 `REGISTRY_HASH` differs from a hub started from older code:
 after pulling, run `fr hub restart` and reconnect the MCP server (`/mcp` in Claude Code), and run `fr doctor --fix`
 once to point the `fr` shim at `packages/cli/bin/fr.mjs`. [GETTING-STARTED §9](docs/GETTING-STARTED.md#9-upgrading)

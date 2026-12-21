@@ -170,6 +170,27 @@ describe('the _fractonica._tcp advert', () => {
     await until(() => !alive(pid), 5000, 'dns-sd killed');
   });
 
+  it('registers another service when given one: its type, port and TXT records, and its own warning (the client port)', async () => {
+    const { script, dir } = fakeDnsSd('echo "Name now registered and active"\nexec sleep 30');
+    const service = { type: '_fractonica-hub._tcp', port: 7424, txt: ['path=/v1', 'hub=h_TEST', 'name=bench'], lost: 'apps cannot find this hub by browsing' };
+    const part = createAdvert(() => ({}) as HubContext, REAL_RUN, { dnsSd: script, name: 'Fractonica test-mac', retryMs: 2000, registerMs: 10_000, service });
+    cleanups.push(() => part.stop());
+    part.start();
+    await until(() => part.status().state === 'registered', 5000, 'registered');
+    expect(readFileSync(join(dir, 'args'), 'utf8').trim()).toBe('-R Fractonica test-mac _fractonica-hub._tcp local 7424 path=/v1 hub=h_TEST name=bench');
+    const [pid] = pids(dir);
+    part.stop();
+    await until(() => !alive(pid), 5000, 'dns-sd killed');
+
+    const failing = fakeDnsSd('echo "DNSService call failed -65570" >&2\nexit 3');
+    const bad = createAdvert(() => ({}) as HubContext, REAL_RUN, { dnsSd: failing.script, name: 'Fractonica t', retryMs: 100, registerMs: 10_000, service });
+    cleanups.push(() => bad.stop());
+    bad.start();
+    await until(() => bad.launches >= 2, 5000, 'two attempts');
+    expect(bad.warnings!()).toEqual([expect.stringMatching(/^mDNS advert _fractonica-hub\._tcp not registered \(dns-sd exited with code 3: .*\): apps cannot find this hub by browsing/)]);
+    bad.stop();
+  });
+
   it('retries a registration that fails, every retryMs, with the error in hub_status', async () => {
     const { script, dir } = fakeDnsSd('echo "DNSService call failed -65570" >&2\nexit 3');
     const part = createAdvert(() => ({}) as HubContext, REAL_RUN, { dnsSd: script, name: 'Fractonica t', retryMs: 100, registerMs: 10_000 });
