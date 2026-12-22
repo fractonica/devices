@@ -119,6 +119,11 @@ minutes (30 s to 30 days). `--kind` is the default kind of the client that redee
 LAN address so a phone can reach it, and is what a QR code holds; `--hub-url` puts another base URL in it, for a hub
 reached another way. A client must ignore query parameters of the link it does not know.
 
+On a terminal `fr records pair` draws the link as a QR code under these lines, for an app's scanner (version 5 for a
+link with an IPv4 address, error-correction level M, black on white whatever the terminal's theme). The code's text
+is the link and nothing else. It is not drawn into a pipe, with `--json`, in a terminal too narrow for it, or for a
+link longer than 213 bytes; the code and the link are always printed.
+
 Codes are 8 characters from `23456789ABCDEFGHJKMNPQRSTVWXYZ`, shown as `XXXX-XXXX`; input ignores case, `-` and
 spaces. The hub keeps a code's hash, not the code.
 

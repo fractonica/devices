@@ -156,6 +156,32 @@
 >   power cut (the dropped-writes case is argued from how the rows are written, and tested only as a file put
 >   back). A store folder replaced under a running hub.
 >
+> **On a real phone (2026-12-21).** Stage 1 with round 2 is commit `53a0668`, stage 2 `a1a7de3` in `ios`. The owner
+> started the lab hub on it, paired an iPhone and wrote an entry with a photo ("it works"). Read from the hub
+> afterwards: the store open, the client port on 7424 and its Bonjour advert registered, the client `iPhone` seen
+> seconds before, one `journal.entry` with one file. uriel was not updated.
+>
+> **Round 3 (2026-12-21): the pairing link as a QR code**, asked for by the owner after that test ("lets make pairing
+> with QR code"). The hub's side only; the app's scanner is `ios` work.
+> 22. **`fr records pair` draws the link as a QR code on a terminal.** The code's text is the link `pairing_make`
+>     already answers, so nothing changes in the op, the port or the registry hashes. A scan and a typed code redeem
+>     the same thing.
+> 23. **The encoder is the CLI's own** (`packages/cli/src/qr.ts`): byte mode, level M, the smallest version that
+>     holds the text. No QR library was in the repository, and adding one means a download and a lockfile change
+>     for 300 lines of a fixed standard.
+> 24. **Black on white is set by the code itself**, with the fixed entries of the 256-colour table: a camera needs
+>     dark on light, and a terminal's theme would otherwise decide. Two rows of modules to a line of half blocks.
+> 25. **A terminal only.** Not into a pipe (a code in a log is a code leaked), not with `--json`, not for a link
+>     that needs more than version 10 (57 modules), and one line of words in place of a wrapped picture when the
+>     terminal is narrower than the code.
+> - Results: Core Image's detector on this Mac read back 84 of 84 codes (versions 1 to 40 at levels L and M, each
+>   filled to its capacity; the pairing link; UTF-8; one byte; the empty text). `fr records pair` on a
+>   pseudo-terminal against a private hub: the picture, turned back from the printed text into modules, read as the
+>   very link printed above it; in a pipe and with `--json` the output is as before. `qr.test.ts` (11 tests) reads
+>   every code back with a reader of its own, which checks each block's Reed-Solomon code.
+> - Not verified: a phone's camera on a real terminal window (size on screen, glare), and terminals without 256
+>   colours. Not done: the code in the dashboard.
+>
 > The text from §1 on is the design as approved. §5 says what was tried before building; anything marked *inferred*
 > was not read in code or tried.
 

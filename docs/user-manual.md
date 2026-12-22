@@ -1878,7 +1878,8 @@ fr records pair --name "Phone"
 #   link fractonica://pair?hub=http%3A%2F%2F192.0.2.10%3A7424&code=7VJK-32PX
 ```
 
-Type the code into the app, or give it the link. The app then holds its own token. To limit a script to its own
+Type the code into the app, or give it the link. In a terminal the link is also drawn as a **QR code** under these
+lines: scan it with the app. The app then holds its own token. To limit a script to its own
 data: `fr records pair --name "Studio thermometer" --kind service --scopes write --kinds 'sensor.*'`; the script
 redeems the code with one request ([spec 13 §13.6](spec/13-clients.md)). An embedding worker pairs with
 `--kind worker --scopes worker`.

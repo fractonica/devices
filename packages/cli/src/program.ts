@@ -24,6 +24,7 @@ import { addAppDeployCommand } from './app-deploy.ts';
 import { addAppDevCommands, APP_CLI_OPS } from './app-dev.ts';
 import { addMcpCommand } from './mcp.ts';
 import { cliExitCode, renderChecks, renderResult } from './render.ts';
+import { pairingQr } from './render-records.ts';
 import { addSerialCommands, SERIAL_OPS } from './serial.ts';
 import { resolveSourceDir, sourceDirFor } from './source.ts';
 import { addTimeCommands } from './time.ts';
@@ -57,7 +58,9 @@ async function emit(r: Result, op: string): Promise<never> {
     return exit(cliExitCode(op, r), JSON.stringify(r) + '\n');
   }
   const { out, err } = renderResult(op, r);
-  return exit(cliExitCode(op, r), out && out + '\n', err && err + '\n');
+  // A pairing link is drawn as a QR code too, for a phone to scan: on a terminal only, never into a pipe or a log.
+  const qr = op === 'pairing_make' && r.ok && out && process.stdout.isTTY ? pairingQr(r.data, { color: true, columns: process.stdout.columns || undefined }) : '';
+  return exit(cliExitCode(op, r), out && out + '\n' + (qr && qr + '\n'), err && err + '\n');
 }
 
 function fail(code: ErrorCode, message: string, op: string, remediation?: { cli?: string; human?: string }[]): Promise<never> {

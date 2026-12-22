@@ -3,6 +3,8 @@
 // as such lines, the store's status, the clients, a pairing code, and record_import's report (a records job).
 // render.ts dispatches here. `--json` prints the Result as it is.
 
+import { qrEncode, qrText } from './qr.ts';
+
 type Row = Record<string, unknown>;
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -11,6 +13,28 @@ const rows = (v: unknown): Row[] => (Array.isArray(v) ? (v as Row[]) : []);
 function aligned(head: string[], cells: string[][]): string[] {
   const w = head.map((h, i) => Math.max(h.length, ...cells.map((c) => c[i].length)));
   return [head, ...cells].map((c) => c.map((x, i) => (i === c.length - 1 ? x : x.padEnd(w[i]))).join('  ').trimEnd());
+}
+
+/** The largest QR code `fr records pair` draws: 57 modules a side, 67 columns with its quiet zone and indent. */
+const PAIRING_QR_MAX_VERSION = 10;
+
+/**
+ * A pairing link as a QR code under the code (design unify-u1 round 3), for the app's scanner: `fr records pair` on a
+ * terminal. The text is the link itself, so a scan and a typed code redeem the same thing. Empty for a link that
+ * would need a larger code than a terminal shows well; one line of words when the terminal is too narrow.
+ */
+export function pairingQr(data: unknown, opts: { color?: boolean; columns?: number } = {}): string {
+  const link = (data as Row | null)?.link;
+  const code = typeof link === 'string' && link ? qrEncode(link, 'M', PAIRING_QR_MAX_VERSION) : null;
+  if (!code) {
+    return '';
+  }
+  const lines = qrText(code, { color: opts.color });
+  const width = code.size + 8 + 2;
+  if (opts.columns !== undefined && opts.columns < width) {
+    return `  (the QR code needs a terminal ${width} columns wide; this one has ${opts.columns})`;
+  }
+  return ['', '  or scan this with the app:', '', ...lines.map((l) => `  ${l}`)].join('\n');
 }
 
 /** Unix seconds as UTC to the second: `2026-10-08 12:00:00Z`; `-` for none. */
