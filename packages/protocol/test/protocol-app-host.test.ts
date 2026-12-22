@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { APP_HOST_OPS, AppManifestSchema, findOp, JOB_KINDS, OPS, REGISTRY_HASH } from '../src/index.ts';
+import { beforePhone } from './before-phone.ts';
 import { beforeRtc } from './before-rtc.ts';
 
 const hashOf = (ops: readonly { name: string; input: z.ZodType }[]) =>
@@ -13,12 +14,12 @@ const hashOf = (ops: readonly { name: string; input: z.ZodType }[]) =>
     .digest('hex')
     .slice(0, 12);
 /** The port policy ops came after (protocol-ports.test.ts). */
-const beforePorts = beforeRtc(OPS).filter((o) => !/^port_(lend|ignore|claim)$|^time_|^hub_doctor_fix$|^device_enroll$|^device_(hubs_set|hubs_get|share)$|^network_join$|^network_admit$|^hub_(name_set|peers)$|^haptic_tap$|^display_(image|html|text|refresh)$|^app_(dev_env|logs_wait)$|^device_pins$|^record_|^client_(list|update|revoke)$|^pairing_make$/.test(o.name));
+const beforePorts = beforeRtc(beforePhone(OPS)).filter((o) => !/^port_(lend|ignore|claim)$|^time_|^hub_doctor_fix$|^device_enroll$|^device_(hubs_set|hubs_get|share)$|^network_join$|^network_admit$|^hub_(name_set|peers)$|^haptic_tap$|^display_(image|html|text|refresh)$|^app_(dev_env|logs_wait)$|^device_pins$|^record_|^client_(list|update|revoke)$|^pairing_make$/.test(o.name));
 
 describe('app ops (design uno-q-services)', () => {
   it('adds ten ops at the end (nine app_ and device_adopt), on their CLI paths, and moves REGISTRY_HASH', () => {
     expect(beforePorts).toHaveLength(115);
-    expect(beforeRtc(OPS).filter((o) => !/^device_(hubs_set|hubs_get|share)$|^network_join$|^network_admit$|^hub_(name_set|peers)$|^haptic_tap$|^display_(image|html|text|refresh)$|^app_(dev_env|logs_wait)$|^device_pins$|^record_|^client_(list|update|revoke)$|^pairing_make$/.test(o.name)).slice(-14, -4).map((o) => o.name)).toEqual(APP_HOST_OPS.map((o) => o.name)); // the four time ops follow, then the multi-hub ones (protocol-multi-hub.test.ts)
+    expect(beforeRtc(beforePhone(OPS)).filter((o) => !/^device_(hubs_set|hubs_get|share)$|^network_join$|^network_admit$|^hub_(name_set|peers)$|^haptic_tap$|^display_(image|html|text|refresh)$|^app_(dev_env|logs_wait)$|^device_pins$|^record_|^client_(list|update|revoke)$|^pairing_make$/.test(o.name)).slice(-14, -4).map((o) => o.name)).toEqual(APP_HOST_OPS.map((o) => o.name)); // the four time ops follow, then the multi-hub ones (protocol-multi-hub.test.ts)
     const want: Record<string, [string[], string, string]> = {
       app_upload: [['app', 'upload'], 'command', 'mutate'],
       app_deploy: [['app', 'install'], 'job', 'mutate'],

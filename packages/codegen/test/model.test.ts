@@ -669,10 +669,10 @@ describe('capability message types and bulk commands (design m2-c5-display D1, D
 });
 
 describe('audio (design audio-a1 D1, D2)', () => {
-  it('fr.audio_in is 0x0007 1.1: level, streaming and monitoring, stream_ended and monitor_ended, five reliable commands', () => {
+  it('fr.audio_in is 0x0007 1.2: level, streaming, monitoring and access, stream_ended and monitor_ended, five reliable commands', () => {
     const a = cap(model(), 'fr.audio_in');
-    // 1.0 (A1), 1.1 (design audio-a2 D3: the on-board monitor, additive).
-    expect(a).toMatchObject({ id: 0x0007, section: 'standard', version: { major: 1, minor: 1 }, testOnly: false });
+    // 1.0 (A1), 1.1 (design audio-a2 D3: the on-board monitor, additive), 1.2 (design phone-p1 D1: access, interrupted; additive).
+    expect(a).toMatchObject({ id: 0x0007, section: 'standard', version: { major: 1, minor: 2 }, testOnly: false });
     expect(a.traits.map((t) => [t.name, t.typeName])).toEqual([
       ['max_sample_hz', 'u32'],
       ['bits', 'u8'],
@@ -687,6 +687,7 @@ describe('audio (design audio-a1 D1, D2)', () => {
       ['level', 'i16'],
       ['streaming', 'bool'],
       ['monitoring', 'bool'],
+      ['access', 'Access'],
     ]);
     expect(a.events.map((e) => [e.name, e.id, e.priority, e.fields.map((f) => f.name)])).toEqual([
       ['stream_ended', 1, 'normal', ['stream_id', 'reason', 'samples', 'dropped_samples']],
@@ -705,8 +706,9 @@ describe('audio (design audio-a1 D1, D2)', () => {
       ['volume', 'u8'],
     ]);
     expect(a.enums.map((e) => [e.name, e.members.map((x) => x.name)])).toEqual([
-      ['StreamEndReason', ['stopped', 'done', 'net_lost', 'overflow', 'error']],
+      ['StreamEndReason', ['stopped', 'done', 'net_lost', 'overflow', 'error', 'interrupted']],
       ['MonitorEndReason', ['stopped', 'done', 'busy', 'error']],
+      ['Access', ['open', 'off', 'taken']],
     ]);
   });
 

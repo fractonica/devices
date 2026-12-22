@@ -50,6 +50,7 @@ import { normalizeMac, pathKey } from './serial.ts';
 import { TESTS_HANDLERS } from './tests/ops.ts';
 import { TIME_HANDLERS } from './time/ops.ts';
 import { RECORD_HANDLERS } from './records/ops.ts';
+import { VIEW_HANDLERS } from './apps/views.ts';
 
 // Moved to context.ts (design c3 §4); re-exported for existing importers.
 export type { Handler, HubContext } from './context.ts';
@@ -625,5 +626,6 @@ export const HANDLERS: Record<OpName, Handler> = {
   ...PEER_HANDLERS,
   // WIRING-2 (design wiring-w2 D2): device_pins.
   ...DEVICE_PINS_HANDLERS,
+  ...VIEW_HANDLERS, // view_open (design phone-p1 D11)
   ...RECORD_HANDLERS, // record_*, client_*, pairing_make: the record store and the hub's clients (design unify-u1)
 };

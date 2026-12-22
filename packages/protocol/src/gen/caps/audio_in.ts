@@ -5,7 +5,7 @@ import { Reader, Writer, type Decoded } from '../../wire/index.ts';
 
 import * as $ from '../support.ts';
 
-export const AudioInStreamEndReason = { stopped: 0, done: 1, net_lost: 2, overflow: 3, error: 4 } as const;
+export const AudioInStreamEndReason = { stopped: 0, done: 1, net_lost: 2, overflow: 3, error: 4, interrupted: 5 } as const;
 export type AudioInStreamEndReason = keyof typeof AudioInStreamEndReason;
 
 const AudioInStreamEndReasonNames = $.enumNames(AudioInStreamEndReason);
@@ -14,6 +14,11 @@ export const AudioInMonitorEndReason = { stopped: 0, done: 1, busy: 2, error: 3 
 export type AudioInMonitorEndReason = keyof typeof AudioInMonitorEndReason;
 
 const AudioInMonitorEndReasonNames = $.enumNames(AudioInMonitorEndReason);
+
+export const AudioInAccess = { open: 0, off: 1, taken: 2 } as const;
+export type AudioInAccess = keyof typeof AudioInAccess;
+
+const AudioInAccessNames = $.enumNames(AudioInAccess);
 
 /** Descriptor traits. */
 export interface AudioInTraits {
@@ -245,7 +250,7 @@ export function decodeAudioInMonitorStartArgs(bytes: Uint8Array): Decoded<AudioI
   return $.done(r, v);
 }
 
-/** fr.audio_in.stream_ended event (id 1, normal). A stream ended: stopped (stream_stop), done (`seconds` reached), net_lost (a send stalled 3 s or the connection dropped), overflow, error. */
+/** fr.audio_in.stream_ended event (id 1, normal). A stream ended: stopped (stream_stop), done (`seconds` reached), net_lost (a send stalled 3 s or the connection dropped), overflow, error, interrupted (the device took its microphone for itself; 1.2). */
 export interface AudioInStreamEnded {
   stream_id: number;
   reason: AudioInStreamEndReason | number;
@@ -421,11 +426,40 @@ export function decodeAudioInMonitoringState(bytes: Uint8Array): Decoded<AudioIn
   return $.done(r, v);
 }
 
+/** fr.audio_in.access STATE body (property 4; the value is field 1). */
+export interface AudioInAccessState {
+  /** whether it may be started now (1.2): open; off, switched off on the device by the person who holds it; taken, the device uses it itself. Always open on a board */
+  access: AudioInAccess | number;
+}
+
+/** Absent fields take their defaults; throws RangeError on a value the field type cannot carry. */
+export function encodeAudioInAccessState(v: Partial<AudioInAccessState> = {}): Uint8Array {
+  const w = new Writer();
+  const f1 = $.enumValue(AudioInAccess, v.access ?? 'open', 'access', 255);
+  if (f1 !== 0) w.fieldUint(1, f1);
+  return w.finish();
+}
+
+export function decodeAudioInAccessState(bytes: Uint8Array): Decoded<AudioInAccessState> {
+  const r = new Reader(bytes);
+  const v: AudioInAccessState = { access: 'open' };
+  while (r.next()) {
+    switch (r.field) {
+      case 1:
+        v.access = $.readEnum(r, AudioInAccessNames, 255);
+        break;
+      default:
+        r.skip();
+    }
+  }
+  return $.done(r, v);
+}
+
 /** fr.audio_in: A microphone (or any analog signal at audio rate) sampled on the node, its level reported, its PCM streamed to the hub over a separate HTTP connection or routed to an output on the same node. */
 export const AUDIO_IN_CAP: $.CapInfo = {
   id: 0x0007,
   name: 'fr.audio_in',
-  version: { major: 1, minor: 1 },
+  version: { major: 1, minor: 2 },
   section: 'standard',
   traits: { fields: [{ name: 'max_sample_hz' }, { name: 'bits' }], maxSize: 9, encode: encodeAudioInTraits, decode: decodeAudioInTraits },
   commands: [
@@ -443,5 +477,6 @@ export const AUDIO_IN_CAP: $.CapInfo = {
     { id: 1, name: 'level', codec: { fields: [{ name: 'level' }], maxSize: 4, encode: encodeAudioInLevelState, decode: decodeAudioInLevelState } },
     { id: 2, name: 'streaming', codec: { fields: [{ name: 'streaming' }], maxSize: 2, encode: encodeAudioInStreamingState, decode: decodeAudioInStreamingState } },
     { id: 3, name: 'monitoring', codec: { fields: [{ name: 'monitoring' }], maxSize: 2, encode: encodeAudioInMonitoringState, decode: decodeAudioInMonitoringState } },
+    { id: 4, name: 'access', codec: { fields: [{ name: 'access', members: AudioInAccess }], maxSize: 3, encode: encodeAudioInAccessState, decode: decodeAudioInAccessState } },
   ],
 };

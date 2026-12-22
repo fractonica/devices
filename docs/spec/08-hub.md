@@ -276,7 +276,8 @@ The **Router** does the following ([05 §5.8–5.12](05-network.md)):
 
 Built in C6 (`packages/dashboard`, served at `/`, §8.10). TanStack Router with hash history.
 
-Stage 4 redrew it in the site's Astrolabe language (design README "Hub"): six pages on a rail of sigils, each a route.
+Stage 4 redrew it in the site's Astrolabe language (design README "Hub"): pages on a rail of sigils, each a route (six
+then, seven with the wall).
 Old routes redirect (`#/ports` and `#/network` to Settings, `#/builds` to Provision › Firmware, `#/agents` to Settings ›
 Agents, `/apps/bench/` to `#/bench`).
 
@@ -284,6 +285,7 @@ Agents, `/apps/bench/` to `#/bench`).
 |---|---|
 | Hub `#/` | The present as a small instrument computed by the temporal core, the reading (⊕ Earth line in Earth mode), the fleet as beads on a carrier with each device's last word (what needs a look first, at most ten rows), one line of hub health (`hub_doctor {max_age_s}`, its fixes run by `hub_doctor_fix`), the latest thresholds; what needs a person (agent prompts, lent ports) and what runs (jobs) as a banner |
 | Devices `#/devices`, Device `#/devices/<alias>` | The fleet as rows. A device is four sub-pages under one frame (presence, board, firmware, Identify, Rename with the alias checked as typed): **Instruments** `#/devices/<alias>` (one row per instrument in port order, its headline and at most one quick control, a glance and the last events; `?log=1` redirects to Activity), an instrument's page `#/devices/<alias>/<instance>` (a strip of its siblings, then its panel: purpose-built for fr.camera, fr.led and fr.display, else generic readings and everyday actions as typed forms, enums by name, spans, hub-issued fields never a form), **Activity** `…/activity` (events with an instrument filter, the log in xterm.js), **Facts** `…/facts` (the LENS-style data column) and **Engineering** `…/engineering` (diagnostics, bindings, OTA history, every command of every instance with SEND AS JSON, raw JSON; `?instrument=<i>` opens one). The camera panel streams over `/app/stream` with the token of the dashboard's index (§8.10) and runs the hub's camera ops; photos show through `/captures/*` |
+| Wall `#/wall`, View `#/view/<device>/<instance>` | Instruments live, several on one page or one in a window of its own (§8.14) |
 | Provision `#/provision`, `#/provision/<job>` | A new board in six steps (plug in, network, board, name, flash, done) beside the stage ring; Firmware (`?view=firmware`: profiles, builds, jobs); Over the air (`?view=ota`: preview, then deploy, a ring per device). A job's page is resumable; a provisioning's choices ride in its URL |
 | Live `#/live` | The event stream (a virtual list) with device and type filters, pause, jump to a cursor; times in Fractonica notation |
 | Bench `#/bench` | Wiring guides with their steps as light and the device's live values on the pins, the parts catalogue and stock, the shopping list |
@@ -412,3 +414,72 @@ The dashboard uses the same WS and REST API as agents and never uses Web Serial.
 | Deferred | Node single-executable build |
 
 **Inside the repo,** sources are reached through a private export condition, `"@fractonica/source": "./src/index.ts"`. It is enabled with `node --conditions=@fractonica/source` in the repo scripts, `customConditions` in tsconfig, and `resolve.conditions` in the dashboard's Vite config. Never use the generic `development` condition: Vite and webpack turn it on by default in dev builds, which would break consumers of the published packages.
+
+## 8.13 Live streams (`/app/stream`)
+
+A WebSocket on the loopback listener that carries one instrument's live data to one viewer (`apps/stream.ts`). The
+wire is `packages/sdk/src/wire.ts`. Since phone-p1 every kind takes the same path, one row each in `streams/kinds.ts`:
+
+| Kind, format | Instances of | One binary message is |
+|---|---|---|
+| `csi`, `csi1` | `fr.csi` | a block of records |
+| `jpeg`, `mjpg1` | `fr.camera` | one picture with its head |
+| `audio`, `pcm1` | `fr.audio_in` | about 100 ms of 16-bit mono sound behind a 16-byte head: `seq, first_sample, sample_hz, 0` (u32, little-endian) |
+
+- **Hello.** The first text frame names the `device`, the `instance` (default: its only one) and the `token`. With
+  `start` a stream begins when none runs; without it the socket waits for one. `start` takes `source`, `peer` (csi);
+  `interval_ms`, `frame_size`, `quality`, `adapt` (jpeg); `sample_hz` (audio). A field of another kind is refused.
+- **One stream for all.** Any number of sockets share the stream an instance runs. The hub stops it when the last socket
+  that wants it leaves. While an app watches or listens, `camera_snap`, `camera_stream` to the hub and `audio_record` are
+  taken from that stream and do not interrupt it. What asks for something else (another size or quality, the flash, the
+  card) is `DEVICE_BUSY` (`camera/ops.ts`, `audio/record.ts`).
+- **A slow viewer** loses blocks and never holds the hub up: a block is dropped while more than the high water waits in
+  the socket, and `stream.gap` says how many.
+- **`keep: true`** beside `start` keeps the instrument's stream going for as long as the socket is open. When a stream
+  ends, or its start is refused, the hub asks again by itself and says meanwhile what it waits for. After a hub restart
+  the client's own reconnect does it.
+
+  | `stream.waiting` | Meaning | It goes on |
+  |---|---|---|
+  | `sleep` | the device said it goes to sleep (an app was left) | when it is back |
+  | `offline` | no hub holds the device | when it is back |
+  | `off` | `access` is `off`: switched off on the device | when it is switched on |
+  | `busy` | the device needs the instrument itself (`access` `taken`), or another stream is still ending | when it is free; asked again after 1, 2, then 3 s |
+  | `again` | the stream broke off | asked again after 0.3, 1, 2, 4, then 5 s |
+  | `stopped` | somebody stopped it on purpose: STOP on the device, or its job here was cancelled | only on a new `start` |
+  | `refused` | the device does not take this start (`message` says why) | only on another `start` |
+
+  A client that reconnects after `stopped` sends `held: true`, so its reconnect is not taken for a new wish.
+- **`stream.ended`** has the device's `reason`. `interrupted` (since phone-p1) means that the device took its camera or
+  microphone for itself. A start that was refused has the hub's error in `code` and `message`.
+- **Pictures** may arrive turned: `hd` from a phone held upright is 720×1280. The width and height that count are in
+  each picture's head and may change while a stream runs. With `adapt` a device on a slow path lowers quality, then
+  rate, then size, and climbs back slowly; its property `less` says `network` or `heat` meanwhile.
+- **Another hub's device** is relayed over the hubs' link (§8.10, 7423), with `keep` too.
+
+`client.streams` (SDK) and the dashboard's `api/stream.ts` are the clients. A paired app cannot watch in this version
+([13 §13.8](13-clients.md)).
+
+## 8.14 Views, windows and the wall
+
+A **view** is one instrument of one device, shown live. It has the same form in three places: its page under the
+device, a window of its own, and the wall. The dashboard draws it (`packages/dashboard/src/views/`).
+
+| Address | What |
+|---|---|
+| `/#/view/<device>/<instance>` | one view without the dashboard's frame, made for a window |
+| `/#/wall` | several views on one page; their order, width and name are kept in that browser |
+
+- **Every instrument has one.** `fr.camera` and `fr.audio_in` have views of their own. A capability with a panel of its
+  own (a light, a motor) shows that panel. Everything else shows its readings from the catalog, a changing number as a
+  trace.
+- **`view_open`** `{device, instances?, wall = true}` answers each view's address and tells the walls that are open in
+  this hub's dashboard to show them, with the live event `view.open` (never stored, never sent to another hub). `walls`
+  says how many heard it. Without `instances` it means the device's cameras. It starts nothing on the device by itself:
+  a page that shows a view does.
+- **`fr view <device> [instances...]`** opens the addresses in windows on the computer it is typed at: in Chrome, Edge,
+  Chromium or Brave without tabs and address bar, else as a tab of the default browser. `--wall` uses the wall, `--print`
+  only prints.
+- **A view asks for its stream with `keep`** (§8.13). When the stream stops, the last picture or trace stays, dimmed,
+  with the reason and since when. A picture nobody has seen for 60 s is let go, and comes back when its page is seen;
+  sound goes on.

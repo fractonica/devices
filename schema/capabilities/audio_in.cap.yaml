@@ -1,6 +1,6 @@
 capability: fr.audio_in
 id: 0x0007
-version: "1.1"
+version: "1.2"
 summary: A microphone (or any analog signal at audio rate) sampled on the node, its level reported, its PCM streamed to the hub over a separate HTTP connection or routed to an output on the same node.
 doc: |
   Design audio-a1 D1, D3-D5. PCM never travels on the hub link: stream_start makes the node POST it to the hub's HTTP
@@ -13,9 +13,15 @@ doc: |
   network, no hub. The output must run this input's sample_hz (both configs; INVALID_ARGS otherwise). While a monitor
   runs the output is busy: a play or tone on it ends the monitor (monitor_ended busy), and monitor_start refuses an
   output that plays (BUSY). `level` reports pause while monitoring (the board's own traffic stays at its heartbeat).
+  1.2 (design phone-p1 D1, D13, additive): a phone's microphone. The end reason interrupted: the device took its
+  microphone for itself, and gives it back. `access` says whether it may be started now: open; off, the person who holds
+  the device switched it off there (stream_start, monitor_start and level_get are UNSUPPORTED); taken, the device uses
+  it itself (BUSY).
 types:
-  StreamEndReason: { enum: { stopped: 0, done: 1, net_lost: 2, overflow: 3, error: 4 } }
+  StreamEndReason: { enum: { stopped: 0, done: 1, net_lost: 2, overflow: 3, error: 4, interrupted: 5 } }
   MonitorEndReason: { enum: { stopped: 0, done: 1, busy: 2, error: 3 } }
+  # Whether the instrument may be started now (1.2). A board's is always open.
+  Access: { enum: { open: 0, off: 1, taken: 2 } }
 traits:
   max_sample_hz: { id: 1, type: u32 }       # from the driver: the highest rate it clocks (48000 for i2s_mic)
   bits:          { id: 2, type: u8 }        # from the driver: significant bits per sample (24 for an INMP441)
@@ -28,11 +34,12 @@ properties:
   level:      { id: 1, type: i16, unit: dBFS/10, doc: "RMS over the last 1/level_hz s, dBFS x 10 (-900 is silence); paused while monitoring" }
   streaming:  { id: 2, type: bool }
   monitoring: { id: 3, type: bool, doc: "a monitor runs (1.1): monitor_start to monitor_ended" }
+  access:     { id: 4, type: Access, doc: "whether it may be started now (1.2): open; off, switched off on the device by the person who holds it; taken, the device uses it itself. Always open on a board" }
 events:
   stream_ended:
     id: 1
     priority: normal
-    doc: "A stream ended: stopped (stream_stop), done (`seconds` reached), net_lost (a send stalled 3 s or the connection dropped), overflow, error."
+    doc: "A stream ended: stopped (stream_stop), done (`seconds` reached), net_lost (a send stalled 3 s or the connection dropped), overflow, error, interrupted (the device took its microphone for itself; 1.2)."
     fields:
       stream_id:       { id: 1, type: u32 }
       reason:          { id: 2, type: StreamEndReason }

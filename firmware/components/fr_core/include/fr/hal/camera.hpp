@@ -16,12 +16,13 @@
 
 #include "fr/base.hpp"
 #include "fr/core/core.hpp"
+#include "fr/hal/access.hpp"
 #include "fr/hal/selftest.hpp"
 
 namespace fr::hal {
 
 /** A frame size (fr.camera FrameSize, same values; esp32-camera's framesize_t names). */
-enum class FrameSize : uint8_t { qvga = 0, vga = 1, svga = 2, xga = 3, sxga = 4, uxga = 5 };
+enum class FrameSize : uint8_t { qvga = 0, vga = 1, svga = 2, xga = 3, sxga = 4, uxga = 5, hd = 6, fhd = 7 };
 
 struct FrameDims {
     uint16_t width;
@@ -44,8 +45,19 @@ constexpr FrameDims frame_dims(FrameSize s)
         return {1280, 1024};
     case FrameSize::uxga:
         return {1600, 1200};
+    case FrameSize::hd:
+        return {1280, 720};
+    case FrameSize::fhd:
+        return {1920, 1080};
     }
     return {0, 0};
+}
+
+/** What orders the sizes: hd and fhd came later (1.1), so their numbers say nothing about how large they are. */
+constexpr uint32_t frame_pixels(FrameSize s)
+{
+    const FrameDims d = frame_dims(s);
+    return static_cast<uint32_t>(d.width) * d.height;
 }
 
 /** A frame is at most this (design camera-c1 D10: UXGA at quality 4 is under 300 KB); a longer one is dropped and counted. */
@@ -64,6 +76,10 @@ struct CameraSettings {
     int8_t brightness = 0;  // -2..2
     int8_t contrast = 0;    // -2..2
     int8_t saturation = 0;  // -2..2
+    // Set by CameraService alone, while a stream asks for less by itself (design phone-p1 D6), and only for a source that
+    // counts its frames (Frame::made); any other driver leaves them alone.
+    uint8_t max_fps = 0;  // frames a second at most; 0: as many as the source makes
+    bool half = false;    // half of the width and of the height
 };
 
 /** What start() brings the sensor up with (fr.camera config): the buffers are sized for max_frame_size. */
@@ -84,6 +100,11 @@ struct Frame {
     uint16_t height = 0;
     uint32_t t_us = 0;
     void *handle = nullptr;
+    /**
+     * How many frames the source has made since start(), this one included: a jump of two is a frame that was replaced
+     * before the service took it. 0: the source does not count, and a stream from it never asks for less by itself.
+     */
+    uint32_t made = 0;
 };
 
 /** A JPEG camera on the chip's DVP interface (dvp_camera). */
@@ -108,6 +129,20 @@ public:
      * time per fb_count - 1, so release() before the next grab() with fb_count 1.
      */
     virtual Status grab(Frame &out, uint32_t timeout_ms) = 0;
+    /**
+     * Whether grab() is worth a call. A sensor is asked and waited for, so its driver says yes. A source that is handed
+     * its frames (a phone's camera) says whether one is there: it wakes the stream task for each, and its grab() never
+     * waits, so it holds no other stream back. Any task.
+     */
+    virtual bool ready() const { return true; }
+    /** A stream takes frames from here on (true), or no longer does (false): a source that need not run otherwise starts
+     * and stops with it. The settings are applied by then. fr_stream task. */
+    virtual void streaming(bool) {}
+    /** Whether set() takes the flips, brightness, contrast and saturation: a source without them takes the size and the
+     * quality only, and `set` answers UNSUPPORTED for the rest. */
+    virtual bool tunes() const { return true; }
+    /** Whether it may be used now (fr/hal/access.hpp). Any task. */
+    virtual Access access() const { return Access::open; }
     /** Gives the frame's buffer back to the sensor (esp_camera_fb_return). fr_stream task. */
     virtual void release(Frame &f) = 0;
     /**

@@ -147,6 +147,17 @@ Status HttpPost::open_socket(const char *host, uint16_t port, std::string_view p
     // A block's size line, its PCM and its CRLF leave at once, not after the hub's delayed ACK (Nagle).
     ::setsockopt(fd_, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
 #endif
+#if !defined(ESP_PLATFORM)
+    // A phone or a Linux board keeps up to megabytes of a stream in its socket, all of it old by the time a slow path
+    // has carried it. With little there, a send waits for the path, and the next frame is a new one (design phone-p1
+    // D6, §2: 0.28 s of delay instead of 0.41 s on 30 Mbit/s). lwIP's buffers are a few KB already.
+    const int send_buffer = 64 * 1024;
+    ::setsockopt(fd_, SOL_SOCKET, SO_SNDBUF, &send_buffer, sizeof(send_buffer));
+#ifdef TCP_NOTSENT_LOWAT
+    const int unsent = 16 * 1024;
+    ::setsockopt(fd_, IPPROTO_TCP, TCP_NOTSENT_LOWAT, &unsent, sizeof(unsent));
+#endif
+#endif
     const int flags = ::fcntl(fd_, F_GETFL, 0);
     if (flags < 0 || ::fcntl(fd_, F_SETFL, flags | O_NONBLOCK) != 0) {
         return fail("socket");

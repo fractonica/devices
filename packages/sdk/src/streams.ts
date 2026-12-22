@@ -7,19 +7,34 @@
 // (block, bytes, stream): the parsed block, its exact bytes, and the stream it belongs to (narrow the block by
 // stream.kind). A binary message that does not parse is reported as an `error` (PROTOCOL) and nothing else: `gap`
 // events are the hub's own, the blocks it dropped to a slow socket (stream.gap).
+// `keep` (design phone-p1 D7): the hub starts the stream again whenever it ended and the device can give it, and says
+// what it waits for (`waiting`). One that somebody stopped on purpose is not started by a reconnect either.
 
+import { parsePcmBlock, type PcmBlock } from './audio.ts';
 import { type JpegBlock, parseJpegBlock } from './camera.ts';
 import { type CsiBlock, parseCsiBlock } from './csi.ts';
 import { FATAL_CLOSE_CODES } from './connection.ts';
 import type { ReconnectOptions } from './types.ts';
-import { APP_PROTOCOL_V, APP_STREAM_PATH, type CameraFrameSize, type CameraTarget, type StreamFormat, type StreamHelloFrame, type StreamHubFrame, type StreamInfo, type StreamKind } from './wire.ts';
+import {
+  APP_PROTOCOL_V,
+  APP_STREAM_PATH,
+  type CameraFrameSize,
+  type CameraTarget,
+  type StreamEndedReason,
+  type StreamFormat,
+  type StreamHelloFrame,
+  type StreamHubFrame,
+  type StreamInfo,
+  type StreamKind,
+  type StreamWaitReason,
+} from './wire.ts';
 
 export type StreamSource = 'router' | 'peer' | 'any';
 
 /** A stream as the SDK reports it (StreamInfo in camelCase). */
 export interface StreamDescription {
   streamId: number;
-  /** csi (format csi1: fr.csi records) or jpeg (format mjpg1: fr.camera frames, design camera-c1 D12). */
+  /** csi (format csi1: fr.csi records), jpeg (mjpg1: fr.camera frames, design camera-c1 D12) or audio (pcm1: fr.audio_in sound, phone-p1 D4). */
   kind: StreamKind;
   format: StreamFormat;
   /** A csi stream's source and peer. */
@@ -30,6 +45,8 @@ export interface StreamDescription {
   intervalMs?: number;
   frameSize?: CameraFrameSize;
   quality?: number;
+  /** An audio stream's rate, when one was asked for (each block says its own). */
+  sampleHz?: number;
   /** 0: until stopped. */
   seconds: number;
 }
@@ -40,8 +57,10 @@ export type StreamEvent =
   /** The hub took the hello: the stream running now (or the one `start` began), null while none runs. */
   | { type: 'welcome'; device: string; alias: string; instance: string; stream: StreamDescription | null }
   | { type: 'started'; stream: StreamDescription }
-  /** `records` are csi records or jpeg frames; `bytes` a jpeg stream's JPEG bytes. */
-  | { type: 'ended'; streamId: number; reason: 'stopped' | 'done' | 'net_lost' | 'overflow' | 'error' | 'timeout'; records: number; dropped: number; bytes?: number }
+  /** `records` are csi records, jpeg frames or audio samples; `bytes` a jpeg stream's JPEG bytes; `code` and `message` say why one that never ran was refused. */
+  | { type: 'ended'; streamId: number; reason: StreamEndedReason; records: number; dropped: number; bytes?: number; code?: string; message?: string }
+  /** With `keep`: no stream runs, and what the hub waits for before it starts the next one (wire.ts StreamWaitReason). */
+  | { type: 'waiting'; reason: StreamWaitReason; message?: string }
   /** Blocks the hub did not send this socket (it was too slow), or ones this SDK could not parse; the board's own drops show in firstIndex (index) instead. */
   | { type: 'gap'; streamId: number; blocks: number }
   /** A refusal (a device or instance that is not there: final) or a start that failed (the socket waits on). */
@@ -51,8 +70,8 @@ export type StreamEvent =
 
 /**
  * `start`: begin a live stream when none runs (stopped by the hub when its last such subscriber leaves): source and peer
- * on an fr.csi instance; intervalMs, frameSize and quality on an fr.camera one (design camera-c1 D12; the wire's
- * interval_ms and frame_size spellings are taken too).
+ * on an fr.csi instance; intervalMs, frameSize, quality and adapt on an fr.camera one (design camera-c1 D12); sampleHz
+ * on an fr.audio_in one. The wire's spellings (interval_ms, frame_size, sample_hz) are taken too.
  */
 export interface StreamStartOptions {
   source?: StreamSource;
@@ -62,12 +81,19 @@ export interface StreamStartOptions {
   intervalMs?: number;
   frameSize?: CameraFrameSize;
   quality?: number;
+  /** fr.camera 1.1: false keeps these settings on a slow path, where a device that adapts would ask for less. */
+  adapt?: boolean;
+  /** fr.audio_in: the rate (default: the instance's own). */
+  sampleHz?: number;
   interval_ms?: number;
   frame_size?: CameraFrameSize;
+  sample_hz?: number;
 }
 
 export interface StreamSubscribeOptions {
   start?: StreamStartOptions;
+  /** With `start`: started again whenever it ended and the device can give it, until unsubscribed (`waiting` says what for meanwhile). */
+  keep?: boolean;
   onEvent?: (e: StreamEvent) => void;
 }
 
@@ -75,24 +101,37 @@ export interface StreamSubscribeOptions {
 export function wireStart(s: StreamStartOptions): NonNullable<StreamHelloFrame['start']> {
   const intervalMs = s.intervalMs ?? s.interval_ms;
   const frameSize = s.frameSize ?? s.frame_size;
+  const sampleHz = s.sampleHz ?? s.sample_hz;
   return {
     ...(s.source !== undefined ? { source: s.source } : {}),
     ...(s.peer !== undefined ? { peer: s.peer } : {}),
     ...(intervalMs !== undefined ? { interval_ms: intervalMs } : {}),
     ...(frameSize !== undefined ? { frame_size: frameSize } : {}),
     ...(s.quality !== undefined ? { quality: s.quality } : {}),
+    ...(s.adapt !== undefined ? { adapt: s.adapt } : {}),
+    ...(sampleHz !== undefined ? { sample_hz: sampleHz } : {}),
   };
 }
 
+/** A block of any kind: a CsiBlock of a csi stream, a JpegBlock of a jpeg one, a PcmBlock of an audio one. */
+export type StreamBlock = CsiBlock | JpegBlock | PcmBlock;
+
 /**
- * One block: parsed by the stream's kind (a CsiBlock of a csi stream, a JpegBlock of a jpeg one: narrow by
- * `stream.kind`), its exact bytes (the node's HTTP chunk, as a .csi file keeps them), and the stream it belongs to.
+ * One block: parsed by the stream's kind (narrow by `stream.kind`), its exact bytes (the node's HTTP chunk, as a .csi
+ * file keeps them; an audio block has the rate added), and the stream it belongs to.
  */
-export type StreamBlockHandler = (block: CsiBlock | JpegBlock, bytes: Uint8Array, stream: StreamDescription) => void;
+export type StreamBlockHandler = (block: StreamBlock, bytes: Uint8Array, stream: StreamDescription) => void;
+
+/** How each kind's binary message is read, and what one that does not parse is said not to be. */
+const PARSERS: Record<StreamKind, { parse: (b: Uint8Array) => StreamBlock; what: string }> = {
+  csi: { parse: parseCsiBlock, what: 'a csi1 block' },
+  jpeg: { parse: parseJpegBlock, what: 'an mjpg1 frame' },
+  audio: { parse: parsePcmBlock, what: 'a pcm1 block' },
+};
 
 export interface Streams {
   /**
-   * Subscribes to the stream of `device`'s fr.csi or fr.camera `instance` (undefined: its only streaming one). Returns
+   * Subscribes to the stream of `device`'s fr.csi, fr.camera or fr.audio_in `instance` (undefined: its only streaming one). Returns
    * the unsubscribe, which closes the socket (and, when this was the last subscriber that started it, ends the stream).
    */
   subscribe(device: string, instance: string | undefined, onBlock: StreamBlockHandler, opts?: StreamSubscribeOptions): () => void;
@@ -135,6 +174,7 @@ const describe = (s: StreamInfo): StreamDescription => ({
   ...(s.interval_ms !== undefined ? { intervalMs: s.interval_ms } : {}),
   ...(s.frame_size !== undefined ? { frameSize: s.frame_size } : {}),
   ...(s.quality !== undefined ? { quality: s.quality } : {}),
+  ...(s.sample_hz !== undefined ? { sampleHz: s.sample_hz } : {}),
   seconds: s.seconds,
 });
 
@@ -175,6 +215,8 @@ export class StreamClient implements Streams {
     let retry: ReturnType<typeof setTimeout> | null = null;
     /** The stream the hub last announced (welcome or started): what the binary messages belong to. */
     let current: StreamDescription | null = null;
+    /** Somebody stopped the stream on purpose (`waiting` stopped): a reconnect joins what runs, and starts nothing. */
+    let stopped = false;
     const emit = (e: StreamEvent) => {
       try {
         opts.onEvent?.(e);
@@ -203,6 +245,7 @@ export class StreamClient implements Streams {
           device,
           ...(instance !== undefined ? { instance } : {}),
           ...(opts.start ? { start: wireStart(opts.start) } : {}),
+          ...(opts.start && opts.keep ? { keep: true, ...(stopped ? { held: true } : {}) } : {}),
         };
         sock.send(JSON.stringify(hello));
         emit({ type: 'open' });
@@ -228,12 +271,16 @@ export class StreamClient implements Streams {
             emit({ type: 'error', code: 'PROTOCOL', message: 'a binary message before the hub announced a stream' });
             return;
           }
-          let block: CsiBlock | JpegBlock;
+          const reader = PARSERS[stream.kind];
+          if (!reader) {
+            return; // a kind from a newer hub: welcome or started named it
+          }
+          let block: StreamBlock;
           try {
-            block = stream.kind === 'jpeg' ? parseJpegBlock(b) : parseCsiBlock(b);
+            block = reader.parse(b);
           } catch (err) {
             // An error only: a gap is a block the hub dropped to this socket (its backpressure), which this is not.
-            emit({ type: 'error', code: 'PROTOCOL', message: `a binary message that is not ${stream.kind === 'jpeg' ? 'an mjpg1 frame' : 'a csi1 block'}: ${(err as Error).message}` });
+            emit({ type: 'error', code: 'PROTOCOL', message: `a binary message that is not ${reader.what}: ${(err as Error).message}` });
             return;
           }
           try {
@@ -267,17 +314,23 @@ export class StreamClient implements Streams {
         case 'stream.welcome':
           attempt = 0;
           current = f.stream ? describe(f.stream) : null;
+          stopped &&= current === null;
           emit({ type: 'welcome', device: f.device, alias: f.alias, instance: f.instance, stream: current });
           return;
         case 'stream.started':
           current = describe(f.stream);
+          stopped = false;
           emit({ type: 'started', stream: current });
+          return;
+        case 'stream.waiting':
+          stopped = f.reason === 'stopped';
+          emit({ type: 'waiting', reason: f.reason, ...(f.message !== undefined ? { message: f.message } : {}) });
           return;
         case 'stream.ended':
           if (current?.streamId === f.stream_id) {
             current = null;
           }
-          emit({ type: 'ended', streamId: f.stream_id, reason: f.reason, records: f.records, dropped: f.dropped, ...(f.bytes !== undefined ? { bytes: f.bytes } : {}) });
+          emit({ type: 'ended', streamId: f.stream_id, reason: f.reason, records: f.records, dropped: f.dropped, ...(f.bytes !== undefined ? { bytes: f.bytes } : {}), ...(f.code !== undefined ? { code: f.code } : {}), ...(f.message !== undefined ? { message: f.message } : {}) });
           return;
         case 'stream.gap':
           emit({ type: 'gap', streamId: f.stream_id, blocks: f.blocks });

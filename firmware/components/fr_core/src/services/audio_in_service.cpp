@@ -89,11 +89,53 @@ Status AudioInService::init(Core &core)
         return std::unexpected(Err::failed);
     }
     ring_.bind(ring_mem_, bytes, mutex);
-    test_req_.store(1, std::memory_order_relaxed);  // fr_audio's first self-test, so selftest() has a result to give
+    if (!src_.noticed()) {
+        test_req_.store(1, std::memory_order_relaxed);  // fr_audio's first self-test, so selftest() has a result to give
+    }
     if (!audio::engine().add(*this) || !audio::engine().start()) {
         return std::unexpected(Err::failed);
     }
+    access_ = static_cast<cap::AudioInAccess>(src_.access());  // said when the link comes up; what differs later is said then
     ready_ = true;
+    return {};
+}
+
+void AudioInService::access_changed()
+{
+    if (ready_) {
+        tell_access();
+        arm();
+        audio::engine().wake_audio();  // what may not go on ends in its next pass
+    }
+}
+
+void AudioInService::tell_access()
+{
+    const auto now = static_cast<cap::AudioInAccess>(src_.access());
+    if (now != access_) {
+        access_ = now;
+        report_access(access_);
+    }
+}
+
+void AudioInService::stop_here()
+{
+    if (streaming_) {
+        stop_gen_.store(gen_, std::memory_order_release);
+        audio::engine().wake_audio();
+    }
+}
+
+Status AudioInService::may_start() const
+{
+    switch (src_.access()) {
+    case hal::Access::open:
+        break;
+    case hal::Access::off:
+        return std::unexpected(Err::unsupported);
+    case hal::Access::taken:
+        return std::unexpected(Err::busy);
+    }
     return {};
 }
 
@@ -105,6 +147,9 @@ hal::Selftest AudioInService::selftest()
     }
     if (streaming_ || running_.load(std::memory_order_acquire)) {
         return {true, "audio_in: running (fr_audio has the source)"};
+    }
+    if (src_.noticed()) {
+        return src_.selftest();
     }
     test_req_.fetch_add(1, std::memory_order_release);
     audio::engine().wake_audio();
@@ -134,6 +179,9 @@ std::expected<cap::AudioInStreamStartResult, Err> AudioInService::stream_start(c
 {
     if (!ready_) {
         return std::unexpected(Err::failed);
+    }
+    if (auto st = may_start(); !st) {
+        return std::unexpected(st.error());
     }
     if (streaming_) {
         return std::unexpected(Err::busy);
@@ -183,10 +231,13 @@ std::expected<cap::AudioInLevelGetResult, Err> AudioInService::level_get()
     if (!ready_) {
         return std::unexpected(Err::failed);
     }
+    if (const Status may = may_start(); !may) {
+        return std::unexpected(may.error());  // it would start the microphone
+    }
     const cap::AudioInLevelGetResult r{.dbfs_x10 = level_dbfs_.load(std::memory_order_acquire),
                                        .peak_dbfs_x10 = level_peak_.load(std::memory_order_acquire),
                                        .clipping = clipping_.load(std::memory_order_relaxed)};
-    if (!streaming_ && !running_.load(std::memory_order_acquire)) {
+    if (!streaming_ && !running_.load(std::memory_order_acquire) && src_.access() == hal::Access::open) {
         meter_req_.fetch_add(1, std::memory_order_release);
         audio::engine().wake_audio();
         arm();
@@ -198,6 +249,9 @@ Status AudioInService::monitor_start(const cap::AudioInMonitorStartArgs &args)
 {
     if (!ready_) {
         return std::unexpected(Err::failed);
+    }
+    if (auto st = may_start(); !st) {
+        return st;
     }
     audio::MonitorSink *sink = audio::engine().monitor_sink(args.to_port);
     const uint32_t rate = cfg_.sample_hz;
@@ -270,6 +324,7 @@ void AudioInService::arm()
 
 void AudioInService::on_timer()
 {
+    tell_access();  // before the end it may have caused
     const uint32_t seq = level_seq_.load(std::memory_order_acquire);
     if (seq != level_seen_) {
         level_seen_ = seq;
@@ -353,6 +408,13 @@ bool AudioInService::audio_pass(uint32_t wait_ms)
     } else if (cap_gen_ != 0 && stop_gen_.load(std::memory_order_acquire) == cap_gen_) {
         end_capture(Reason::stopped);
     }
+    const hal::Access access = src_.access();
+    if (access != hal::Access::open) {
+        if (cap_gen_ != 0) {
+            end_capture(access == hal::Access::off ? Reason::stopped : Reason::interrupted);
+        }
+        meter_left_ = 0;
+    }
     const uint32_t m = meter_req_.load(std::memory_order_acquire);
     if (m != meter_seen_) {
         meter_seen_ = m;
@@ -375,7 +437,7 @@ bool AudioInService::audio_pass(uint32_t wait_ms)
         mon_max_ = mon_req_max_.load(std::memory_order_relaxed);
         mon_samples_ = 0;
     }
-    if (mon_run_ != 0 && mon_stop_gen_.load(std::memory_order_acquire) == mon_run_) {
+    if (mon_run_ != 0 && (mon_stop_gen_.load(std::memory_order_acquire) == mon_run_ || access != hal::Access::open)) {
         end_monitor(MonReason::stopped);
     } else if (mon_run_ != 0) {
         switch (mon_out_->monitor_preempted(mon_out_claim_)) {

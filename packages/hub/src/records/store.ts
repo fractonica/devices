@@ -626,11 +626,13 @@ export function openStore(dir: string, opts: StoreOptions) {
     const platform = typeof body.platform === 'string' ? body.platform.slice(0, 120) : null;
     const device = typeof body.device === 'string' && body.device ? body.device.slice(0, 200) : null;
     const token = newToken();
+    let changed = false; // what a known client may do is not what it was
     const id = tx(() => {
       q('DELETE FROM pairings WHERE code_hash = ?').run(row.code_hash);
       // The same install pairing again keeps its client (and its records' source): only the token changes.
-      const prior = device ? (q('SELECT id FROM clients WHERE device = ? AND revoked IS NULL').get(device) as { id: string } | undefined) : undefined;
+      const prior = device ? (q('SELECT * FROM clients WHERE device = ? AND revoked IS NULL').get(device) as ClientRow | undefined) : undefined;
       if (prior) {
+        changed = prior.scopes !== row.scopes || prior.kinds !== row.kinds;
         q('UPDATE clients SET name = ?, kind = ?, platform = ?, scopes = ?, kinds = ?, token_hash = ?, last_seen = ? WHERE id = ?').run(
           name,
           kind,
@@ -660,6 +662,9 @@ export function openStore(dir: string, opts: StoreOptions) {
     });
     const c = getClient(id)!;
     events.emit('clients');
+    if (changed) {
+      events.emit('rights', id); // as a change by an admin (patchClient): without `node` it is no device from here on
+    }
     return { client: { id: c.id, name: c.name, kind: c.kind, scopes: c.scopes, kinds: c.kinds }, token, hub: identity() };
   }
 

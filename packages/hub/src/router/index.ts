@@ -104,6 +104,7 @@ import type { LogIngest } from '../logs/ingest.ts';
 import type { LogStore } from '../logstore.ts';
 import { fleetNetId } from '../network.ts';
 import { hubIpv4 } from '../registry/ident.ts';
+import { isAppThatLeft } from '../registry/store.ts';
 import { nowUs } from '../ring.ts';
 import type { SerialPortManager } from '../serial.ts';
 import { CapDirectory, descriptorCaps, instanceAt, type PortCap } from './caps.ts';
@@ -750,6 +751,8 @@ export class HubRouter implements Router, HubBroadcast, Lifecycle, LinkSink {
     serial_hello_held: 0,
     /** Serial sessions ended for the same reason: at such a HELLO, or when the peer's report arrived. */
     serial_yielded: 0,
+    /** HELLOs of an app that was unpaired, not answered: it is a device again once it is paired again. */
+    unpaired_hello: 0,
   };
 
   constructor(deps: RouterDeps) {
@@ -1805,6 +1808,14 @@ export class HubRouter implements Router, HubBroadcast, Lifecycle, LinkSink {
     }
   }
 
+  #appLeft(id: string): boolean {
+    try {
+      return isAppThatLeft(this.#deps.db, id);
+    } catch {
+      return false; // an unreadable registry: touchHello says so
+    }
+  }
+
   #hello(ep: Endpoint, env: Envelope): void {
     const h = env.header;
     this.#scale.hellos++;
@@ -1838,6 +1849,10 @@ export class HubRouter implements Router, HubBroadcast, Lifecycle, LinkSink {
       }
       // A HELLO on a link is a board with no session on it: one this hub still has there ended on the board's side.
       this.yieldSerial(id, `held by hub ${heldBy} over Wi-Fi`);
+      return;
+    }
+    if (this.#appLeft(id)) {
+      this.#counters.unpaired_hello++;
       return;
     }
     const peer = this.#peer(id);

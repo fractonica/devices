@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:fractonica:schema:fr.camera.stream_start.args",
   "title": "fr.camera.stream_start arguments",
-  "description": "Starts a stream of JPEG frames (design camera-c1 D8): to the hub over HTTP (an mjpg1 POST to /v1/stream/in/<stream_id>), to the card (a recording named by the stream id), or both. Dispatch never blocks: OK once the fr_stream task has it, BUSY while another runs, INVALID_ARGS for `to` sd or both with no card mounted, or a frame_size above the trait max_frame_size. interval_ms paces by each frame's start time (0: as fast as the sensor and the path allow); seconds and max_frames end it done (0: no limit, until stream_stop).",
+  "description": "Starts a stream of JPEG frames (design camera-c1 D8): to the hub over HTTP (an mjpg1 POST to /v1/stream/in/<stream_id>), to the card (a recording named by the stream id), or both. Dispatch never blocks: OK once the fr_stream task has it, BUSY while another runs, INVALID_ARGS for `to` sd or both with no card mounted, or a frame_size above the trait max_frame_size, UNSUPPORTED while `access` is off (BUSY while taken). interval_ms paces by each frame's start time (0: as fast as the sensor and the path allow); seconds and max_frames end it done (0: no limit, until stream_stop).",
   "type": "object",
   "properties": {
     "stream_id": {
@@ -46,7 +46,9 @@
         "svga",
         "xga",
         "sxga",
-        "uxga"
+        "uxga",
+        "hd",
+        "fhd"
       ],
       "description": "absent: the current frame_size (config, or the last set); for this stream only"
     },
@@ -55,6 +57,10 @@
       "minimum": 4,
       "maximum": 63,
       "description": "absent: the current quality; for this stream only (4..63)"
+    },
+    "adapt": {
+      "type": "boolean",
+      "description": "ask for less by itself on a slow path (1.1); absent: config adapt"
     }
   },
   "additionalProperties": false,

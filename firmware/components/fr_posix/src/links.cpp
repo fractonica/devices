@@ -433,6 +433,7 @@ void TcpLink::connected()
     if (::getpeername(fd_, reinterpret_cast<sockaddr *>(&peer), &len) == 0) {
         ::inet_ntop(AF_INET, &peer.sin_addr, ip, sizeof(ip));
     }
+    hub_ipv4_ = ntohl(peer.sin_addr.s_addr);
     say("hub: TCP up to " + connecting_to_ + " (" + ip + ":" + std::to_string(ntohs(peer.sin_port)) + ")");
     notify();
 }

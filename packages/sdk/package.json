@@ -9,6 +9,7 @@
     "./wire": { "@fractonica/source": "./src/wire.ts", "default": "./dist/wire.js" },
     "./csi": { "@fractonica/source": "./src/csi.ts", "default": "./dist/csi.js" },
     "./camera": { "@fractonica/source": "./src/camera.ts", "default": "./dist/camera.js" },
+    "./audio": { "@fractonica/source": "./src/audio.ts", "default": "./dist/audio.js" },
     "./app": { "@fractonica/source": "./src/app.ts", "default": "./dist/app.js" }
   },
   "files": ["dist"],

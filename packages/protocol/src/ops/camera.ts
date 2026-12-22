@@ -12,8 +12,11 @@ import { deviceSel, op, waitS } from './common.ts';
 /** camera_stream's bound on `seconds` (D11); 0 streams until the job is cancelled (or max_frames). */
 export const CAMERA_STREAM_MAX_S = 3600;
 
-/** fr.camera's FrameSize, as the ops and the SDK spell it. */
-export const CAMERA_FRAME_SIZES = ['qvga', 'vga', 'svga', 'xga', 'sxga', 'uxga'] as const;
+/**
+ * fr.camera's FrameSize, as the ops and the SDK spell it, in the order of its values (the last two came with fr.camera
+ * 1.1): not in the order of size. A size names a number of pixels; a picture may come turned (a phone held upright).
+ */
+export const CAMERA_FRAME_SIZES = ['qvga', 'vga', 'svga', 'xga', 'sxga', 'uxga', 'hd', 'fhd'] as const;
 export type CameraFrameSizeName = (typeof CAMERA_FRAME_SIZES)[number];
 
 /** fr.camera's Target: where a stream's frames go. */
@@ -25,11 +28,11 @@ export const CAMERA_SD_STATES = ['none', 'mounted', 'error'] as const;
 export type CameraSdState = (typeof CAMERA_SD_STATES)[number];
 
 /** How a stream ended: fr.camera's StreamEndReason, plus the hub's own `timeout` (no stream_ended came). */
-export const CAMERA_END_REASONS = ['stopped', 'done', 'net_lost', 'overflow', 'error', 'timeout'] as const;
+export const CAMERA_END_REASONS = ['stopped', 'done', 'net_lost', 'overflow', 'error', 'interrupted', 'timeout'] as const;
 export type CameraEndReason = (typeof CAMERA_END_REASONS)[number];
 
 const instance = z.string().min(1).optional().describe("the fr.camera instance, e.g. cam (default: the device's only one)");
-const frameSize = z.enum(CAMERA_FRAME_SIZES).optional().describe("qvga | vga | svga | xga | sxga | uxga (default: the board's current setting)");
+const frameSize = z.enum(CAMERA_FRAME_SIZES).optional().describe("qvga | vga | svga | xga | sxga | uxga | hd (1280x720) | fhd (1920x1080), or the same turned (default: the board's current setting)");
 const quality = z.number().int().min(4).max(63).optional().describe("JPEG quality 4..63, lower is better (default: the board's current setting)");
 const level = z.number().int().min(-2).max(2).optional();
 const recording = z.number().int().min(1).describe('the recording id (the stream_id that made it, as camera_sd_list shows)');

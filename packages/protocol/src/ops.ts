@@ -15,7 +15,7 @@
 // scale_reset_calibration, scale_watch). POWER-1 (design power-p1 D11) adds ops/power.ts (battery_*, cell_*, haptic_*).
 // WIRING-1 (design wiring-w1 D3) adds ops/wiring.ts (wiring_*, part_*). The hubs' link (design multi-hub-m2, step 2.1)
 // adds ops/peers.ts (network_admit, hub_name_set, hub_peers). UNIFY-1 (design unify-u1) adds ops/records.ts (record_*,
-// client_*, pairing_make).
+// client_*, pairing_make). PHONE-1 (design phone-p1) adds ops/views.ts (view_open).
 // This module loads no Node builtin: the browser entry (browser.ts) exports it, and REGISTRY_HASH,
 // which hashes it with node:crypto, lives in registry-hash.ts.
 
@@ -25,6 +25,7 @@ import { APPS_OPS } from './ops/apps.ts';
 import { AUDIO_OPS } from './ops/audio.ts';
 import { BENCH_OPS } from './ops/bench.ts';
 import { CAMERA_OPS } from './ops/camera.ts';
+export { type View, type ViewOpen, type ViewOpName, ViewOpenSchema, viewPath, ViewSchema, VIEWS_MAX } from './ops/views.ts';
 export {
   SCALE_MAX_KNOWN_G,
   SCALE_MAX_REPORT_HZ,
@@ -138,6 +139,7 @@ import { PEER_OPS } from './ops/peers.ts';
 import { PORTS_OPS } from './ops/ports.ts';
 import { POWER_OPS } from './ops/power.ts';
 import { RECORD_OPS } from './ops/records.ts';
+import { VIEW_OPS } from './ops/views.ts';
 import { DEVICE_PINS_OPS, WIRING_OPS } from './ops/wiring.ts';
 import { STORAGE_OPS } from './ops/storage.ts';
 import { APP_DEV_OPS, APP_HOST_OPS } from './ops/app-host.ts';
@@ -578,6 +580,8 @@ export const OPS = [
   ...DEVICE_PINS_OPS,
   // UNIFY-1 (design unify-u1 D1-D3): records and the hub's clients (record_*, client_*, pairing_make).
   ...RECORD_OPS,
+  // PHONE-1 (design phone-p1 D11): view_open, a device's instruments live on the dashboard's walls and in windows.
+  ...VIEW_OPS,
 ] as const;
 
 export type OpName = (typeof OPS)[number]['name'];

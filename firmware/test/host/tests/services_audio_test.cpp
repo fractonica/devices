@@ -86,9 +86,11 @@ public:
     uint32_t max_sample_hz() const override { return 48000; }
     uint8_t bits() const override { return 24; }
     uint32_t overruns() const override { return lost; }
+    bool noticed() const override { return person; }
+    fr::hal::Access access() const override { return may; }
     fr::hal::Selftest selftest() override
     {
-        ++selftests;  // the service never calls it: fr_audio runs its own self-test
+        ++selftests;  // the service calls it only for a source a person would notice: fr_audio runs its own self-test
         return {true, "fake mic"};
     }
 
@@ -101,6 +103,8 @@ public:
     int starts = 0;
     int stops = 0;
     int selftests = 0;
+    bool person = false;  // a phone's microphone: iOS shows that it runs
+    fr::hal::Access may = fr::hal::Access::open;
     bool fail_start = false;
     bool fail_read = false;
 };
@@ -457,7 +461,7 @@ End end_of(const RecordingSink::Emission &e)
     return {frt::field_u(e.bytes, 1), frt::field_u(e.bytes, 2), frt::field_u(e.bytes, 3), frt::field_u(e.bytes, 4)};
 }
 
-constexpr uint64_t kInStopped = 0, kInDone = 1, kInNetLost = 2;
+constexpr uint64_t kInStopped = 0, kInDone = 1, kInNetLost = 2, kInInterrupted = 5;
 constexpr uint64_t kOutDone = 0, kOutStopped = 1, kOutNetLost = 2;
 constexpr uint32_t kWarmup = 16000 * fr::AudioInService::kWarmupMs / 1000;  // 1600 frames dropped at start
 
@@ -1131,6 +1135,67 @@ struct TimedRig : Rig {
         amp.clock = &core;
     }
 };
+
+// ---- fr.audio_in 1.2 (design phone-p1): a phone's microphone ----
+
+TEST(audio_in_a_noticed_source_runs_only_for_a_command)
+{
+    Rig rig;
+    rig.src.person = true;
+    REQUIRE(rig.init());
+    rig.run([] { return false; }, 50);
+    CHECK_EQ(rig.src.starts, 0);
+    CHECK(rig.mic.selftest().ok);  // its own word for it
+    CHECK_EQ(rig.src.selftests, 1);
+    rig.run([] { return false; }, 50);
+    CHECK_EQ(rig.src.starts, 0);
+    REQUIRE(rig.mic.level_get().has_value());
+    REQUIRE(rig.run([&] { return rig.src.starts == 1; }, 100));
+    REQUIRE(rig.run([&] { return rig.src.rate == 0; }, 400));
+}
+
+TEST(audio_in_switched_off_or_taken_by_its_owner)
+{
+    Rig rig;
+    rig.src.person = true;
+    rig.src.may = fr::hal::Access::off;
+    REQUIRE(rig.init());
+    CHECK(rig.mic.access() == fr::cap::AudioInAccess::off);
+    rig.mic.report_all();  // the link came up
+    CHECK(rig.mic.stream_start({.stream_id = 1}).error() == fr::Err::unsupported);
+    CHECK(rig.mic.monitor_start({.to_port = kSpkPort}).error() == fr::Err::unsupported);
+    CHECK(rig.mic.level_get().error() == fr::Err::unsupported);
+
+    rig.src.may = fr::hal::Access::open;
+    rig.mic.access_changed();
+    CHECK(rig.mic.access() == fr::cap::AudioInAccess::open);
+    CHECK(rig.props(kMicPort, fr::cap::AudioIn::kPropAccess) == (std::vector<uint64_t>{1, 0}));  // at once
+    Hub hub;
+    hub.serve_post();
+    rig.host.port = hub.port;
+    REQUIRE(rig.mic.stream_start({.stream_id = 2}).has_value());
+    REQUIRE(rig.run([&] { return hub.blocks().size() >= 2; }));
+    rig.src.may = fr::hal::Access::taken;
+    rig.mic.access_changed();
+    REQUIRE(rig.run([&] { return rig.ended(kMicPort); }));
+    hub.join();
+    CHECK(hub.ended);
+    CHECK_EQ(end_of(rig.events(kMicPort)[0]).reason, kInInterrupted);
+    CHECK_EQ(rig.src.rate, 0u);  // given up, not only unheard
+    CHECK(rig.mic.stream_start({.stream_id = 3}).error() == fr::Err::busy);
+    CHECK(rig.mic.level_get().error() == fr::Err::busy);
+
+    rig.src.may = fr::hal::Access::open;
+    Hub second;
+    second.serve_post();
+    rig.host.port = second.port;
+    REQUIRE(rig.mic.stream_start({.stream_id = 4}).has_value());
+    REQUIRE(rig.run([&] { return second.blocks().size() >= 2; }));
+    rig.mic.stop_here();
+    REQUIRE(rig.run([&] { return rig.events(kMicPort).size() == 2; }));
+    second.join();
+    CHECK_EQ(end_of(rig.events(kMicPort)[1]).reason, kInStopped);
+}
 
 }  // namespace
 

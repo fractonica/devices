@@ -24,6 +24,7 @@ import {
   registryInputsHashOf,
   SealedKeySchema,
 } from '../src/index.ts';
+import { beforePhone } from './before-phone.ts';
 import { beforeRtc } from './before-rtc.ts';
 import { beforeSpec3 } from './before-spec3.ts';
 
@@ -34,7 +35,7 @@ const sealed = { alg: 'x25519-hkdf-sha256-aes256gcm', epk: 'AA==', salt: 'AA==',
 describe("the hubs' link ops", () => {
   it('adds three ops at the end, on `fr net admit`, `fr hub name` and `fr hub peers`, and moves REGISTRY_HASH', () => {
     // HAPTIC-1 adds haptic_tap (protocol-haptic-h1.test.ts), EPAPER-1 four display ops at the end (protocol-epaper-e1.test.ts).
-    const before = beforeRtc(OPS).filter((o) => !/^display_(image|html|text|refresh)$|^app_(dev_env|logs_wait)$|^device_pins$|^record_|^client_(list|update|revoke)$|^pairing_make$/.test(o.name));
+    const before = beforeRtc(beforePhone(OPS)).filter((o) => !/^display_(image|html|text|refresh)$|^app_(dev_env|logs_wait)$|^device_pins$|^record_|^client_(list|update|revoke)$|^pairing_make$/.test(o.name));
     expect(before.filter((o) => o.name !== 'haptic_tap')).toHaveLength(131);
     expect(before.slice(-3).map((o) => o.name)).toEqual(['network_admit', 'hub_name_set', 'hub_peers']);
     expect(PEER_OPS.map((o) => o.name)).toEqual(before.slice(-3).map((o) => o.name));
@@ -46,7 +47,7 @@ describe("the hubs' link ops", () => {
     }
     // Step 2.1's hash is the hash of the names and inputs to this day: step 2.2 changed no input and added no op. It
     // moved REGISTRY_HASH by what joined it, where each op runs (protocol-targets.test.ts).
-    const beforeHaptic = beforeSpec3(beforeRtc(OPS)).filter((o) => o.name !== 'haptic_tap' && !/^display_(image|html|text|refresh)$|^app_(dev_env|logs_wait)$|^device_pins$|^record_|^client_(list|update|revoke)$|^pairing_make$/.test(o.name)) as readonly OpDef[];
+    const beforeHaptic = beforeSpec3(beforeRtc(beforePhone(OPS))).filter((o) => o.name !== 'haptic_tap' && !/^display_(image|html|text|refresh)$|^app_(dev_env|logs_wait)$|^device_pins$|^record_|^client_(list|update|revoke)$|^pairing_make$/.test(o.name)) as readonly OpDef[];
     expect(registryInputsHashOf(beforeHaptic)).toBe('7113df84c91b');
     expect(registryHashOf(beforeHaptic)).toBe('8910d0ce4075');
     expect(REGISTRY_HASH).not.toBe('8910d0ce4075'); // HAPTIC-1's haptic_tap moved it (protocol-haptic-h1.test.ts)

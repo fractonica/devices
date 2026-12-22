@@ -1,5 +1,6 @@
 // The dashboard's routes (spec 08 §8.9; stage 4): TanStack Router on a hash history, so the hub serves one index.html
-// and needs no SPA fallback (D10). Every page sits in the shell (shell/shell.tsx). One file per page under pages/:
+// and needs no SPA fallback (D10). Every page but a view's window sits in the shell (shell/shell.tsx). One file per page
+// under pages/:
 //
 //   /                      pages/hub.tsx        HubPage
 //   /devices               pages/devices.tsx    DevicesPage
@@ -9,6 +10,8 @@
 //   /devices/$id/facts     pages/device/page-facts.tsx    DeviceFactsPage    (link, time, build, registry)
 //   /devices/$id/engineering  page-engineering.tsx        DeviceEngineeringPage (diagnostics, commands, raw)
 //   /devices/$id/$instance pages/device/page-lens.tsx     DeviceLensPage     (one instrument's page)
+//   /wall                  pages/wall.tsx       WallPage          (several instruments' views on one page)
+//   /view/$id/$instance    pages/view.tsx       ViewPage          (one instrument in a window of its own: no shell)
 //   /provision             pages/provision.tsx  ProvisionPage
 //   /provision/$job        pages/provision.tsx  ProvisionPage     (resumes a provisioning job)
 //   /live                  pages/live.tsx       LivePage
@@ -38,9 +41,13 @@ const LivePage = lazyRouteComponent(() => import('./pages/live.tsx'), 'LivePage'
 const ProvisionPage = lazyRouteComponent(() => import('./pages/provision.tsx'), 'ProvisionPage');
 const SettingsPage = lazyRouteComponent(() => import('./pages/settings.tsx'), 'SettingsPage');
 const SpecimenPage = lazyRouteComponent(() => import('./pages/specimen.tsx'), 'SpecimenPage');
+const ViewPage = lazyRouteComponent(() => import('./pages/view.tsx'), 'ViewPage');
+const WallPage = lazyRouteComponent(() => import('./pages/wall.tsx'), 'WallPage');
 
-const root = createRootRoute({ component: Shell });
-const parent = () => root;
+const root = createRootRoute({});
+/** The pages with the rail around them. */
+const shell = createRoute({ getParentRoute: () => root, id: 'shell', component: Shell });
+const parent = () => shell;
 /** An old path: redirects to its new home. */
 const moved = (path: string, to: string, params?: (p: Record<string, string>) => Record<string, string>, search?: Record<string, string>) =>
   createRoute({
@@ -51,7 +58,7 @@ const moved = (path: string, to: string, params?: (p: Record<string, string>) =>
     },
   });
 
-const routeTree = root.addChildren([
+const inShell = shell.addChildren([
   createRoute({ getParentRoute: parent, path: '/', component: HubPage }),
   createRoute({ getParentRoute: parent, path: '/devices', component: DevicesPage }),
   createRoute({
@@ -72,6 +79,7 @@ const routeTree = root.addChildren([
   createRoute({ getParentRoute: parent, path: '/devices/$id/facts', component: DeviceFactsPage }),
   createRoute({ getParentRoute: parent, path: '/devices/$id/engineering', component: DeviceEngineeringPage }),
   createRoute({ getParentRoute: parent, path: '/devices/$id/$instance', component: DeviceLensPage }),
+  createRoute({ getParentRoute: parent, path: '/wall', component: WallPage }),
   createRoute({ getParentRoute: parent, path: '/provision', component: ProvisionPage }),
   createRoute({ getParentRoute: parent, path: '/provision/$job', component: ProvisionPage }),
   createRoute({ getParentRoute: parent, path: '/live', component: LivePage }),
@@ -87,6 +95,8 @@ const routeTree = root.addChildren([
   moved('/network', '/settings/$section', () => ({ section: 'networks' })),
   moved('/agents', '/settings/$section', () => ({ section: 'agents' })),
 ]);
+
+const routeTree = root.addChildren([inShell, createRoute({ getParentRoute: () => root, path: '/view/$id/$instance', component: ViewPage })]);
 
 export const router = createRouter({ routeTree, history: createHashHistory(), defaultPreload: false });
 

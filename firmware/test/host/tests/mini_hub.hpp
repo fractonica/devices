@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <span>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -77,6 +78,19 @@ public:
     int welcomed = 0;
     /** The reasons of the BYEs it heard (spec 05: 0 shutdown, 1 reboot, 3 sleep). */
     std::vector<uint8_t> byes;
+    /** Every envelope that came over TCP, in order. */
+    struct Heard {
+        uint8_t cls, kind, port;
+        std::vector<uint8_t> body;
+    };
+    std::vector<Heard> heard;
+    /** A CMD to the node, on every connection there is. */
+    void command(uint8_t to_port, uint8_t kind, std::span<const uint8_t> args = {})
+    {
+        for (const int fd : conns_) {
+            send(fd, sim_.cmd(to_port, kind, args));
+        }
+    }
     /** HEARTBEATs that came over UDP: the udp_ok probe (05 §5.10). */
     int udp_heartbeats = 0;
     /** false: it accepts connections and says nothing (a hub that does not take the board). */
@@ -104,20 +118,32 @@ public:
             }
         }
         for (size_t i = 0; i < conns_.size();) {
-            uint8_t buf[2048];
-            const ssize_t n = ::recv(conns_[i], buf, sizeof(buf), 0);
+            uint8_t chunk[2048];
+            const ssize_t n = ::recv(conns_[i], chunk, sizeof(chunk), 0);
             if (n == 0) {
                 ::close(conns_[i]);
+                in_.erase(conns_[i]);
                 conns_.erase(conns_.begin() + static_cast<long>(i));
                 continue;
             }
-            // Whole frames per read are enough here: the node's HELLO and BYE; what is between them gets no answer.
-            for (size_t at = 0; n > 0 && at + 2 < static_cast<size_t>(n);) {
-                const size_t len = buf[at] | static_cast<size_t>(buf[at + 1]) << 8;
-                const std::span<const uint8_t> env(buf + at + 2, std::min(len, static_cast<size_t>(n) - at - 2));
-                at += 2 + len;
+            std::vector<uint8_t> &buf = in_[conns_[i]];
+            if (n > 0) {
+                buf.insert(buf.end(), chunk, chunk + n);
+            }
+            // The node's HELLO is answered and its BYE noted; everything else is only kept in `heard`.
+            while (buf.size() >= 2) {
+                const size_t len = buf[0] | static_cast<size_t>(buf[1]) << 8;
+                if (buf.size() < 2 + len) {
+                    break;
+                }
+                const std::vector<uint8_t> env(buf.begin() + 2, buf.begin() + 2 + static_cast<long>(len));
+                buf.erase(buf.begin(), buf.begin() + 2 + static_cast<long>(len));
                 const auto e = wire::unpack_envelope(env);
-                if (!e || e->header.cls != wire::kClsPresence) {
+                if (!e) {
+                    continue;
+                }
+                heard.push_back({e->header.cls, e->header.kind, e->header.port, {e->body.begin(), e->body.end()}});
+                if (e->header.cls != wire::kClsPresence) {
                     continue;
                 }
                 if (e->header.kind == proto::kKindPresenceHello && welcomes) {
@@ -156,6 +182,7 @@ private:
     int ufd_ = -1;
     uint16_t port_ = 0;
     std::vector<int> conns_;
+    std::map<int, std::vector<uint8_t>> in_;  // what a connection sent of a frame that is not whole yet
     TimeUs beat_at_ = 0;
 };
 

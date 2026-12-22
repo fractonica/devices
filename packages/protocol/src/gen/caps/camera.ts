@@ -5,7 +5,7 @@ import { Reader, Writer, type Decoded } from '../../wire/index.ts';
 
 import * as $ from '../support.ts';
 
-export const CameraFrameSize = { qvga: 0, vga: 1, svga: 2, xga: 3, sxga: 4, uxga: 5 } as const;
+export const CameraFrameSize = { qvga: 0, vga: 1, svga: 2, xga: 3, sxga: 4, uxga: 5, hd: 6, fhd: 7 } as const;
 export type CameraFrameSize = keyof typeof CameraFrameSize;
 
 const CameraFrameSizeNames = $.enumNames(CameraFrameSize);
@@ -15,10 +15,20 @@ export type CameraTarget = keyof typeof CameraTarget;
 
 const CameraTargetNames = $.enumNames(CameraTarget);
 
-export const CameraStreamEndReason = { stopped: 0, done: 1, net_lost: 2, overflow: 3, error: 4 } as const;
+export const CameraStreamEndReason = { stopped: 0, done: 1, net_lost: 2, overflow: 3, error: 4, interrupted: 5 } as const;
 export type CameraStreamEndReason = keyof typeof CameraStreamEndReason;
 
 const CameraStreamEndReasonNames = $.enumNames(CameraStreamEndReason);
+
+export const CameraAccess = { open: 0, off: 1, taken: 2 } as const;
+export type CameraAccess = keyof typeof CameraAccess;
+
+const CameraAccessNames = $.enumNames(CameraAccess);
+
+export const CameraLess = { none: 0, network: 1, heat: 2 } as const;
+export type CameraLess = keyof typeof CameraLess;
+
+const CameraLessNames = $.enumNames(CameraLess);
 
 export const CameraCardState = { none: 0, mounted: 1, error: 2 } as const;
 export type CameraCardState = keyof typeof CameraCardState;
@@ -81,6 +91,8 @@ export interface CameraTraits {
   sensor: number;
   /** the largest frame_size the buffers take (config max_frame_size) (default uxga) */
   max_frame_size: CameraFrameSize | number;
+  /** a stream asks for less by itself on a slow path unless its stream_start says otherwise (config adapt; 1.1) (default false) */
+  adapt: boolean;
 }
 
 /** Absent fields take their defaults; throws RangeError on a value the field type cannot carry. */
@@ -89,12 +101,14 @@ export function encodeCameraTraits(v: Partial<CameraTraits> = {}): Uint8Array {
   const f1 = $.int(v.sensor ?? 0, 0, 255, 'sensor');
   if (f1 !== 0) w.fieldUint(1, f1);
   w.fieldUint(2, $.enumValue(CameraFrameSize, v.max_frame_size ?? 'uxga', 'max_frame_size', 255));
+  const f3 = $.bool(v.adapt ?? false, 'adapt');
+  if (f3) w.fieldBool(3, f3);
   return w.finish();
 }
 
 export function decodeCameraTraits(bytes: Uint8Array): Decoded<CameraTraits> {
   const r = new Reader(bytes);
-  const v: CameraTraits = { sensor: 0, max_frame_size: 'uxga' };
+  const v: CameraTraits = { sensor: 0, max_frame_size: 'uxga', adapt: false };
   while (r.next()) {
     switch (r.field) {
       case 1:
@@ -102,6 +116,9 @@ export function decodeCameraTraits(bytes: Uint8Array): Decoded<CameraTraits> {
         break;
       case 2:
         v.max_frame_size = $.readEnum(r, CameraFrameSizeNames, 255);
+        break;
+      case 3:
+        v.adapt = r.readBool();
         break;
       default:
         r.skip();
@@ -134,11 +151,13 @@ export interface CameraConfig {
   xclk_hz: number;
   /** mount the card at boot; a missing card is CardState none, not an error. false: the card is never touched (sd_* answer UNSUPPORTED) (default true) */
   sd: boolean;
+  /** streams to the hub lower quality, rate and size by themselves while the path is slower than the camera (1.1) (default false) */
+  adapt: boolean;
 }
 
-export const CAMERA_CONFIG_DEFAULTS: Readonly<CameraConfig> = { frame_size: 'svga', max_frame_size: 'uxga', quality: 12, fb_count: 2, vflip: false, hmirror: false, brightness: 0, contrast: 0, saturation: 0, xclk_hz: 0x1312d00, sd: true };
+export const CAMERA_CONFIG_DEFAULTS: Readonly<CameraConfig> = { frame_size: 'svga', max_frame_size: 'uxga', quality: 12, fb_count: 2, vflip: false, hmirror: false, brightness: 0, contrast: 0, saturation: 0, xclk_hz: 0x1312d00, sd: true, adapt: false };
 
-/** fr.camera.stream_start arguments (command 1, reliable). Starts a stream of JPEG frames (design camera-c1 D8): to the hub over HTTP (an mjpg1 POST to /v1/stream/in/<stream_id>), to the card (a recording named by the stream id), or both. Dispatch never blocks: OK once the fr_stream task has it, BUSY while another runs, INVALID_ARGS for `to` sd or both with no card mounted, or a frame_size above the trait max_frame_size. interval_ms paces by each frame's start time (0: as fast as the sensor and the path allow); seconds and max_frames end it done (0: no limit, until stream_stop). */
+/** fr.camera.stream_start arguments (command 1, reliable). Starts a stream of JPEG frames (design camera-c1 D8): to the hub over HTTP (an mjpg1 POST to /v1/stream/in/<stream_id>), to the card (a recording named by the stream id), or both. Dispatch never blocks: OK once the fr_stream task has it, BUSY while another runs, INVALID_ARGS for `to` sd or both with no card mounted, or a frame_size above the trait max_frame_size, UNSUPPORTED while `access` is off (BUSY while taken). interval_ms paces by each frame's start time (0: as fast as the sensor and the path allow); seconds and max_frames end it done (0: no limit, until stream_stop). */
 export interface CameraStreamStartArgs {
   /** issued by the hub; the POST path and the recording's directory name it */
   stream_id: number;
@@ -154,6 +173,8 @@ export interface CameraStreamStartArgs {
   frame_size?: CameraFrameSize | number;
   /** absent: the current quality; for this stream only (4..63) */
   quality?: number;
+  /** ask for less by itself on a slow path (1.1); absent: config adapt */
+  adapt?: boolean;
 }
 
 /** Absent fields take their defaults; throws RangeError on a value the field type cannot carry. */
@@ -171,6 +192,7 @@ export function encodeCameraStreamStartArgs(v: Partial<CameraStreamStartArgs> = 
   if (f5 !== 0) w.fieldUint(5, f5);
   if (v.frame_size !== undefined) w.fieldUint(6, $.enumValue(CameraFrameSize, v.frame_size, 'frame_size', 255));
   if (v.quality !== undefined) w.fieldUint(7, $.int(v.quality, 0, 255, 'quality'));
+  if (v.adapt !== undefined) w.fieldBool(8, $.bool(v.adapt, 'adapt'));
   return w.finish();
 }
 
@@ -199,6 +221,9 @@ export function decodeCameraStreamStartArgs(bytes: Uint8Array): Decoded<CameraSt
         break;
       case 7:
         v.quality = r.readUint(255);
+        break;
+      case 8:
+        v.adapt = r.readBool();
         break;
       default:
         r.skip();
@@ -438,7 +463,7 @@ export function decodeCameraSdDeleteArgs(bytes: Uint8Array): Decoded<CameraSdDel
   return $.done(r, v);
 }
 
-/** fr.camera.stream_ended event (id 1, normal). A stream (or sd_fetch) ended: stopped (stream_stop), done (`seconds` or `max_frames` reached), net_lost (a send stalled 3 s or the connection dropped), overflow (the card is full or failed mid-stream), error (the sensor failed). */
+/** fr.camera.stream_ended event (id 1, normal). A stream (or sd_fetch) ended: stopped (stream_stop), done (`seconds` or `max_frames` reached), net_lost (a send stalled 3 s or the connection dropped), overflow (the card is full or failed mid-stream), error (the sensor failed), interrupted (the device took its camera for itself; 1.1). */
 export interface CameraStreamEnded {
   stream_id: number;
   reason: CameraStreamEndReason | number;
@@ -667,15 +692,73 @@ export function decodeCameraSdFreeMbState(bytes: Uint8Array): Decoded<CameraSdFr
   return $.done(r, v);
 }
 
+/** fr.camera.access STATE body (property 7; the value is field 1). */
+export interface CameraAccessState {
+  /** whether it may be started now (1.1): open; off, switched off on the device by the person who holds it; taken, the device uses it itself. Always open on a board */
+  access: CameraAccess | number;
+}
+
+/** Absent fields take their defaults; throws RangeError on a value the field type cannot carry. */
+export function encodeCameraAccessState(v: Partial<CameraAccessState> = {}): Uint8Array {
+  const w = new Writer();
+  const f1 = $.enumValue(CameraAccess, v.access ?? 'open', 'access', 255);
+  if (f1 !== 0) w.fieldUint(1, f1);
+  return w.finish();
+}
+
+export function decodeCameraAccessState(bytes: Uint8Array): Decoded<CameraAccessState> {
+  const r = new Reader(bytes);
+  const v: CameraAccessState = { access: 'open' };
+  while (r.next()) {
+    switch (r.field) {
+      case 1:
+        v.access = $.readEnum(r, CameraAccessNames, 255);
+        break;
+      default:
+        r.skip();
+    }
+  }
+  return $.done(r, v);
+}
+
+/** fr.camera.less STATE body (property 8; the value is field 1). */
+export interface CameraLessState {
+  /** the running stream gives less than it was asked for, and why (1.1) */
+  less: CameraLess | number;
+}
+
+/** Absent fields take their defaults; throws RangeError on a value the field type cannot carry. */
+export function encodeCameraLessState(v: Partial<CameraLessState> = {}): Uint8Array {
+  const w = new Writer();
+  const f1 = $.enumValue(CameraLess, v.less ?? 'none', 'less', 255);
+  if (f1 !== 0) w.fieldUint(1, f1);
+  return w.finish();
+}
+
+export function decodeCameraLessState(bytes: Uint8Array): Decoded<CameraLessState> {
+  const r = new Reader(bytes);
+  const v: CameraLessState = { less: 'none' };
+  while (r.next()) {
+    switch (r.field) {
+      case 1:
+        v.less = $.readEnum(r, CameraLessNames, 255);
+        break;
+      default:
+        r.skip();
+    }
+  }
+  return $.done(r, v);
+}
+
 /** fr.camera: A camera module that photographs on request, streams a live JPEG view to the hub, and records to its own micro-SD card for the hub to collect later. */
 export const CAMERA_CAP: $.CapInfo = {
   id: 0x000b,
   name: 'fr.camera',
-  version: { major: 1, minor: 0 },
+  version: { major: 1, minor: 1 },
   section: 'standard',
-  traits: { fields: [{ name: 'sensor' }, { name: 'max_frame_size', members: CameraFrameSize }], maxSize: 6, encode: encodeCameraTraits, decode: decodeCameraTraits },
+  traits: { fields: [{ name: 'sensor' }, { name: 'max_frame_size', members: CameraFrameSize }, { name: 'adapt' }], maxSize: 8, encode: encodeCameraTraits, decode: decodeCameraTraits },
   commands: [
-    { id: 1, name: 'stream_start', delivery: 'reliable', idempotent: false, visibility: 'public', args: { fields: [{ name: 'stream_id' }, { name: 'seconds' }, { name: 'interval_ms' }, { name: 'max_frames' }, { name: 'to', members: CameraTarget }, { name: 'frame_size', members: CameraFrameSize }, { name: 'quality', range: [4, 63] }], maxSize: 31, encode: encodeCameraStreamStartArgs, decode: decodeCameraStreamStartArgs }, result: null },
+    { id: 1, name: 'stream_start', delivery: 'reliable', idempotent: false, visibility: 'public', args: { fields: [{ name: 'stream_id' }, { name: 'seconds' }, { name: 'interval_ms' }, { name: 'max_frames' }, { name: 'to', members: CameraTarget }, { name: 'frame_size', members: CameraFrameSize }, { name: 'quality', range: [4, 63] }, { name: 'adapt' }], maxSize: 33, encode: encodeCameraStreamStartArgs, decode: decodeCameraStreamStartArgs }, result: null },
     { id: 2, name: 'stream_stop', delivery: 'reliable', idempotent: true, visibility: 'public', args: { fields: [{ name: 'stream_id' }], maxSize: 6, encode: encodeCameraStreamStopArgs, decode: decodeCameraStreamStopArgs }, result: null },
     { id: 3, name: 'set', delivery: 'reliable', idempotent: true, visibility: 'public', args: { fields: [{ name: 'frame_size', members: CameraFrameSize }, { name: 'quality', range: [4, 63] }, { name: 'vflip' }, { name: 'hmirror' }, { name: 'brightness', range: [-2, 2] }, { name: 'contrast', range: [-2, 2] }, { name: 'saturation', range: [-2, 2] }], maxSize: 19, encode: encodeCameraSetArgs, decode: decodeCameraSetArgs }, result: null },
     { id: 4, name: 'sd_list', delivery: 'reliable', idempotent: false, visibility: 'public', bulk: true, args: { fields: [{ name: 'from' }], maxSize: 6, encode: encodeCameraSdListArgs, decode: decodeCameraSdListArgs }, result: { fields: [{ name: 'recordings', json: CAMERA_RECORDING_JSON }, { name: 'next' }], maxSize: 1286, encode: encodeCameraSdListResult, decode: decodeCameraSdListResult } },
@@ -692,5 +775,7 @@ export const CAMERA_CAP: $.CapInfo = {
     { id: 4, name: 'streaming', codec: { fields: [{ name: 'streaming' }], maxSize: 2, encode: encodeCameraStreamingState, decode: decodeCameraStreamingState } },
     { id: 5, name: 'sd', codec: { fields: [{ name: 'sd', members: CameraCardState }], maxSize: 3, encode: encodeCameraSdState, decode: decodeCameraSdState } },
     { id: 6, name: 'sd_free_mb', codec: { fields: [{ name: 'sd_free_mb' }], maxSize: 6, encode: encodeCameraSdFreeMbState, decode: decodeCameraSdFreeMbState } },
+    { id: 7, name: 'access', codec: { fields: [{ name: 'access', members: CameraAccess }], maxSize: 3, encode: encodeCameraAccessState, decode: decodeCameraAccessState } },
+    { id: 8, name: 'less', codec: { fields: [{ name: 'less', members: CameraLess }], maxSize: 3, encode: encodeCameraLessState, decode: decodeCameraLessState } },
   ],
 };

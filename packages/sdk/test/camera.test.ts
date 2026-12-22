@@ -56,6 +56,8 @@ describe('parseJpegBlock (mjpg1, D10)', () => {
     const fromCard = parseJpegBlock(encodeJpegBlock({ seq: 0, index: 9, tUs: 1, width: 1600, height: 1200, quality: 4, frameSize: 'uxga', flags: JPEG_FLAG_FROM_CARD }, jpeg));
     expect(fromCard).toMatchObject({ index: 9, width: 1600, height: 1200, quality: 4, frameSize: 'uxga', flags: 1 });
     expect(parseJpegBlock(encodeJpegBlock({ seq: 0, index: 0, tUs: 0, width: 0, height: 0, quality: 0, frameSize: 9 }, jpeg)).frameSize).toBeNull();
-    expect(JPEG_FRAME_SIZES).toEqual(['qvga', 'vga', 'svga', 'xga', 'sxga', 'uxga']);
+    expect(JPEG_FRAME_SIZES).toEqual(['qvga', 'vga', 'svga', 'xga', 'sxga', 'uxga', 'hd', 'fhd']); // fr.camera's values, in their order
+    // A phone held upright: the size names the pixels, the block says how they lie.
+    expect(parseJpegBlock(encodeJpegBlock({ seq: 0, index: 0, tUs: 0, width: 720, height: 1280, quality: 12, frameSize: 'hd' }, jpeg))).toMatchObject({ width: 720, height: 1280, frameSize: 'hd' });
   });
 });

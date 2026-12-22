@@ -2,7 +2,7 @@
 //
 //   node tools/host-test.mjs --fleet                                   # once: builds build/host-fleet/fr_fleet
 //   pnpm -C packages/dashboard build                                   # or `vite build --watch` in another shell
-//   node --conditions=@fractonica/source tools/dash-dev.ts [--nodes 5] [--url-file <file>] [--camera [--no-card]] [--stepper] [--epaper]
+//   node --conditions=@fractonica/source tools/dash-dev.ts [--nodes 5] [--url-file <file>] [--camera [--no-card]] [--stepper] [--epaper] [--phone]
 //
 // It starts fr_fleet (tests/sim/lib/fleet.ts) with a few nodes, one of them on USB through the fleet's serial bridge
 // and one spare that is provisioned but never powered (so the registry shows an offline device), and a private hub
@@ -29,6 +29,10 @@
 // so display_image, display_text and the dashboard's e-paper block work without a board. SIGUSR1 also makes its next
 // refresh time out (refreshed ok false).
 //
+// --phone adds iphone, a fake phone (tools/fake-phone.ts, design phone-p1: two cameras and a microphone that stream),
+// tagged `app` as an app that paired is. What happens to a phone (its switches, a call, leaving the app, no network) is
+// done with a GET to the `phone` address it prints: /off/back, /open/back, /leave, /back, ….
+//
 // The stepper's and the e-paper's build manifests carry their pins as their profiles generate them (design wiring-w2
 // D1), so their Wiring pages read them from the build they run; the camera's manifest predates pins, so its Wiring
 // page reads its profile instead and says so.
@@ -51,6 +55,7 @@ import { type FakeCamera, startFakeCamera } from './fake-camera.ts';
 import { BUZZER_CONFIG, BUZZER_TRAITS } from './fake-buzzer.ts';
 import { BUZZ_CONFIG, HAPTIC_TRAITS, KICK_CONFIG, LIC_CONFIG, LIC_TRAITS } from './fake-haptic.ts';
 import { type FakePaper, PAPER_CONFIG, PAPER_TRAITS, startFakePaper } from './fake-epaper.ts';
+import { type FakePhoneHandle, startFakePhone } from './fake-phone.ts';
 import { C3S_STEPPER_CONFIG, type FakeStepper, startFakeStepper } from './fake-stepper.ts';
 
 const args = process.argv.slice(2);
@@ -64,10 +69,12 @@ const camera = args.includes('--camera');
 const noCard = args.includes('--no-card');
 const stepper = args.includes('--stepper');
 const epaper = args.includes('--epaper');
+const phone = args.includes('--phone');
 /** The fake boards' MACs: outside the fleet's simMac range. */
 const CAM_MAC = '02cafe000001';
 const STEP_MAC = '02cafe000002';
 const PAPER_MAC = '02cafe000003';
+const PHONE_MAC = '02cafe000004';
 const CAM_IMAGE = randomBytes(256);
 const STEP_IMAGE = randomBytes(256);
 const PAPER_IMAGE = randomBytes(256);
@@ -134,6 +141,7 @@ const hub = await startPrivateHub({
   devices: [
     ...spec.nodes.map((n) => ({ mac: n.mac, alias: n.alias, net: NET, profile: n.profile })),
     ...fakes.map((f) => ({ mac: f.mac, alias: f.alias, net: NET, profile: f.profile, board: f.board, chip: f.chip })),
+    ...(phone ? [{ mac: PHONE_MAC, alias: 'iphone', net: NET }] : []),
   ],
   images: fakes.map((f) => ({ image: f.image, raw: true, profile: f.profile, buildType: 'debug' as const, manifest: { board: f.board, target: f.chip } })),
   serialBridge: fleet.bridge,
@@ -187,6 +195,7 @@ function identity(mac: string) {
 let cam: FakeCamera | null = null;
 let motor: FakeStepper | null = null;
 let paper: FakePaper | null = null;
+let hand: FakePhoneHandle | null = null;
 try {
   if (camera) {
     giveManifestCaps(hub.home, 'e32a-cam', [
@@ -217,8 +226,14 @@ try {
     ]));
     paper = await startFakePaper({ ...identity(PAPER_MAC), hub: hub.node });
   }
+  if (phone) {
+    const row = hub.rows.get(PHONE_MAC)!;
+    hand = await startFakePhone({ mac: PHONE_MAC, addr: row.addr, net: row.net, alias: row.alias, aliasRev: row.alias_rev, epoch: row.epoch_floor + 1, hub: hub.node });
+    await hub.api.ok('device_update', { device: 'iphone', tag: '+app' });
+  }
 } catch (e) {
   await cam?.stop().catch(() => {});
+  await hand?.stop().catch(() => {});
   await fleet.quit().catch(() => {});
   await hub.stop().catch(() => {});
   rmSync(dir, { recursive: true, force: true });
@@ -227,7 +242,7 @@ try {
 if (urlFile) {
   writeFileSync(urlFile, `${hub.url}\n`);
 }
-console.log(JSON.stringify({ url: hub.url, home: hub.home, nodes: N, spare: alias(N), ...(camera ? { camera: 'cam-esp32' } : {}), ...(stepper ? { stepper: 'stepper-c3' } : {}), ...(epaper ? { epaper: 'paper-c6' } : {}) }));
+console.log(JSON.stringify({ url: hub.url, home: hub.home, nodes: N, spare: alias(N), ...(camera ? { camera: 'cam-esp32' } : {}), ...(stepper ? { stepper: 'stepper-c3' } : {}), ...(epaper ? { epaper: 'paper-c6' } : {}), ...(hand ? { phone: hand.control } : {}) }));
 
 let stopping = false;
 async function stop(): Promise<void> {
@@ -238,6 +253,7 @@ async function stop(): Promise<void> {
   await cam?.stop().catch(() => {});
   await motor?.stop().catch(() => {});
   await paper?.stop().catch(() => {});
+  await hand?.stop().catch(() => {});
   await fleet.quit().catch(() => {});
   await hub.stop().catch(() => {});
   rmSync(dir, { recursive: true, force: true });

@@ -75,6 +75,12 @@ namespace fr {
  * The core timer collects the end: the claim released, `monitoring` false, monitor_ended {reason, to_port, samples}
  * (samples: those handed to the output). While monitoring, `level` STATEs pause (the meter runs on: level_get
  * answers from it), so the board's own traffic stays at its heartbeat.
+ *
+ * fr.audio_in 1.2 (design phone-p1 D13, D16), a phone's microphone: the source's access() (fr/hal/access.hpp). off:
+ * stream_start, monitor_start and level_get are UNSUPPORTED, what runs ends stopped. taken: the starts are
+ * BUSY and a stream that runs ends interrupted (a monitor: stopped). Whoever changes it calls access_changed(), so `access`
+ * is reported before the stream's end. A source that is noticed() is never started by the service itself: no self-test
+ * at init, and selftest() answers the source's own. stop_here(): the person who holds the device ends the stream.
  */
 class AudioInService final : public cap::AudioIn, private audio::Worker
 {
@@ -117,6 +123,11 @@ public:
      */
     hal::Selftest selftest();
 
+    /** The source's access() changed: `access` is reported now, and what may not go on ends. Core task. */
+    void access_changed();
+    /** Ends the running stream, if any, for the person who holds the device. Core task. */
+    void stop_here();
+
     std::expected<cap::AudioInStreamStartResult, Err> stream_start(const cap::AudioInStreamStartArgs &args) override;
     Status stream_stop(const cap::AudioInStreamStopArgs &args) override;
     std::expected<cap::AudioInLevelGetResult, Err> level_get() override;
@@ -126,6 +137,8 @@ public:
     int16_t level() const override { return level_; }
     bool streaming() const override { return streaming_; }
     bool monitoring() const override { return monitoring_; }
+    /** As the hub was told, or is told next (tell_access). What a start asks is the source itself. */
+    cap::AudioInAccess access() const override { return access_; }
     cap::AudioInTraits traits() const override;
 
     /** DMA buffers' worth of frames the driver lost (put back as zeros) since init. */
@@ -149,6 +162,9 @@ private:
 
     void on_timer();
     void arm();
+    void tell_access();
+    /** OK while the source may be started, else what a start answers. */
+    Status may_start() const;
 
     // fr_audio
     void set_rate(uint32_t hz);
@@ -183,6 +199,7 @@ private:
     int16_t level_ = audio::kSilenceDbfsX10;
     uint32_t level_seen_ = 0;
     uint32_t idle_ticks_ = 0;
+    cap::AudioInAccess access_ = cap::AudioInAccess::open;
     char device_[13] = {};
 
     // ---- core -> tasks: the job, published by req_gen_ (release) ----

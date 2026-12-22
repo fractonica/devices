@@ -40,6 +40,10 @@ framesize_t to_framesize(hal::FrameSize s)
         return FRAMESIZE_SXGA;
     case hal::FrameSize::uxga:
         return FRAMESIZE_UXGA;
+    case hal::FrameSize::hd:
+        return FRAMESIZE_HD;
+    case hal::FrameSize::fhd:
+        return FRAMESIZE_FHD;
     }
     return FRAMESIZE_SVGA;
 }
@@ -47,7 +51,7 @@ framesize_t to_framesize(hal::FrameSize s)
 bool in_range(const hal::CameraSettings &s, hal::FrameSize max)
 {
     const auto level_ok = [](int8_t v) { return v >= -2 && v <= 2; };
-    return s.frame_size <= max && s.quality >= 4 && s.quality <= 63 && level_ok(s.brightness) && level_ok(s.contrast) &&
+    return hal::frame_pixels(s.frame_size) <= hal::frame_pixels(max) && s.quality >= 4 && s.quality <= 63 && level_ok(s.brightness) && level_ok(s.contrast) &&
            level_ok(s.saturation);
 }
 

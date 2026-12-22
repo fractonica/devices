@@ -260,6 +260,9 @@ struct Rig {
             if (done()) {
                 return true;
             }
+            if (i >= 200) {  // the hub is a thread: on a busy machine these steps are over before it had a turn
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
         }
         return false;
     }
@@ -293,7 +296,7 @@ End end_of(const RecordingSink::Emission &e)
     return {frt::field_u(e.bytes, 1), frt::field_u(e.bytes, 2), frt::field_u(e.bytes, 3), frt::field_u(e.bytes, 4),
             frt::field_u(e.bytes, 5)};
 }
-constexpr uint64_t kStopped = 0, kDone = 1, kNetLost = 2, kOverflow = 3;
+constexpr uint64_t kStopped = 0, kDone = 1, kNetLost = 2, kOverflow = 3, kError = 4, kInterrupted = 5;
 
 fr::cap::CameraStreamStartArgs start_args(uint32_t id, uint32_t max_frames, uint32_t interval_ms = 0,
                                           CameraTarget to = CameraTarget::hub, uint16_t seconds = 0)
@@ -799,7 +802,8 @@ TEST(camera_service_set_during_a_both_stream)
     rig.host.port = hub.port;
     REQUIRE(rig.svc.init(rig.core));
     REQUIRE(rig.svc.stream_start(start_args(50, 6, 20, CameraTarget::both)));
-    REQUIRE(rig.run([&] { return hub.blocks().size() >= 2; }, 100));
+    // Counted at the camera: the hub is a thread, and on a busy machine all six frames can pass before it runs.
+    REQUIRE(rig.run([&] { return rig.cam.grabs >= 2; }, 100));
     fr::cap::CameraSetArgs v{};
     v.has_frame_size = true;
     v.frame_size = CameraFrameSize::qvga;
@@ -1104,8 +1108,9 @@ TEST(camera_service_set_between_grabs_and_a_stream_s_own_settings)
     hub2.serve();
     rig.host.port = hub2.port;
     rig.sink.clear();
+    const auto grabs = rig.cam.grabs;
     REQUIRE(rig.svc.stream_start(start_args(32, 6, 20)));
-    REQUIRE(rig.run([&] { return hub2.blocks().size() >= 2; }, 100));
+    REQUIRE(rig.run([&] { return rig.cam.grabs >= grabs + 2; }, 100));
     fr::cap::CameraSetArgs v{};
     v.has_frame_size = true;
     v.frame_size = CameraFrameSize::vga;
@@ -1217,6 +1222,298 @@ TEST(camera_service_head_and_jpeg_dims)
     CHECK(!CameraService::jpeg_dims(not_jpeg, w, hh));
     const uint8_t soi_only[] = {0xFF, 0xD8, 0xFF, 0xD9};
     CHECK(!CameraService::jpeg_dims(soi_only, w, hh));
+}
+
+// ---- fr.camera 1.1 (design phone-p1): what a phone's camera adds ----
+
+TEST(camera_sizes_are_compared_by_their_pixels_and_may_be_turned)
+{
+    using fr::hal::FrameSize;
+    CHECK(fr::hal::frame_pixels(FrameSize::hd) < fr::hal::frame_pixels(FrameSize::sxga));
+    CHECK(fr::hal::frame_pixels(FrameSize::uxga) < fr::hal::frame_pixels(FrameSize::fhd));
+    // A board with uxga buffers takes hd (a larger number, a smaller picture) and refuses fhd.
+    Rig rig;
+    REQUIRE(rig.svc.init(rig.core));
+    fr::cap::CameraSetArgs s{};
+    s.has_frame_size = true;
+    s.frame_size = CameraFrameSize::hd;
+    CHECK(rig.svc.set(s).has_value());
+    s.frame_size = CameraFrameSize::fhd;
+    CHECK(rig.svc.set(s).error() == fr::Err::invalid_args);
+    auto a = start_args(80, 1);
+    a.has_frame_size = true;
+    a.frame_size = CameraFrameSize::fhd;
+    CHECK(rig.svc.stream_start(a).error() == fr::Err::invalid_args);
+
+    // 720 x 1280 is hd held upright: the head carries the picture's own sides and the size's number.
+    Hub hub;
+    hub.serve();
+    rig.host.port = hub.port;
+    rig.feeding = false;
+    REQUIRE(rig.svc.stream_start(start_args(81, 1)));
+    REQUIRE(rig.run([&] { return rig.cam.empty_grabs > 0; }, 200));
+    rig.cam.queue.push_back(std::make_unique<std::vector<uint8_t>>(frt::fake_jpeg(2000, 720, 1280, 1)));
+    REQUIRE(rig.run([&] { return !rig.events().empty(); }));
+    hub.join();
+    REQUIRE(hub.blocks().size() == 1);
+    CHECK_EQ(hub.blocks()[0].width, 720);
+    CHECK_EQ(hub.blocks()[0].height, 1280);
+    CHECK_EQ(hub.blocks()[0].frame_size, 6);
+}
+
+TEST(camera_handed_its_frames_is_asked_only_when_it_has_one)
+{
+    fr::cap::CameraConfig cfg{};
+    cfg.adapt = true;
+    Rig rig(cfg, false);
+    rig.cam.handed = rig.cam.counts = true;
+    REQUIRE(rig.svc.init(rig.core));
+    CHECK(rig.svc.traits().adapt);
+    CHECK(rig.cam.said.empty());  // nothing films before a stream
+    Hub hub;
+    hub.serve();
+    rig.host.port = hub.port;
+    rig.feeding = false;
+    REQUIRE(rig.svc.stream_start(start_args(90, 0)));
+    REQUIRE(rig.run([&] { return !rig.cam.said.empty(); }, 100));
+    rig.run([] { return false; }, 100);
+    CHECK_EQ(rig.cam.empty_grabs, 0u);  // no frame, no grab: the other streams of the task are not held back
+    CHECK_EQ(rig.svc.starved(), 0u);
+    rig.cam.frame(2000);
+    REQUIRE(rig.run([&] { return hub.blocks().size() == 1; }));
+    rig.svc.stop_here();  // STOP on the device
+    REQUIRE(rig.run([&] { return !rig.events().empty(); }));
+    hub.join();
+    CHECK_EQ(end_of(rig.events()[0]).reason, kStopped);
+    CHECK(rig.cam.said == (std::vector<bool>{true, false}));
+    CHECK(hub.ended);
+
+    // It has no flips and no levels to set.
+    fr::cap::CameraSetArgs s{};
+    s.has_vflip = true;
+    CHECK(rig.svc.set(s).error() == fr::Err::unsupported);
+
+    // None for kNoFrameMs: the program never started it.
+    Hub silent;
+    silent.serve();
+    rig.host.port = silent.port;
+    REQUIRE(rig.svc.stream_start(start_args(91, 0)));
+    REQUIRE(rig.run([&] { return rig.events().size() == 2; }, CameraService::kNoFrameMs / 10 + 200));
+    CHECK_EQ(end_of(rig.events()[1]).reason, kError);
+}
+
+TEST(camera_switched_off_or_taken_by_its_owner)
+{
+    Rig rig({}, false);
+    rig.cam.handed = true;
+    REQUIRE(rig.svc.init(rig.core));
+    Hub hub;
+    hub.serve();
+    rig.host.port = hub.port;
+    REQUIRE(rig.svc.stream_start(start_args(100, 0)));
+    REQUIRE(rig.run([&] { return hub.blocks().size() >= 2; }));
+
+    // The device needs its camera: the stream is interrupted, and until it is given back a start is BUSY.
+    rig.cam.may = fr::hal::Access::taken;
+    rig.svc.access_changed();
+    REQUIRE(rig.run([&] { return !rig.events().empty(); }));
+    hub.join();
+    CHECK(hub.ended);  // told, not torn off
+    CHECK_EQ(end_of(rig.events()[0]).reason, kInterrupted);
+    CHECK(rig.svc.stream_start(start_args(101, 0)).error() == fr::Err::busy);
+    CHECK(rig.props(fr::cap::Camera::kPropAccess) == (std::vector<uint64_t>{2}));
+
+    // Switched off: `access` is said before the stream that it stops has ended, and a start is UNSUPPORTED.
+    rig.cam.may = fr::hal::Access::open;
+    rig.svc.access_changed();
+    Hub second;
+    second.serve();
+    rig.host.port = second.port;
+    REQUIRE(rig.svc.stream_start(start_args(102, 0)));
+    REQUIRE(rig.run([&] { return second.blocks().size() >= 2; }));
+    rig.cam.may = fr::hal::Access::off;
+    rig.svc.access_changed();
+    CHECK(rig.props(fr::cap::Camera::kPropAccess) == (std::vector<uint64_t>{2, 0, 1}));
+    CHECK_EQ(rig.events().size(), size_t{1});
+    REQUIRE(rig.run([&] { return rig.events().size() == 2; }));
+    second.join();
+    CHECK_EQ(end_of(rig.events()[1]).reason, kStopped);
+    CHECK(rig.svc.access() == fr::cap::CameraAccess::off);
+    CHECK(rig.svc.stream_start(start_args(103, 0)).error() == fr::Err::unsupported);
+    rig.cam.may = fr::hal::Access::open;  // nobody said so: the timer finds it
+    REQUIRE(rig.run([&] { return rig.props(fr::cap::Camera::kPropAccess).size() == 4; }, 200));
+}
+
+TEST(camera_that_starts_off_and_is_switched_on_at_once)
+{
+    // Every switch of a phone starts off, and the hub hears of it when the link comes up (report_all). What follows is
+    // said from there on, also in the first second, before the timer looked once.
+    const auto first_second = [](fr::hal::Access from, fr::hal::Access to) {
+        Rig rig({}, false);
+        rig.cam.handed = true;
+        rig.cam.may = from;
+        CHECK(rig.svc.init(rig.core).has_value());
+        rig.svc.report_all();
+        rig.cam.may = to;
+        rig.svc.access_changed();
+        return rig.props(fr::cap::Camera::kPropAccess);
+    };
+    CHECK(first_second(fr::hal::Access::off, fr::hal::Access::open) == (std::vector<uint64_t>{1, 0}));
+    CHECK(first_second(fr::hal::Access::taken, fr::hal::Access::open) == (std::vector<uint64_t>{2, 0}));
+    CHECK(first_second(fr::hal::Access::off, fr::hal::Access::taken) == (std::vector<uint64_t>{1, 2}));
+
+    // Switched on and off again around the link's report: the hub ends with what is so.
+    Rig rig({}, false);
+    rig.cam.handed = true;
+    rig.cam.may = fr::hal::Access::off;
+    REQUIRE(rig.svc.init(rig.core));
+    rig.cam.may = fr::hal::Access::open;
+    rig.svc.report_all();
+    rig.cam.may = fr::hal::Access::off;
+    rig.svc.access_changed();
+    REQUIRE(!rig.props(fr::cap::Camera::kPropAccess).empty());
+    CHECK_EQ(rig.props(fr::cap::Camera::kPropAccess).back(), uint64_t{1});
+}
+
+/** A path that takes `takes` of the 30 frames a camera makes in a second: seconds of it, told to the pace. */
+struct Path {
+    fr::CameraPace pace;
+    fr::TimeUs now = 1'000'000;
+    uint32_t made = 0;
+    uint32_t fps = 30;
+
+    void second(uint32_t takes, bool hot = false)
+    {
+        const uint32_t makes = pace.less_of({}).max_fps != 0 ? pace.less_of({}).max_fps : fps;
+        const uint32_t n = std::min(takes, makes);
+        for (uint32_t i = 1; i <= n; ++i) {
+            pace.frame(made + makes * i / n, now + 1'000'000LL * i / n, hot);
+        }
+        made += makes;
+        now += 1'000'000;
+    }
+    void seconds(int n, uint32_t takes, bool hot = false)
+    {
+        while (n-- > 0) {
+            second(takes, hot);
+        }
+    }
+};
+
+TEST(camera_pace_asks_for_less_on_a_slow_path_and_climbs_back)
+{
+    using fr::cap::CameraLess;
+    Path p;
+    p.pace.begin(true);
+    p.seconds(60, 30);
+    CHECK_EQ(p.pace.level(), 0);
+    CHECK(p.pace.why() == CameraLess::none);
+    // One bad second in five is a Wi-Fi that stands still at times: nothing changes.
+    for (int i = 0; i < 10; ++i) {
+        p.second(18);
+        p.seconds(4, 30);
+    }
+    CHECK_EQ(p.pace.level(), 0);
+
+    // A path for 20 of 30: quality first, then the rate, which it can take.
+    p.seconds(12, 20);
+    CHECK_EQ(p.pace.level(), 3);
+    CHECK(p.pace.why() == CameraLess::network);
+    fr::hal::CameraSettings asked{};
+    asked.quality = 12;
+    CHECK_EQ(p.pace.less_of(asked).quality, 26);
+    CHECK_EQ(p.pace.less_of(asked).max_fps, 15);
+    CHECK(!p.pace.less_of(asked).half);
+
+    // It stays slow: a climb is tried, fails, and the next one waits longer each time.
+    const auto climbs = [&](int s) {
+        int n = 0;
+        for (int i = 0; i < s; ++i) {
+            const uint8_t was = p.pace.level();
+            p.second(20);
+            n += p.pace.level() < was ? 1 : 0;
+        }
+        return n;
+    };
+    const int early = climbs(60);
+    const int late = climbs(60);
+    CHECK(early >= 2);
+    CHECK(late <= 1);
+    // The path is free again: back to what was asked for.
+    p.seconds(400, 30);
+    CHECK_EQ(p.pace.level(), 0);
+
+    // Hardly anything goes: down to the last level in a few seconds, and no further.
+    p.seconds(12, 3);
+    CHECK_EQ(p.pace.level(), fr::CameraPace::kLevels - 1);
+    CHECK(p.pace.less_of(asked).half);
+    CHECK_EQ(p.pace.less_of(asked).max_fps, 8);
+}
+
+TEST(camera_pace_heat_and_streams_that_keep_what_they_asked_for)
+{
+    using fr::cap::CameraLess;
+    Path p;
+    p.pace.begin(true);
+    p.seconds(3, 30);
+    p.second(30, true);
+    CHECK_EQ(p.pace.level(), fr::CameraPace::kHotLevel);
+    CHECK(p.pace.why() == CameraLess::heat);
+    p.seconds(60, 30, true);
+    CHECK_EQ(p.pace.level(), fr::CameraPace::kHotLevel);  // no climb while it is warm
+    p.seconds(9, 30);
+    CHECK_EQ(p.pace.level(), fr::CameraPace::kHotLevel - 1);
+    CHECK(p.pace.why() == CameraLess::heat);
+    p.seconds(60, 30);
+    CHECK_EQ(p.pace.level(), 0);
+
+    // Off, or a source that does not count its frames: never.
+    p.pace.begin(false);
+    p.seconds(20, 3, true);
+    CHECK_EQ(p.pace.level(), 0);
+    p.pace.begin(true);
+    for (int i = 0; i < 100; ++i) {
+        p.pace.frame(0, p.now += 200'000, false);
+    }
+    CHECK_EQ(p.pace.level(), 0);
+}
+
+TEST(camera_stream_says_that_it_gives_less)
+{
+    fr::cap::CameraConfig cfg{};
+    cfg.adapt = true;
+    Rig rig(cfg, false);
+    rig.cam.handed = rig.cam.counts = true;
+    REQUIRE(rig.svc.init(rig.core));
+    rig.svc.set_hot(true);
+    Hub hub;
+    hub.serve();
+    rig.host.port = hub.port;
+    REQUIRE(rig.svc.stream_start(start_args(120, 0)));
+    REQUIRE(rig.run([&] { return rig.svc.less() == fr::cap::CameraLess::heat; }, 400));
+    REQUIRE(rig.run([&] { return rig.cam.applied.max_fps == 15; }, 400));
+    CHECK_EQ(rig.cam.applied.quality, 26);
+    REQUIRE(rig.svc.stream_stop({.stream_id = 120}));
+    REQUIRE(rig.run([&] { return !rig.events().empty(); }));
+    hub.join();
+    // Its end takes it back: the next stream starts from what was asked for, and `less` is none again.
+    CHECK(rig.props(fr::cap::Camera::kPropLess) == (std::vector<uint64_t>{2, 0}));
+    REQUIRE(rig.run([&] { return rig.cam.applied.max_fps == 0 && rig.cam.applied.quality == 12; }, 400));
+
+    // `adapt` false keeps the settings asked for, however it goes.
+    Hub second;
+    second.serve();
+    rig.host.port = second.port;
+    auto a = start_args(121, 0);
+    a.has_adapt = true;
+    a.adapt = false;
+    REQUIRE(rig.svc.stream_start(a));
+    REQUIRE(rig.run([&] { return second.blocks().size() >= 20; }));
+    CHECK_EQ(rig.cam.applied.quality, 12);
+    CHECK(rig.svc.less() == fr::cap::CameraLess::none);
+    rig.svc.stop_here();
+    REQUIRE(rig.run([&] { return rig.events().size() == 2; }));
+    second.join();
 }
 
 }  // namespace

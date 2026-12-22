@@ -540,7 +540,10 @@ export interface AppServer extends HubPart, WebRoutes {
 }
 
 /** `/ws`, the dashboard's `fr-ws/1` socket (design c6 D6; stream S2, web/ws.ts): started right after the AppServer (D7). */
-export interface WsServer extends HubPart, WebRoutes {}
+export interface WsServer extends HubPart, WebRoutes {
+  /** The sockets with a subscription that names this event type itself (not by a glob): who waits for it. */
+  listeners?(type: string): number;
+}
 
 /** hub_status.dashboard: where the dashboard is served, whether its dist exists, whether it is older than its sources. */
 export interface DashboardStatus {

@@ -65,8 +65,8 @@ export interface StreamTicket {
   /** Resolves once, when the stream ended (or the id was revoked unclaimed). */
   readonly ended: Promise<StreamEnd>;
   readonly claimed: boolean;
-  /** Ends it now: an unclaimed id is revoked (later POSTs 404); a running POST is cut. */
-  stop(reason: Exclude<StreamEndReason, 'done' | 'net_lost' | 'error'>): void;
+  /** Ends it now: an unclaimed id is revoked (later POSTs 404); a running POST is cut. `net_lost`: its device was let go. */
+  stop(reason: Exclude<StreamEndReason, 'done' | 'error'>): void;
 }
 
 export interface StreamRoutesCounters {
@@ -243,7 +243,7 @@ class TicketImpl implements StreamTicket {
     this.ended = new Promise((r) => (this.#resolve = r));
   }
 
-  stop(reason: Exclude<StreamEndReason, 'done' | 'net_lost' | 'error'>): void {
+  stop(reason: Exclude<StreamEndReason, 'done' | 'error'>): void {
     this.#end(reason);
   }
 

@@ -1,30 +1,32 @@
 // The live side of the generic streams (design csi-c1 D12, D13, §12; camera-c1 D12; stream H): which stream runs on
 // which (device, instance), its counters, and the `/app/stream` sockets subscribed to it, whatever its kind (csi
-// blocks of fr.csi, jpeg frames of fr.camera). The stream jobs (csi/ops.ts, camera/ops.ts) register their stream here
+// blocks of fr.csi, jpeg frames of fr.camera, sound of fr.audio_in). The stream jobs (csi/ops.ts, camera/ops.ts,
+// audio/record.ts) register their stream here
 // and hand each block over; sockets (apps/stream.ts) subscribe per (device, instance) and get the stream that runs
 // now, every block of it, its start and end. A stream an app began (`start` in its hello) is stopped when the last
 // socket that asked for `start` leaves. A stream that is ending (`stopping`: its last starter left, or its job is
 // stopping it) is not one to join for a `start`: the socket waits (afterEnd) and begins a new stream once it ended.
 // One registry per hub, keyed by its event bus.
 
+import { FrError } from '@fractonica/protocol';
 import type { StreamEndedFrame, StreamInfo } from '@fractonica/sdk/wire';
 
 import type { Device, Events, HubContext } from '../context.ts';
 
-/** What every sink counts, whatever the kind: `records` are csi records or jpeg frames, `bytes` the blocks' payload. */
+/** What every sink counts, whatever the kind: `records` are csi records, jpeg frames or audio samples, `bytes` the blocks' payload. */
 export interface StreamCounts {
   records: number;
   /** Records (frames) the board dropped: jumps of first_index (index), counted, never filled. */
   dropped: number;
   blocks: number;
-  /** csi: block bytes; jpeg: JPEG bytes. */
+  /** csi: block bytes; jpeg: JPEG bytes; audio: PCM bytes. */
   bytes: number;
   /** Date.now() of the first block, null before it. */
   firstAt: number | null;
   lastAt: number | null;
 }
 
-/** One subscriber (an /app/stream socket). */
+/** One subscriber: an /app/stream socket, or a job that takes a photo or a recording from a stream somebody watches. */
 export interface StreamSubscriber {
   /** A stream began on its instance (also for one registered while it waited). */
   started(info: StreamInfo): void;
@@ -60,6 +62,8 @@ export interface LiveStream {
   live: boolean;
   /** Ends the stream (its job sends stream_stop): the last starter of an app's stream left. */
   stop(): void;
+  /** Ends the stream here and now, whatever its device does: nothing more of it is taken. What came is kept. */
+  cut(): void;
   /** Gaps of subscribers that have left (the status ops' `gaps` add the present ones'). */
   pastGaps: number;
   /** It is ending (its last starter left, or its job is stopping it): a `start` waits for its end, then begins anew. */
@@ -170,6 +174,16 @@ export class LiveStreams {
     }
   }
 
+  /** The device is let go (an app that was unpaired): none of its streams takes another block. */
+  cut(device: string): void {
+    for (const s of this.all()) {
+      if (s.device === device) {
+        s.stopping = true;
+        s.cut();
+      }
+    }
+  }
+
   /** `fn` runs once the instance's stream ended (at once when none runs). */
   afterEnd(device: string, instance: string, fn: () => void): void {
     const k = key(device, instance);
@@ -223,6 +237,13 @@ export class LiveStreams {
       }
     };
   }
+}
+
+/** One stream per instance: the refusal of a second, naming what runs and how to end it. */
+export function streamBusy(s: LiveStream): FrError {
+  return new FrError('DEVICE_BUSY', `${s.alias} ${s.instance} is streaming already (stream ${s.info.stream_id}${s.jobId ? `, job ${s.jobId}` : ''}${viaText(s)}): one stream per instance`, {
+    ...(s.jobId ? { remediation: [{ tool: 'job_cancel', args: { job_id: s.jobId }, cli: `fr jobs cancel ${s.jobId}` }] } : {}),
+  });
 }
 
 /** " for a client of hub X" when a stream is one another hub's client began: what DEVICE_BUSY and the status ops say of it. */

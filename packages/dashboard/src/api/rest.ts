@@ -42,6 +42,17 @@ export class OpError extends Error {
   }
 }
 
+/** Any failure as an OpError: a thrown one, or a failed job's `error` ({code, message, …}). */
+export function asOpError(err: unknown): OpError {
+  if (err instanceof OpError) {
+    return err;
+  }
+  const e = err as { code?: unknown; message?: unknown } | null | undefined;
+  return typeof e?.code === 'string' && typeof e.message === 'string' && !(err instanceof Error)
+    ? new OpError(err as ToolError)
+    : new OpError({ code: 'INTERNAL', message: err instanceof Error ? err.message : String(err), retryable: false });
+}
+
 /** The hub does not have this op (a hub of another version answers `NOT_FOUND unknown op <name>`). */
 export function opMissing(err: unknown): boolean {
   return err instanceof OpError && err.code === 'NOT_FOUND' && err.message.startsWith('unknown op ');

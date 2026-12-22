@@ -1801,7 +1801,7 @@ describe('A2: adc_audio, the ADC1 unit in continuous mode, and the RF detector o
       name: 'rf',
       port: 5,
       cap_id: 0x0007,
-      version: '1.1',
+      version: '1.2',
       config: { sample_hz: 16000, gain_db: 24, hpf_hz: 20, level_hz: 5 },
       traits: { max_sample_hz: 48000, bits: 12 },
     });
@@ -2104,8 +2104,8 @@ describe('CAM-1: the esp32 target, aithinker-esp32-cam and e32a-cam (design came
     ]);
     expect(r.manifest.caps.some((c) => c.cap === 'fr.button')).toBe(false);
     const cam = r.manifest.caps[2];
-    expect(cam.config).toEqual({ frame_size: 'svga', max_frame_size: 'uxga', quality: 12, fb_count: 2, vflip: false, hmirror: false, brightness: 0, contrast: 0, saturation: 0, xclk_hz: 20_000_000, sd: true });
-    expect(cam.traits).toEqual({ sensor: 1, max_frame_size: 'uxga' });
+    expect(cam.config).toEqual({ frame_size: 'svga', max_frame_size: 'uxga', quality: 12, fb_count: 2, vflip: false, hmirror: false, brightness: 0, contrast: 0, saturation: 0, xclk_hz: 20_000_000, sd: true, adapt: false });
+    expect(cam.traits).toEqual({ sensor: 1, max_frame_size: 'uxga', adapt: false });
     expect(cam.store).toEqual({ driver: 'sdmmc_card', bind: 'sd_cards.card' });
     expect(r.manifest.caps[0].store).toBeUndefined();
     expect(r.instances.cam).toEqual({

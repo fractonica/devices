@@ -13,6 +13,7 @@
 #include "fr/core/core.hpp"
 #include "fr/hal/block_store.hpp"
 #include "fr/hal/camera.hpp"
+#include "fr/services/camera_pace.hpp"
 #include "fr/stream/stream.hpp"
 
 namespace fr::ota {
@@ -76,6 +77,18 @@ namespace fr {
  * sd_delete answer UNSUPPORTED without a mounted card; sd_list pages through the cache (64 a page, BULK); sd_fetch is
  * BUSY while a stream runs or a delete is pending and NOT_FOUND for a recording not in the cache; sd_delete is BUSY
  * for the recording a stream writes or reads and while a delete is pending.
+ *
+ * fr.camera 1.1 (design phone-p1), what a phone's camera adds. A board's driver leaves all of it at the defaults of
+ * hal::Camera, and nothing above changes for it:
+ *   - The driver's access() (fr/hal/access.hpp), as the property `access`. off: stream_start is UNSUPPORTED, a running
+ *     stream ends stopped. taken: stream_start is BUSY, a running stream ends interrupted. Whoever changes it calls
+ *     access_changed(), so `access` is reported before the stream's end; the timer finds it by itself within kFpsWindowMs.
+ *   - A source that is handed its frames (hal::Camera::ready) is only asked for one when it has it, so its stream never
+ *     holds another one back.
+ *   - A stream asks for less by itself (config `adapt`, the trait, stream_start's `adapt`; `to` hub only) when the source
+ *     counts its frames (hal::Frame::made): CameraPace (camera_pace.hpp) decides, apply_settings() carries it out, and
+ *     `less` says why. set_hot(true) is the device saying that it is too warm for more.
+ *   - stop_here(): the person who holds the device stops the stream (end reason stopped, as stream_stop's).
  */
 class CameraService final : public cap::Camera, private stream::Worker
 {
@@ -88,6 +101,13 @@ public:
 
     Status init(Core &core);
     hal::Selftest selftest();
+
+    /** The driver's access() changed: `access` is reported now, and a stream that may not go on ends. Core task. */
+    void access_changed();
+    /** Ends the running stream, if any, for the person who holds the device. Core task. */
+    void stop_here();
+    /** The device is too warm for the streams it runs (true), or no longer. Any task. */
+    void set_hot(bool hot) { hot_.store(hot, std::memory_order_relaxed); }
 
     /** The mjpg1 block head (design camera-c1 D10): seq, index, t_us, width, height, quality, frame_size, flags, len. */
     static constexpr size_t kHeadBytes = 24;
@@ -127,6 +147,9 @@ public:
     bool streaming() const override { return streaming_; }
     cap::CameraCardState sd() const override;
     uint32_t sd_free_mb() const override;
+    /** As the hub was told, or is told next (tell_access). What a start asks is the camera itself. */
+    cap::CameraAccess access() const override { return access_; }
+    cap::CameraLess less() const override { return less_; }
     cap::CameraTraits traits() const override;
 
     /** The card the profile wired (nullptr: none); tests and the glue read it. */
@@ -166,7 +189,8 @@ private:
     void arm();
     void publish_settings();
     Status begin_job(To to, uint32_t stream_id, uint16_t seconds, uint32_t interval_ms, uint32_t max_frames,
-                     uint8_t frame_size, uint8_t quality, uint32_t recording, uint32_t from_frame);
+                     uint8_t frame_size, uint8_t quality, uint32_t recording, uint32_t from_frame, bool adapt = false);
+    void tell_access();
     /** The cache holds `id`. Core task (a short lock). */
     bool cached(uint32_t id);
 
@@ -207,6 +231,8 @@ private:
     hal::CameraSettings settings_{};
     uint8_t sd_reported_ = 0xFF;
     uint32_t sd_free_reported_ = UINT32_MAX;
+    cap::CameraAccess access_ = cap::CameraAccess::open;
+    cap::CameraLess less_ = cap::CameraLess::none;
     TimeUs fps_at_ = 0;
     uint32_t fps_frames_ = 0;
     char device_[13] = {};
@@ -221,6 +247,7 @@ private:
     std::atomic<uint8_t> req_quality_{0};        // 0: the kept one
     std::atomic<uint32_t> req_recording_{0};
     std::atomic<uint32_t> req_from_frame_{0};
+    std::atomic<bool> req_adapt_{false};
     std::atomic<uint32_t> req_ip_{0};  // 0: no endpoint
     std::atomic<uint32_t> req_port_{0};
     std::atomic<uint32_t> req_gen_{0};
@@ -228,6 +255,8 @@ private:
     std::atomic<uint64_t> kept_{0};
     std::atomic<uint32_t> del_id_{0};       // the recording sd_delete queued (written before del_busy_'s release)
     std::atomic<bool> del_busy_{false};     // set by sd_delete (release), cleared by fr_stream when done (release)
+
+    std::atomic<bool> hot_{false};          // set_hot(): any task -> fr_stream
 
     // ---- fr_stream -> core: published by end_gen_ (release), the counters relaxed ----
     std::atomic<uint8_t> end_reason_{0};
@@ -239,6 +268,7 @@ private:
     std::atomic<uint32_t> last_bytes_a_{0};
     std::atomic<int> last_status_{0};
     std::atomic<uint32_t> hub_frames_{0};
+    std::atomic<uint8_t> less_a_{0};    // what `less` says of the running stream
     std::atomic<uint32_t> starved_{0};  // grabs that brought nothing, since boot (starved())
 
     // ---- the list cache: fr_stream writes, the core reads, both under cache_lock_ (audio::Rt's mutex) ----
@@ -253,6 +283,8 @@ private:
     uint8_t set_fails_ = 0;  // passes in a row the sensor refused the wanted settings
     uint8_t override_frame_size_ = 0xFF;
     uint8_t override_quality_ = 0;
+    CameraPace pace_{};
+    bool cam_on_ = false;  // hal::Camera::streaming(true) was said
     uint32_t seq_ = 0;       // chunks sent
     uint32_t index_ = 0;     // the next frame's index (dropped ones counted)
     uint32_t dropped_ = 0;

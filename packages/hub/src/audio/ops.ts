@@ -1,10 +1,11 @@
 // Audio op handlers (packages/protocol/src/ops/audio.ts; design audio-a1 D8, stream H), spread into HANDLERS
 // (packages/hub/src/ops.ts):
-// - audio_record (job): issues a stream id (streams.ts), sends fr.audio_in stream_start, and the board POSTs its
-//   blocks to the node HTTP listener, written to a WAV under FR_HOME as they come (wav.ts). It ends on the zero chunk
-//   or the board's stream_ended, whichever comes first (the other gets a grace), or at seconds + 10 s (then
-//   stream_stop). The figures are the WAV's (samples, silence written for dropped blocks, peak, RMS, clipping), the
-//   reason the board's (`timeout` when no stream_ended came).
+// - audio_record (job; record.ts, with the live sound of /app/stream): issues a stream id (streams.ts), sends
+//   fr.audio_in stream_start, and the board POSTs its blocks to the node HTTP listener, written to a WAV under FR_HOME
+//   as they come (wav.ts). It ends on the zero chunk or the board's stream_ended, whichever comes first (the other gets
+//   a grace), or at seconds + 10 s (then stream_stop). The figures are the WAV's (samples, silence written for dropped
+//   blocks, peak, RMS, clipping), the reason the board's (`timeout` when no stream_ended came). While somebody listens
+//   to the instance the recording is taken from that stream.
 // - audio_play (job): a file is checked from its headers (a regular file, at most 2 GiB and 600 s), then read (any
 //   WAV wav.ts takes), mixed to mono and resampled to the instance's configured rate, issued as a play id and pulled
 //   by the board's GET after fr.audio_out play; a tone is the board's own `tone`. Both wait for play_done (or its
@@ -19,165 +20,51 @@
 // The instance defaults to the device's first of the capability. A record and a play run on separate locks (one per
 // instance), so a board can play a tone while it records it (T-AUDIO's loopback).
 
-import { mkdirSync, type Stats, statSync } from 'node:fs';
-import { dirname, isAbsolute, resolve } from 'node:path';
+import { type Stats, statSync } from 'node:fs';
+import { isAbsolute, resolve } from 'node:path';
 
 import {
   AUDIO_RECORD_MAX_S,
-  type AudioInEndReason,
   type AudioLevel,
   type AudioMonitor,
   type AudioMonitorEndReason,
   type AudioOpName,
   type AudioOutEndReason,
   type AudioPlay,
-  type AudioRecord,
   FrError,
-  type ManifestCap,
   MAX_WAIT_S,
 } from '@fractonica/protocol';
-import { AUDIO_IN_CONFIG_DEFAULTS, AUDIO_OUT_CONFIG_DEFAULTS } from '@fractonica/protocol/gen';
 import { paths } from '@fractonica/host';
 
-import { manifestCapsByFwPrefix } from '../artifacts.ts';
 import type { Device, Handler, HubContext, HubEvent, OpInput } from '../context.ts';
-import { underHome } from '../display/ops.ts';
 import type { JobCtx } from '../jobs.ts';
 import { readLockPid } from '../lock.ts';
-import { resolveOne } from '../registry/hub.ts';
-import { nowUs } from '../ring.ts';
 import type { PortCap } from '../router/caps.ts';
 import { diagOverLink } from '../router/diag.ts';
-import { routerInfo } from '../router/index.ts';
-import { type CommandOutcome, instancesOf, sendCommandTo } from '../router/ops.ts';
-import type { AudioStreams, RecordEnd } from './streams.ts';
+import { sendCommandTo } from '../router/ops.ts';
+import {
+  AUDIO_CMD_TIMEOUT_MS,
+  AUDIO_DEADLINE_SLACK_MS,
+  audioInstance,
+  commandFailed,
+  configRate,
+  EVENT_GRACE_MS,
+  manifestCap,
+  nextCapEvent,
+  onlineDevice,
+  publish,
+  round3,
+  sleep,
+  startFailed,
+  streamsOf,
+  ticker,
+  within,
+} from './common.ts';
+import { checkWavOut, recordJob } from './record.ts';
+import type { AudioStreams } from './streams.ts';
 import { probeWav, readWav, sweepWavTemps, toBoardPcm, WavError, type WavLayout } from './wav.ts';
-import { guarded } from '../crash.ts';
 
-/** A command's RESULT (stream_start, play, tone, set_volume, stop). */
-export const AUDIO_CMD_TIMEOUT_MS = 5000;
-/** Past a stream's own length, how long the hub waits for its end (D8: seconds + 10 s). */
-export const AUDIO_DEADLINE_SLACK_MS = 10_000;
-/** After the zero chunk, how long stream_ended may take; after stream_ended, how long the POST's end may take. */
-const EVENT_GRACE_MS = 2000;
-const POST_GRACE_MS = 5000;
-
-type AudioCap = 'fr.audio_in' | 'fr.audio_out';
-
-/** Resolves after `ms`, or once `signal` aborts (at once when it already has). */
-export const sleep = (ms: number, signal?: AbortSignal) =>
-  new Promise<void>((res) => {
-    if (signal?.aborted) {
-      return res();
-    }
-    const t = setTimeout(res, ms);
-    signal?.addEventListener('abort', () => (clearTimeout(t), res()), { once: true });
-  });
-
-/** The audio streams of the node HTTP listener; CAPABILITY_UNSUPPORTED when it is not running. */
-function streamsOf(hub: HubContext): AudioStreams {
-  const streams = hub.ota?.audio?.();
-  if (!streams || hub.ota.httpPort() === null) {
-    const why = hub.ota?.listenError();
-    throw new FrError('CAPABILITY_UNSUPPORTED', `the hub's node HTTP listener is not running${why ? ` (${why})` : ''}: audio streams ride it, never the hub link (design audio-a1 D3)`, {
-      remediation: [{ tool: 'hub_status', cli: 'fr hub status' }],
-    });
-  }
-  return streams;
-}
-
-/** The device's `name` instance (checked to be `cap`), else its first `cap` instance. */
-function audioInstance(hub: HubContext, dev: Device, cap: AudioCap, name: string | undefined): PortCap {
-  const instances = instancesOf(hub, dev);
-  const names = instances ? instances.map((c) => `${c.name} (${c.cap})`).join(', ') || 'none' : 'unknown: no manifest or descriptor for its firmware';
-  const inst = name === undefined ? instances?.find((c) => c.cap === cap) : instances?.find((c) => c.name === name);
-  if (!inst) {
-    throw new FrError(name === undefined ? 'CAPABILITY_UNSUPPORTED' : 'NOT_FOUND', name === undefined ? `${dev.alias} has no ${cap} instance (instances: ${names})` : `${dev.alias} has no instance ${name} (instances: ${names})`, {
-      remediation: [{ tool: 'capability_list', args: { device: dev.alias }, cli: `fr caps ls --device ${dev.alias}` }],
-    });
-  }
-  if (inst.cap !== cap) {
-    throw new FrError('INVALID_ARGS', `${dev.alias} ${inst.name} is ${inst.cap}, not ${cap}`);
-  }
-  return inst;
-}
-
-/** The instance in its running firmware's manifest (its driver and config), or undefined without one. */
-function manifestCap(hub: HubContext, dev: Device, inst: PortCap): ManifestCap | undefined {
-  const fw = routerInfo(hub.router, dev.device_id)?.fw_id_prefix ?? dev.fw_id;
-  try {
-    return fw ? manifestCapsByFwPrefix(hub.db, fw)?.find((c) => c.name === inst.name) : undefined;
-  } catch {
-    return undefined; // no (readable) manifest for that firmware
-  }
-}
-
-/** The instance's configured sample_hz: its running firmware's manifest config, else the capability default. */
-function configRate(hub: HubContext, dev: Device, inst: PortCap): number {
-  const hz = manifestCap(hub, dev, inst)?.config?.sample_hz;
-  return typeof hz === 'number' ? hz : inst.cap === 'fr.audio_in' ? AUDIO_IN_CONFIG_DEFAULTS.sample_hz : AUDIO_OUT_CONFIG_DEFAULTS.sample_hz;
-}
-
-/** The one device, online (a stream needs its link). */
-export function onlineDevice(hub: HubContext, selector: string): Device {
-  const dev = resolveOne(hub, selector);
-  const p = hub.router.presence(dev.device_id);
-  if (p !== 'online' && p !== 'suspect') {
-    throw new FrError('DEVICE_OFFLINE', `${dev.alias} is ${p}`, { remediation: [{ tool: 'wait_for_device', args: { selector: dev.alias, state: 'online' } }] });
-  }
-  return dev;
-}
-
-/** A command that did not answer OK, as the op's error. */
-export function commandFailed(dev: Device, what: string, o: CommandOutcome): FrError {
-  const code =
-    o.status === 'busy'
-      ? 'DEVICE_BUSY'
-      : o.status === 'offline'
-        ? 'DEVICE_OFFLINE'
-        : o.status === 'timeout'
-          ? 'TIMEOUT'
-          : o.status === 'invalid_args'
-            ? 'INVALID_ARGS'
-            : o.status === 'not_found'
-              ? 'NOT_FOUND'
-              : o.status === 'unsupported'
-                ? 'CAPABILITY_UNSUPPORTED'
-                : o.status === 'injection_disabled'
-                  ? 'INJECTION_DISABLED'
-                  : 'DELIVERY_FAILED';
-  const busy = o.status === 'busy' ? ': another stream runs on it (one at a time)' : '';
-  return new FrError(code, `${dev.alias} ${what}: ${o.error ?? o.status}${busy}`, { details: { status: o.status, ...(o.details ? o.details : {}) } });
-}
-
-/** The first `<instance>.<member>` event of `dev` matching `pred`, from now on; off() stops listening. */
-export function nextCapEvent(hub: HubContext, dev: Device, type: string, pred: (f: Record<string, unknown>, e: HubEvent) => boolean): { event: Promise<HubEvent>; off: () => void } {
-  let resolveFn!: (e: HubEvent) => void;
-  const event = new Promise<HubEvent>((r) => (resolveFn = r));
-  const off = hub.events.subscribe((e) => {
-    if (e.device === dev.device_id && e.type === type && e.part === 'event' && pred(e.fields ?? {}, e)) {
-      off();
-      resolveFn(e);
-    }
-  });
-  return { event, off };
-}
-
-/** `p`'s value, or undefined after `ms` (or once `signal` aborts: at once when it already has). */
-export async function within<T>(p: Promise<T>, ms: number, signal?: AbortSignal): Promise<T | undefined> {
-  if (signal?.aborted) {
-    return undefined;
-  }
-  const ac = new AbortController();
-  const stop = () => ac.abort();
-  signal?.addEventListener('abort', stop, { once: true });
-  try {
-    return await Promise.race([p, sleep(ms, ac.signal).then(() => undefined)]);
-  } finally {
-    ac.abort();
-    signal?.removeEventListener('abort', stop);
-  }
-}
+export { AUDIO_CMD_TIMEOUT_MS, AUDIO_DEADLINE_SLACK_MS, commandFailed, nextCapEvent, onlineDevice, sleep, startFailed, within } from './common.ts';
 
 /**
  * Removes the WAV temp files a hub killed mid-recording left beside its `out` (anywhere under FR_HOME, where every
@@ -186,154 +73,6 @@ export async function within<T>(p: Promise<T>, ms: number, signal?: AbortSignal)
  */
 export function sweepAudioTempsAtStart(): string[] {
   return readLockPid(paths.lock()) === process.pid ? sweepWavTemps(paths.home()) : [];
-}
-
-function publish(hub: HubContext, dev: Device, type: 'audio.stream_started' | 'audio.stream_ended', fields: Record<string, unknown>): void {
-  hub.events.publish({ type, device: dev.device_id, alias: dev.alias, t_hub_us: nowUs(), fields });
-}
-
-/** Ticks the job's progress once a second over `ms`; returns the stop. */
-function ticker(ctx: JobCtx, ms: number, what: string): () => void {
-  const t0 = Date.now();
-  const t = setInterval(guarded('audio.progress', () => ctx.progress(Math.min(99, Math.round(((Date.now() - t0) / ms) * 100)), what)), 1000);
-  return () => clearInterval(t);
-}
-
-const round3 = (x: number) => Math.round(x * 1000) / 1000;
-
-// ---- audio_record ----
-
-/** `out` checked: an absolute .wav path under FR_HOME (as the display ops' `out`), resolved. */
-function checkWavOut(out: string): string {
-  if (!isAbsolute(out)) {
-    throw new FrError('INVALID_ARGS', `out must be an absolute path (got ${out}): the hub writes it, and its working directory is not yours`);
-  }
-  const o = resolve(out);
-  if (!/\.wav$/i.test(o)) {
-    throw new FrError('INVALID_ARGS', `out ${out} must name a .wav file`);
-  }
-  if (!underHome(o)) {
-    const home = resolve(paths.home());
-    throw new FrError('INVALID_ARGS', `out ${out} is outside FR_HOME (${home}): the hub writes recordings only under FR_HOME`, {
-      hint: `give a path under ${home} (e.g. ${resolve(home, 'audio', 'take.wav')}) and copy the WAV from there`,
-    });
-  }
-  return o;
-}
-
-async function recordJob(hub: HubContext, ctx: JobCtx, dev: Device, inst: PortCap, input: OpInput<'audio_record'>, out: string, streams: AudioStreams): Promise<AudioRecord> {
-  mkdirSync(dirname(out), { recursive: true });
-  const base = { instance: inst.name, direction: 'in' as const, job_id: ctx.jobId };
-  const ticket = streams.issueRecord({
-    device: dev.device_id,
-    path: out,
-    seconds: input.seconds,
-    onStart: (hz) => publish(hub, dev, 'audio.stream_started', { ...base, stream_id: ticket.id, sample_hz: hz, seconds: input.seconds, path: out }),
-  });
-  const ended = nextCapEvent(hub, dev, `${inst.name}.stream_ended`, (f) => f.stream_id === ticket.id);
-  const stopTicker = ticker(ctx, input.seconds * 1000, `recording ${input.seconds} s`);
-  const waiting = new AbortController(); // ends the deadline's timer once the stream ended sooner
-  let ok = false; // the op got as far as a result: what came is kept; else (it fails) its WAV is dropped
-  try {
-    ctx.stage('stream_start');
-    const args = { stream_id: ticket.id, seconds: input.seconds, ...(input.sample_hz !== undefined ? { sample_hz: input.sample_hz } : {}) };
-    const started = await sendCommandTo(hub, dev, inst.name, 'stream_start', args, { ack: 'result', timeoutMs: AUDIO_CMD_TIMEOUT_MS });
-    if (started.status !== 'ok') {
-      ticket.stop('revoked');
-      throw commandFailed(dev, 'stream_start', started);
-    }
-    const rate = Number(started.fields?.sample_hz) || input.sample_hz || configRate(hub, dev, inst);
-    ctx.stage('recording');
-    ctx.log(`stream ${ticket.id}: ${input.seconds} s at ${rate} Hz to ${out}`);
-    const deadline = input.seconds * 1000 + AUDIO_DEADLINE_SLACK_MS;
-    const first = await Promise.race([
-      ticket.ended.then(() => 'post' as const),
-      ended.event.then(() => 'event' as const),
-      sleep(deadline, AbortSignal.any([ctx.signal, waiting.signal])).then(() => (ctx.signal.aborted ? ('cancel' as const) : ('deadline' as const))),
-    ]);
-    let event: HubEvent | undefined;
-    if (first === 'post') {
-      event = await within(ended.event, EVENT_GRACE_MS);
-    } else if (first === 'event') {
-      event = await ended.event;
-      // A board that ended with no POST under way sends none now (net_lost: it could not connect).
-      if (!ticket.claimed || (await within(ticket.ended, POST_GRACE_MS)) === undefined) {
-        ticket.stop('stopped'); // the board says it ended, its connection did not: what came is kept
-      }
-    } else {
-      // Out of time, or cancelled: the board is told to stop, and what came is kept.
-      const stop = sendCommandTo(hub, dev, inst.name, 'stream_stop', { stream_id: ticket.id }, { ack: 'result', timeoutMs: AUDIO_CMD_TIMEOUT_MS }).catch(() => undefined);
-      if (first === 'deadline') {
-        await stop;
-        event = await within(ended.event, EVENT_GRACE_MS);
-        if ((await within(ticket.ended, event ? POST_GRACE_MS : 0)) === undefined) {
-          ticket.stop('timeout');
-        }
-      } else {
-        ticket.stop('stopped');
-      }
-    }
-    const end = await ticket.ended;
-    const f = (event?.fields ?? {}) as { reason?: string; samples?: number; dropped_samples?: number };
-    const reason = (event ? f.reason : 'timeout') as AudioInEndReason;
-    publish(hub, dev, 'audio.stream_ended', {
-      ...base,
-      stream_id: ticket.id,
-      reason,
-      sample_hz: end.sampleHz ?? rate,
-      samples: end.samples,
-      dropped_samples: end.droppedSamples,
-      ...(end.path ? { peak_dbfs: end.peakDbfs, rms_dbfs: end.rmsDbfs, path: end.path } : {}),
-    });
-    ctx.signal.throwIfAborted();
-    if (!end.path) {
-      throw noAudio(dev, ticket.id, end, event ? f.reason : undefined);
-    }
-    if (end.error) {
-      ctx.log(`stream ${ticket.id}: ${end.reason}: ${end.error}`, 'err');
-    }
-    const sampleHz = end.sampleHz ?? rate;
-    ok = true;
-    return {
-      device: dev.device_id,
-      alias: dev.alias,
-      instance: inst.name,
-      path: end.path,
-      stream_id: ticket.id,
-      sample_hz: sampleHz,
-      seconds: round3(end.samples / sampleHz),
-      samples: end.samples,
-      dropped_samples: end.droppedSamples,
-      peak_dbfs: end.peakDbfs,
-      rms_dbfs: end.rmsDbfs,
-      clipping: end.clipping,
-      reason,
-      // What the board counted (stream_ended), beside the WAV's own figures.
-      ...(event ? { device_samples: f.samples, device_dropped_samples: f.dropped_samples } : {}),
-      ...(end.reason !== 'done' ? { http_end: end.reason, ...(end.error ? { http_error: end.error } : {}) } : {}),
-    };
-  } finally {
-    waiting.abort();
-    stopTicker();
-    ended.off();
-    ticket.stop(ok ? 'stopped' : 'revoked'); // a no-op once it ended
-  }
-}
-
-/** No POST came for the stream (or it was refused before a WAV began). */
-function noAudio(dev: Device, id: number, end: RecordEnd, boardReason: string | undefined): FrError {
-  if (end.reason === 'error') {
-    return new FrError('DELIVERY_FAILED', `${dev.alias}'s POST of stream ${id} was refused: ${end.error ?? 'bad request'}`);
-  }
-  if (boardReason === 'net_lost') {
-    return new FrError('DELIVERY_FAILED', `${dev.alias} could not open its HTTP connection to the hub for stream ${id} (stream_ended net_lost, no audio arrived)`, {
-      hint: "the board POSTs to the hub's node HTTP port (7422) at the address of its hub session: check hub_status node_http_port and the Mac's firewall",
-      remediation: [{ tool: 'hub_status', cli: 'fr hub status' }],
-    });
-  }
-  return new FrError('TIMEOUT', `no audio of stream ${id} arrived from ${dev.alias}${boardReason ? ` (stream_ended ${boardReason})` : ''}`, {
-    remediation: [{ tool: 'events_read', args: { selector: dev.alias, types: '*.stream_ended' }, cli: `fr events ${dev.alias} --types '*.stream_ended'` }],
-  });
 }
 
 // ---- audio_play ----
@@ -621,10 +360,10 @@ async function monitorJob(
 export const AUDIO_HANDLERS: Record<AudioOpName, Handler> = {
   audio_record: (input: OpInput<'audio_record'>, hub) => {
     const out = checkWavOut(input.out);
-    const streams = streamsOf(hub);
+    streamsOf(hub); // refused at once when the listener is not running
     const dev = onlineDevice(hub, input.device);
     const inst = audioInstance(hub, dev, 'fr.audio_in', input.instance);
-    const job = hub.jobs.start('audio', [dev.device_id], [`audio:${dev.device_id}:${inst.name}`], (ctx) => recordJob(hub, ctx, dev, inst, input, out, streams));
+    const job = hub.jobs.start('audio', [dev.device_id], [`audio:${dev.device_id}:${inst.name}`], (ctx) => recordJob(hub, ctx, dev, inst, input, out));
     return hub.jobs.wait(job.job_id, Math.min(input.wait_s ?? 0, MAX_WAIT_S));
   },
 
@@ -646,7 +385,7 @@ export const AUDIO_HANDLERS: Record<AudioOpName, Handler> = {
     const inst = audioInstance(hub, dev, 'fr.audio_in', input.instance);
     const o = await sendCommandTo(hub, dev, inst.name, 'level_get', {}, { ack: 'result', timeoutMs: input.timeout_s * 1000 });
     if (o.status !== 'ok') {
-      throw commandFailed(dev, 'level_get', o);
+      throw startFailed(hub, dev, inst, 'level_get', o);
     }
     const f = (o.fields ?? {}) as { dbfs_x10?: number; peak_dbfs_x10?: number; clipping?: number };
     return {

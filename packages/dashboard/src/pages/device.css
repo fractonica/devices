@@ -880,9 +880,30 @@ button.dev-group-head {
   margin-top: calc(var(--sp-4) * -1);
 }
 
-.dev-caption {
+.dev-caption-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-4);
   margin: calc(var(--sp-2) * -1) 0 0;
+}
+
+.dev-caption {
   color: var(--c-ash);
+}
+
+.dev-caption-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+/* the microphone's page: its view, then the readings and actions */
+.dev-mic {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
 }
 
 .dev-presence-line {

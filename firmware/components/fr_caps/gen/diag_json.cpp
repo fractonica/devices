@@ -576,6 +576,7 @@ cJSON *to_json(const CameraTraits &v)
     bool ok = o != nullptr;
     ok = ok && add(o, "sensor", json_number(v.sensor));
     ok = ok && add(o, "max_frame_size", json_enum(v.max_frame_size));
+    ok = ok && add(o, "adapt", json_bool(v.adapt));
     return finish(o, ok);
 }
 
@@ -1238,6 +1239,9 @@ cJSON *to_json(const CameraStreamStartArgs &v)
     }
     if (v.has_quality) {
         ok = ok && add(o, "quality", json_number(v.quality));
+    }
+    if (v.has_adapt) {
+        ok = ok && add(o, "adapt", json_bool(v.adapt));
     }
     return finish(o, ok);
 }
@@ -3042,6 +3046,9 @@ Status args_camera_stream_start(const cJSON *obj, fr::wire::Writer &w)
         } else if (key == "quality") {
             v.has_quality = true;
             ok = from_json_uint(it, 0xFF, v.quality);
+        } else if (key == "adapt") {
+            v.has_adapt = true;
+            ok = from_json_bool(it, v.adapt);
         } else {
             ok = false;  // unknown key
         }
@@ -4923,6 +4930,14 @@ cJSON *audio_in_to_json(uint8_t cls, uint8_t id, std::span<const uint8_t> body)
             cJSON *o = cJSON_CreateObject();
             return finish(o, o != nullptr && add(o, "monitoring", json_bool(*v)));
         }
+        case AudioIn::kPropAccess: {
+            const auto v = decode_audio_in_access_state(body);
+            if (!v || !(is_known(*v))) {
+                return nullptr;
+            }
+            cJSON *o = cJSON_CreateObject();
+            return finish(o, o != nullptr && add(o, "access", json_enum(*v)));
+        }
         }
         break;
     default:
@@ -5164,6 +5179,22 @@ cJSON *camera_to_json(uint8_t cls, uint8_t id, std::span<const uint8_t> body)
             }
             cJSON *o = cJSON_CreateObject();
             return finish(o, o != nullptr && add(o, "sd_free_mb", json_number(*v)));
+        }
+        case Camera::kPropAccess: {
+            const auto v = decode_camera_access_state(body);
+            if (!v || !(is_known(*v))) {
+                return nullptr;
+            }
+            cJSON *o = cJSON_CreateObject();
+            return finish(o, o != nullptr && add(o, "access", json_enum(*v)));
+        }
+        case Camera::kPropLess: {
+            const auto v = decode_camera_less_state(body);
+            if (!v || !(is_known(*v))) {
+                return nullptr;
+            }
+            cJSON *o = cJSON_CreateObject();
+            return finish(o, o != nullptr && add(o, "less", json_enum(*v)));
         }
         }
         break;

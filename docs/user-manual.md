@@ -476,13 +476,19 @@ It loads a test pattern on the display, benches the card, syncs the clock and ch
    fr audio tone mic-s3 1000 --ms 500
    ```
 
-5. **Listen live** through the board's own speaker (the microphone to the speaker on the board):
+5. **Listen live in the browser:** this opens the microphone's view in a window; press **LISTEN** there.
+
+   ```bash
+   fr view mic-s3 mic
+   ```
+
+6. **Listen through the board's own speaker** (the microphone to the speaker on the board):
 
    ```bash
    fr audio monitor mic-s3 --from mic --to spk --seconds 30 --volume 40
    ```
 
-6. **Automated test** (loopback tone, a minute of quiet, the level):
+7. **Automated test** (loopback tone, a minute of quiet, the level):
 
    ```bash
    fr test run t-audio --tier target --args=--device --args=mic-s3
@@ -1254,7 +1260,7 @@ thresholds of the last minute are announced in time order; older ones are skippe
 The hub serves the dashboard at <http://127.0.0.1:7420/>. It is drawn in the same instrument language as
 [fractonica.com](https://fractonica.com): dark, hairline rows, engraved capitals, light for progress (never a bar or a
 percentage), and nothing that blinks. Whatever you can press sits on a plate (a button, a tab, a fold, a row that
-opens a page); what is only to be read has none. The rail (left on a computer, along the bottom on a phone) has six pages; the
+opens a page); what is only to be read has none. The rail (left on a computer, along the bottom on a phone) has seven pages; the
 switch at its top (on a phone, in the page's top right corner) is **PURE / EARTH**, as on the site: pure mode shows
 only Fractonica units, Earth mode keeps them and adds the clock time, dates and physical units after a ⊕. On the
 Bench, pure mode puts a small ⊕ where a guide, a part or a drawing states a rating or a size (“below ⊕ it is damaged”),
@@ -1267,6 +1273,7 @@ written.
 | **Hub** | The present moment as a small instrument computed by the temporal core, the fleet as beads (one per device, lit when online) with each device's last word, one line of hub health (the hub's last checks at once, with when they ran, and **Run fixes** for what the hub can fix itself), a banner for what **needs you** (an agent's prompt, a port lent to a program) and, quietly, what is **running**. At most ten devices are listed, those that need a look first; all of them are on Devices. |
 | **Devices** | Every registered board on one line: presence, profile and chip, signal, firmware, its last event, Identify. **PROVISION A BOARD** starts a new one. |
 | **Device** (open one) | One device in four sub-pages, **INSTRUMENTS · ACTIVITY · FACTS · ENGINEERING**, under its name, presence, Identify and Rename. **Instruments** has one row per instrument (a light, the camera, a button, …) with its reading and at most one quick control, beside a glance (link, last word, clock) and its last events; a row opens that instrument's own page. **Activity** holds its events (filter by instrument) and its log; **Facts** its link, clock sync, running state, build and registry; **Engineering** diagnostics, bindings, OTA history, every raw command and the raw record. See *The device page* below. |
+| **Wall** | Instruments live, side by side: cameras, a microphone's level, a scale's trace. **ARRANGE** adds, moves and removes them. See *Windows and the wall* below. |
 | **Provision** | **New board**: six steps (plug in · network · board · name · flash · done), with a ring of nine arcs that light as the hub's stages complete; the flash arc fills with the bytes written. **Firmware**: profiles with Build, the builds kept, recent jobs. **Over the air**: preview, then deploy. A job page, `#/provision/<job>`, survives a reload. |
 | **Live** | The event stream as rows, newest first, with Fractonica times (⊕ the clock time in Earth mode). Filter by device and by type; Pause holds the list while events keep coming. |
 | **Bench** | The wiring guides step by step (tick each step off; the hub remembers), the parts catalogue with what is on hand, and a shopping list. Old links to `/apps/bench/` land here. |
@@ -1335,6 +1342,46 @@ written.
   *cam sent recording 7 from the card*) and each command by what it asked (*the dashboard asked status to toggle*);
   press a row for its raw type and fields. When the board goes offline mid-view, the page drops the stream's rows and marks
   the card *as last seen*.
+
+**Windows and the wall.** Every instrument of every device has a live **view**, and a view can stand on its own.
+
+- On an instrument's page the caption line has two buttons. **WINDOW** opens the view in a window of its own, without the
+  dashboard around it. It remembers its size and place for that instrument, and pressing WINDOW again brings it
+  forward. **ON THE WALL** puts it on the wall and goes there.
+- **ON TOP**, in a window, keeps the view above other programs (Chrome and Edge; elsewhere the button is not there).
+- The **Wall** shows several views on one page. **ARRANGE** opens what changes it: choose a device, press its
+  instruments, then `‹` `›` to move one, **LARGER** and **SMALLER**, **TAKE OFF**. A wall has a name, there can be several, and
+  they are kept in this browser.
+- From a terminal, each in a window on this computer:
+
+  ```bash
+  fr view cam-esp32 cam
+  fr view iphone back front mic
+  fr view iphone back --wall
+  ```
+
+  The last one puts it on every wall that is open instead. Claude can do the same when you ask to see a camera.
+- **A camera's view** has PHOTO, RECORD and, when the device has two, the other camera. All of them work while the
+  picture goes on. A recording is a folder of pictures on the hub, not a film; the page links its first and last one.
+- **A microphone's view** draws the level. **LISTEN** plays the sound here. **RECORD** keeps what this page hears and saves a
+  WAV file on this computer when you stop it.
+- **Everything else** shows its own controls, or its readings, a changing number as a trace.
+- **A view stays alive.** When the device goes away, the last picture stays, dimmed, with the reason and since when. When the
+  device is back, the view goes on by itself: after lost Wi-Fi, a restart of the hub, or a phone's app that was left and
+  opened again. Closing the last window ends the stream.
+- **STOP** ends it for everybody who watches, and nothing starts it again but **START**.
+- A picture nobody has looked at for a minute is let go and comes back when its window is seen. Sound goes on.
+- In Earth mode a line under the view has pictures a second, the delay and what was lost.
+
+| The view says | It means |
+|---|---|
+| LEFT THE APP | the phone's app is not on its screen: open it |
+| NO NETWORK, OFFLINE | the hub does not hear the device |
+| OFF ON THE PHONE | that instrument's switch in the app is off |
+| IN USE ON THE PHONE | the app needs its camera or microphone itself; it comes back afterwards |
+| STOPPED | somebody pressed STOP, here or on the phone: press START |
+| LESS DETAIL: SLOW NETWORK | the device sends a smaller or coarser picture for now, so that it stays live |
+| NO PICTURE COMES | the stream runs and nothing arrives: look at the device's log |
 
 **Provisioning a board, step by step.**
 
@@ -1916,6 +1963,12 @@ fr records clients                                  # the column DEVICE names it
 
 - It is online while the app is on the screen, and goes offline when the app leaves it. That is normal.
 - Its battery has a percentage and no voltage, so the volts are left out.
+- Its cameras and its microphone are instruments, `back`, `front` and `mic`, once the app offers them (that version is
+  being built; [design phone-p1](design/phone-p1.md)). Each has a switch in the app and starts **off**. Switched on, it can be
+  watched from the hub without a question each time: `fr view iphone back mic`. The app shows on every screen what is
+  live, with STOP.
+- **Streams are not encrypted**, as a board's are not: somebody on the same Wi-Fi who records its traffic can see and
+  hear them.
 - `fr ota all` and `fr deploy all` leave it out and say so: an app updates through its store.
 - Rename it as any device: `fr devices set iphone --alias pocket`. The name stays when the app pairs again.
 - An app paired before this existed has neither right. Look its id up in `fr records clients`, then give it both:

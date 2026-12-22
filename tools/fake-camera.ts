@@ -25,9 +25,10 @@ export const CAM_CAPS = [
   { port: 3, cap_id: 0x000b, name: 'cam' },
 ];
 
-const SIZES = ['qvga', 'vga', 'svga', 'xga', 'sxga', 'uxga'] as const;
+const SIZES = ['qvga', 'vga', 'svga', 'xga', 'sxga', 'uxga', 'hd', 'fhd'] as const;
 type Size = (typeof SIZES)[number];
-const DIMS: Record<Size, [number, number]> = { qvga: [320, 240], vga: [640, 480], svga: [800, 600], xga: [1024, 768], sxga: [1280, 1024], uxga: [1600, 1200] };
+const DIMS: Record<Size, [number, number]> = { qvga: [320, 240], vga: [640, 480], svga: [800, 600], xga: [1024, 768], sxga: [1280, 1024], uxga: [1600, 1200], hd: [1280, 720], fhd: [1920, 1080] };
+const pixels = (s: Size) => DIMS[s][0] * DIMS[s][1];
 const PROP = { frames: 1, fps_x10: 2, last_bytes: 3, streaming: 4, sd: 5, sd_free_mb: 6 } as const;
 
 // ---- a grayscale baseline JPEG: each 8×8 block one shade (DC only), enough for a moving test pattern ----
@@ -257,7 +258,7 @@ export async function startFakeCamera(o: FakeCameraOptions): Promise<FakeCamera>
       return { status: STATUS.INVALID_ARGS };
     }
     const size = a.frame_size ?? settings.frame_size;
-    if (SIZES.indexOf(size) > SIZES.indexOf(max)) {
+    if (pixels(size) > pixels(max)) {
       return { status: STATUS.INVALID_ARGS };
     }
     const every = Math.max(a.interval_ms, 100);
@@ -286,7 +287,7 @@ export async function startFakeCamera(o: FakeCameraOptions): Promise<FakeCamera>
   // set
   node.handlers.set('3/3', (args) => {
     const a = dec<Partial<typeof settings>>('fr.camera', 'set', args);
-    if (a.frame_size !== undefined && SIZES.indexOf(a.frame_size) > SIZES.indexOf(max)) {
+    if (a.frame_size !== undefined && pixels(a.frame_size) > pixels(max)) {
       return { status: STATUS.INVALID_ARGS };
     }
     Object.assign(settings, Object.fromEntries(Object.entries(a).filter(([, v]) => v !== undefined)));

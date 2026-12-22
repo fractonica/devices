@@ -71,6 +71,8 @@ export const HUB_EVENT_TYPES = [
   'hub.warning',
   'hub.prompt',
   'hub.prompt_done',
+  // PHONE-1 (design phone-p1 D11): view_open asked the walls of this hub's dashboard to show these. Live only.
+  'view.open',
   // M2-C1 (design m2-c1-hil D9): client calls that act on devices, and the HIL fixture's readings.
   'op.called',
   'hil.edge',
@@ -316,6 +318,11 @@ export const TimeThresholdFields = z.looseObject({
   stamp: z.string(),
 });
 
+/** view.open: the instruments view_open named, for a wall to show. */
+export const ViewOpenFields = z.looseObject({
+  views: z.array(z.looseObject({ device: z.string(), alias: z.string(), instance: z.string(), cap: z.string() })),
+});
+
 /** The fields schema of each hub event type C6, M2-C1, A1 and CSI-1 define, plus hub.warning and time.threshold. */
 export const HUB_EVENT_FIELDS = {
   'port.attached': PortAttachedFields,
@@ -326,6 +333,7 @@ export const HUB_EVENT_FIELDS = {
   'job.state': JobStateFields,
   'hub.prompt': PromptSchema,
   'hub.prompt_done': PromptDoneFields,
+  'view.open': ViewOpenFields,
   'hub.warning': HubWarningFields,
   'op.called': OpCalledFields,
   'hil.edge': HilEdgeFields,

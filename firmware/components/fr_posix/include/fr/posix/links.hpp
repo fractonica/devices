@@ -63,6 +63,8 @@ public:
     void hold(bool on) override;
     size_t queued() const override { return tx_.size(); }
     uint32_t far_end() const override { return far_; }
+    /** The hub of this connection as a.b.c.d in one word, 0 without one: where the node's streams go too. */
+    uint32_t hub_ipv4() const { return state_ == State::up ? hub_ipv4_ : 0; }
 
     /** Where the node's own `hub` is when its name does not resolve (a dotted IPv4; empty: nowhere). */
     void set_fallback(std::string ip) { fallback_ip_ = std::move(ip); }
@@ -149,6 +151,7 @@ private:
     UdpLink *udp_ = nullptr;
     State state_ = State::idle;
     int fd_ = -1;
+    uint32_t hub_ipv4_ = 0;
     bool held_ = false;
     TimeUs retry_at_ = 0;
     TimeUs backoff_us_;

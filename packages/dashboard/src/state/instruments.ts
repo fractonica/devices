@@ -100,7 +100,7 @@ export function traitWords(cap: string, traits: Record<string, unknown> | null |
       out.push('ov2640');
     }
     const max = traits.max_frame_size;
-    const sizes = ['qvga', 'vga', 'svga', 'xga', 'sxga', 'uxga'];
+    const sizes = ['qvga', 'vga', 'svga', 'xga', 'sxga', 'uxga', 'hd', 'fhd']; // by fr.camera's enum value
     const name = typeof max === 'number' ? sizes[max] : typeof max === 'string' ? max : undefined;
     if (name) {
       out.push(`up to ${name}`);

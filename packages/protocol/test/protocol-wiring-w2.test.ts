@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { DEVICE_PINS_OPS, DevicePinsSchema, findOp, ManifestCapSchema, OPS, PIN_SOURCES, REGISTRY_HASH, registryHashOf, registryInputsHashOf } from '../src/index.ts';
+import { beforePhone } from './before-phone.ts';
 import { beforeSpec3 } from './before-spec3.ts';
 
 const CAP = { name: 'matrix', port: 4, cap: 'fr.pixels', cap_id: 13, version: '1.0', driver: 'pixels_ws2812', config: {} };
@@ -28,7 +29,7 @@ const PINS = {
 describe('WIRING-2 ops (design wiring-w2 D2)', () => {
   it('adds device_pins at the end, a read query on `fr devices pins <device>` that runs where the board is, and moves REGISTRY_HASH', () => {
     // UNIFY-1 adds fourteen after it (protocol-records.test.ts).
-    const ops = OPS.filter((o) => !/^record_|^client_(list|update|revoke)$|^pairing_make$/.test(o.name));
+    const ops = beforePhone(OPS).filter((o) => !/^record_|^client_(list|update|revoke)$|^pairing_make$/.test(o.name));
     expect(ops).toHaveLength(139);
     expect(ops.at(-1)!.name).toBe('device_pins');
     expect(DEVICE_PINS_OPS.map((o) => o.name)).toEqual(['device_pins']);

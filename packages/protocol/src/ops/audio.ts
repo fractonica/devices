@@ -16,7 +16,7 @@ export type AudioRate = (typeof AUDIO_RATES)[number];
 export const AUDIO_RECORD_MAX_S = 600;
 
 /** How a stream ended: fr.audio_in's StreamEndReason, plus the hub's own `timeout` (no stream_ended came). */
-export const AUDIO_IN_END_REASONS = ['stopped', 'done', 'net_lost', 'overflow', 'error', 'timeout'] as const;
+export const AUDIO_IN_END_REASONS = ['stopped', 'done', 'net_lost', 'overflow', 'error', 'interrupted', 'timeout'] as const;
 export type AudioInEndReason = (typeof AUDIO_IN_END_REASONS)[number];
 /** How a play ended: fr.audio_out's PlayEndReason, plus the hub's own `timeout` (no play_done came). */
 export const AUDIO_OUT_END_REASONS = ['done', 'stopped', 'net_lost', 'underrun', 'error', 'timeout'] as const;

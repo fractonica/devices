@@ -1732,23 +1732,29 @@ export const CATALOG: Catalog = {
     {
       "id": 7,
       "name": "fr.audio_in",
-      "version": "1.1",
+      "version": "1.2",
       "section": "standard",
       "summary": "A microphone (or any analog signal at audio rate) sampled on the node, its level reported, its PCM streamed to the hub over a separate HTTP connection or routed to an output on the same node.",
-      "doc": "Design audio-a1 D1, D3-D5. PCM never travels on the hub link: stream_start makes the node POST it to the hub's HTTP\nlistener (`POST /v1/audio/in/<stream_id>`, chunked, s16le mono at the stream's rate), and stream_ended reports how\nit ended. A stream id is one the hub issued; one stream at a time (BUSY otherwise). Samples lost to a Wi-Fi stall\nare counted in dropped_samples and the hub writes silence for them, so a recording keeps its length.\n`level` is a LATEST property (RMS over the last 1/level_hz s, in dBFS x 10) while the microphone runs.\n1.1 (design audio-a2 D3, additive): the on-board monitor. monitor_start routes this input's converted samples (after\nthe DC blocker and gain_db) into an fr.audio_out instance's play ring on the same node, inside the fr_audio task: no\nnetwork, no hub. The output must run this input's sample_hz (both configs; INVALID_ARGS otherwise). While a monitor\nruns the output is busy: a play or tone on it ends the monitor (monitor_ended busy), and monitor_start refuses an\noutput that plays (BUSY). `level` reports pause while monitoring (the board's own traffic stays at its heartbeat).\n",
+      "doc": "Design audio-a1 D1, D3-D5. PCM never travels on the hub link: stream_start makes the node POST it to the hub's HTTP\nlistener (`POST /v1/audio/in/<stream_id>`, chunked, s16le mono at the stream's rate), and stream_ended reports how\nit ended. A stream id is one the hub issued; one stream at a time (BUSY otherwise). Samples lost to a Wi-Fi stall\nare counted in dropped_samples and the hub writes silence for them, so a recording keeps its length.\n`level` is a LATEST property (RMS over the last 1/level_hz s, in dBFS x 10) while the microphone runs.\n1.1 (design audio-a2 D3, additive): the on-board monitor. monitor_start routes this input's converted samples (after\nthe DC blocker and gain_db) into an fr.audio_out instance's play ring on the same node, inside the fr_audio task: no\nnetwork, no hub. The output must run this input's sample_hz (both configs; INVALID_ARGS otherwise). While a monitor\nruns the output is busy: a play or tone on it ends the monitor (monitor_ended busy), and monitor_start refuses an\noutput that plays (BUSY). `level` reports pause while monitoring (the board's own traffic stays at its heartbeat).\n1.2 (design phone-p1 D1, D13, additive): a phone's microphone. The end reason interrupted: the device took its\nmicrophone for itself, and gives it back. `access` says whether it may be started now: open; off, the person who holds\nthe device switched it off there (stream_start, monitor_start and level_get are UNSUPPORTED); taken, the device uses\nit itself (BUSY).\n",
       "types": {
         "StreamEndReason": {
           "stopped": 0,
           "done": 1,
           "net_lost": 2,
           "overflow": 3,
-          "error": 4
+          "error": 4,
+          "interrupted": 5
         },
         "MonitorEndReason": {
           "stopped": 0,
           "done": 1,
           "busy": 2,
           "error": 3
+        },
+        "Access": {
+          "open": 0,
+          "off": 1,
+          "taken": 2
         }
       },
       "traits": [
@@ -1827,6 +1833,12 @@ export const CATALOG: Catalog = {
           "id": 3,
           "type": "bool",
           "doc": "a monitor runs (1.1): monitor_start to monitor_ended"
+        },
+        {
+          "name": "access",
+          "id": 4,
+          "type": "Access",
+          "doc": "whether it may be started now (1.2): open; off, switched off on the device by the person who holds it; taken, the device uses it itself. Always open on a board"
         }
       ],
       "commands": [
@@ -1988,7 +2000,7 @@ export const CATALOG: Catalog = {
           "name": "stream_ended",
           "id": 1,
           "priority": "normal",
-          "doc": "A stream ended: stopped (stream_stop), done (`seconds` reached), net_lost (a send stalled 3 s or the connection dropped), overflow, error.",
+          "doc": "A stream ended: stopped (stream_stop), done (`seconds` reached), net_lost (a send stalled 3 s or the connection dropped), overflow, error, interrupted (the device took its microphone for itself; 1.2).",
           "fields": [
             {
               "name": "stream_id",
@@ -2476,10 +2488,10 @@ export const CATALOG: Catalog = {
     {
       "id": 11,
       "name": "fr.camera",
-      "version": "1.0",
+      "version": "1.1",
       "section": "standard",
       "summary": "A camera module that photographs on request, streams a live JPEG view to the hub, and records to its own micro-SD card for the hub to collect later.",
-      "doc": "Design camera-c1 D7, D8, D10, §10. The sensor (an OV2640 on the AI-Thinker ESP32-CAM) is read through the chip's\nDVP interface and delivers JPEG frames; the module keeps `frames`, `fps_x10` and `last_bytes` live. Frames never\ntravel on the hub link: stream_start makes the node POST them to the hub's HTTP listener (`POST /v1/stream/in/\n<stream_id>`, chunked, X-Fr-Kind jpeg, X-Fr-Format mjpg1: one frame per chunk behind a 24-byte head, design\ncamera-c1 D10) and/or write them to the card (`/sdcard/fr/<stream_id 8 hex>/<index 6 digits>.jpg`), as `to` says.\nA snapshot is a stream of max_frames 1; a timelapse a stream with interval_ms; a recording a stream `to sd` that\nruns without the hub. One stream at a time (BUSY otherwise); a stream id is one the hub issued. The card is\nmounted at boot when config `sd` is true (a missing card is CardState none, not an error); recordings on it are\nlisted with sd_list, fetched to the hub with sd_fetch (an mjpg1 stream whose frames carry flags b0) and removed\nwith sd_delete. `set` changes the sensor now and keeps the settings until reboot; frame sizes above the trait\nmax_frame_size (the size the frame buffers were made for at init) are INVALID_ARGS.\n",
+      "doc": "Design camera-c1 D7, D8, D10, §10. The sensor (an OV2640 on the AI-Thinker ESP32-CAM) is read through the chip's\nDVP interface and delivers JPEG frames; the module keeps `frames`, `fps_x10` and `last_bytes` live. Frames never\ntravel on the hub link: stream_start makes the node POST them to the hub's HTTP listener (`POST /v1/stream/in/\n<stream_id>`, chunked, X-Fr-Kind jpeg, X-Fr-Format mjpg1: one frame per chunk behind a 24-byte head, design\ncamera-c1 D10) and/or write them to the card (`/sdcard/fr/<stream_id 8 hex>/<index 6 digits>.jpg`), as `to` says.\nA snapshot is a stream of max_frames 1; a timelapse a stream with interval_ms; a recording a stream `to sd` that\nruns without the hub. One stream at a time (BUSY otherwise); a stream id is one the hub issued. The card is\nmounted at boot when config `sd` is true (a missing card is CardState none, not an error); recordings on it are\nlisted with sd_list, fetched to the hub with sd_fetch (an mjpg1 stream whose frames carry flags b0) and removed\nwith sd_delete. `set` changes the sensor now and keeps the settings until reboot; frame sizes above the trait\nmax_frame_size (the size the frame buffers were made for at init) are INVALID_ARGS.\n1.1 (design phone-p1 D1, D6, D13, additive): a phone's cameras. The sizes hd and fhd; a size names a number of\npixels that may be turned (hd held upright is 720x1280), and the width and height that count are the ones each frame\ncarries, which may change while a stream runs. The end reason interrupted: the device took its camera for itself,\nand gives it back. `access` says whether it may be started now: open; off, the person who holds the device switched\nit off there (a stream_start is UNSUPPORTED); taken, the device uses it itself (BUSY). With `adapt` a stream asks for less by itself while frames take longer to send than to make\n(quality, then rate, then size), climbs back slowly, and `less` says so.\n",
       "types": {
         "FrameSize": {
           "qvga": 0,
@@ -2487,7 +2499,9 @@ export const CATALOG: Catalog = {
           "svga": 2,
           "xga": 3,
           "sxga": 4,
-          "uxga": 5
+          "uxga": 5,
+          "hd": 6,
+          "fhd": 7
         },
         "Target": {
           "hub": 0,
@@ -2499,7 +2513,18 @@ export const CATALOG: Catalog = {
           "done": 1,
           "net_lost": 2,
           "overflow": 3,
-          "error": 4
+          "error": 4,
+          "interrupted": 5
+        },
+        "Access": {
+          "open": 0,
+          "off": 1,
+          "taken": 2
+        },
+        "Less": {
+          "none": 0,
+          "network": 1,
+          "heat": 2
         },
         "CardState": {
           "none": 0,
@@ -2542,6 +2567,13 @@ export const CATALOG: Catalog = {
           "type": "FrameSize",
           "default": "uxga",
           "doc": "the largest frame_size the buffers take (config max_frame_size)"
+        },
+        {
+          "name": "adapt",
+          "id": 3,
+          "type": "bool",
+          "default": false,
+          "doc": "a stream asks for less by itself on a slow path unless its stream_start says otherwise (config adapt; 1.1)"
         }
       ],
       "config": [
@@ -2632,6 +2664,12 @@ export const CATALOG: Catalog = {
           "type": "bool",
           "default": true,
           "doc": "mount the card at boot; a missing card is CardState none, not an error. false: the card is never touched (sd_* answer UNSUPPORTED)"
+        },
+        {
+          "name": "adapt",
+          "type": "bool",
+          "default": false,
+          "doc": "streams to the hub lower quality, rate and size by themselves while the path is slower than the camera (1.1)"
         }
       ],
       "properties": [
@@ -2671,6 +2709,18 @@ export const CATALOG: Catalog = {
           "type": "u32",
           "unit": "MB",
           "doc": "free space on the card; 0 when none"
+        },
+        {
+          "name": "access",
+          "id": 7,
+          "type": "Access",
+          "doc": "whether it may be started now (1.1): open; off, switched off on the device by the person who holds it; taken, the device uses it itself. Always open on a board"
+        },
+        {
+          "name": "less",
+          "id": 8,
+          "type": "Less",
+          "doc": "the running stream gives less than it was asked for, and why (1.1)"
         }
       ],
       "commands": [
@@ -2680,7 +2730,7 @@ export const CATALOG: Catalog = {
           "delivery": "reliable",
           "idempotent": false,
           "visibility": "public",
-          "doc": "Starts a stream of JPEG frames (design camera-c1 D8): to the hub over HTTP (an mjpg1 POST to /v1/stream/in/<stream_id>), to the card (a recording named by the stream id), or both. Dispatch never blocks: OK once the fr_stream task has it, BUSY while another runs, INVALID_ARGS for `to` sd or both with no card mounted, or a frame_size above the trait max_frame_size. interval_ms paces by each frame's start time (0: as fast as the sensor and the path allow); seconds and max_frames end it done (0: no limit, until stream_stop).",
+          "doc": "Starts a stream of JPEG frames (design camera-c1 D8): to the hub over HTTP (an mjpg1 POST to /v1/stream/in/<stream_id>), to the card (a recording named by the stream id), or both. Dispatch never blocks: OK once the fr_stream task has it, BUSY while another runs, INVALID_ARGS for `to` sd or both with no card mounted, or a frame_size above the trait max_frame_size, UNSUPPORTED while `access` is off (BUSY while taken). interval_ms paces by each frame's start time (0: as fast as the sensor and the path allow); seconds and max_frames end it done (0: no limit, until stream_stop).",
           "fields": [
             {
               "name": "stream_id",
@@ -2731,6 +2781,13 @@ export const CATALOG: Catalog = {
                 63
               ],
               "doc": "absent: the current quality; for this stream only"
+            },
+            {
+              "name": "adapt",
+              "id": 8,
+              "type": "bool",
+              "optional": true,
+              "doc": "ask for less by itself on a slow path (1.1); absent: config adapt"
             }
           ],
           "examples": [
@@ -2952,7 +3009,7 @@ export const CATALOG: Catalog = {
           "name": "stream_ended",
           "id": 1,
           "priority": "normal",
-          "doc": "A stream (or sd_fetch) ended: stopped (stream_stop), done (`seconds` or `max_frames` reached), net_lost (a send stalled 3 s or the connection dropped), overflow (the card is full or failed mid-stream), error (the sensor failed).",
+          "doc": "A stream (or sd_fetch) ended: stopped (stream_stop), done (`seconds` or `max_frames` reached), net_lost (a send stalled 3 s or the connection dropped), overflow (the card is full or failed mid-stream), error (the sensor failed), interrupted (the device took its camera for itself; 1.1).",
           "fields": [
             {
               "name": "stream_id",
@@ -7144,4 +7201,4 @@ export const CATALOG: Catalog = {
   ]
 };
 
-export const CATALOG_HASH = 0x29cf473b;
+export const CATALOG_HASH = 0x2a739e69;

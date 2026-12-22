@@ -13,6 +13,7 @@
 
 #include "fr/base.hpp"
 #include "fr/core/core.hpp"
+#include "fr/hal/access.hpp"
 #include "fr/hal/selftest.hpp"
 
 namespace fr::hal {
@@ -67,6 +68,13 @@ public:
     virtual uint32_t overruns() const { return 0; }
     /** Pins and controller claimed, and (where the part allows a check) the clock runs: start, read, stop. */
     virtual Selftest selftest() = 0;
+    /**
+     * Starting it is something a person notices (a phone shows that its microphone is on), so nothing but a command
+     * may: the service runs no self-test of its own and answers with selftest().
+     */
+    virtual bool noticed() const { return false; }
+    /** Whether it may be used now (fr/hal/access.hpp). Any task. */
+    virtual Access access() const { return Access::open; }
 
 protected:
     ~AudioSource() = default;

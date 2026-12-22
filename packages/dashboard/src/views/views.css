@@ -1,0 +1,268 @@
+/*
+ * views.css - the views (src/views): one instrument's picture, trace or readings, in a window, on the wall and on the
+ * instrument's page. Tokens only. Classes `view-`. A view fills what its place gives it, down to a small window.
+ */
+
+.view {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
+.view-head,
+.view-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-1) var(--sp-3);
+  padding: var(--sp-2) 0;
+}
+
+.view-foot {
+  flex-wrap: wrap;
+}
+
+/* the buttons keep their place at the right; what does not fit beside the name goes under it */
+.view-name {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--sp-2);
+  min-width: 0;
+}
+
+.view-name .ui-bead {
+  align-self: center;
+}
+
+.view-alias {
+  color: var(--c-ash);
+}
+
+.view-instance {
+  color: var(--c-bone);
+}
+
+.view-alias,
+.view-instance {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.view-less,
+.view-said {
+  color: var(--c-ash);
+}
+
+.view-said {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+
+.view-actions,
+.view-controls {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.view-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 96px;
+  overflow: hidden;
+  background: var(--c-void);
+  border: var(--hair) solid var(--c-etch2);
+}
+
+.view[data-view='plain'] .view-body {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--c-etch2) var(--c-void);
+  border-width: var(--hair) 0;
+  background: none;
+}
+
+/* ---- the picture: whole, whatever the window's shape */
+
+.view-picture {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 400ms linear;
+}
+
+.view-picture[data-had] {
+  opacity: 0.35;
+}
+
+.view[data-live] .view-picture[data-had] {
+  opacity: 1;
+}
+
+/* ---- why nothing comes: on a solid band, so what lies under it does not run through its words */
+
+.view-why {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  color: var(--c-bone);
+  background: var(--c-void);
+  border-top: var(--hair) solid var(--c-etch2);
+}
+
+.view-why:empty {
+  display: none;
+}
+
+.view-line {
+  flex-basis: 100%;
+  color: var(--c-ash);
+  font-size: var(--fs-earth);
+}
+
+/* ---- a trace */
+
+.view-trace {
+  display: block;
+  width: 100%;
+  height: 34px;
+  /* no fade: the canvas is drawn once in the colour it has then (views/trace.tsx) */
+  color: var(--c-etch3);
+}
+
+.view[data-live] .view-trace {
+  color: var(--c-lumen);
+}
+
+.view-level {
+  position: absolute;
+  inset: 0;
+}
+
+.view-level .view-trace {
+  height: 100%;
+}
+
+/* ---- the plain view: one reading under another */
+
+.view-reading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-2) 0;
+  border-bottom: var(--hair) solid var(--c-etch1);
+}
+
+.view-reading-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px var(--sp-3);
+  min-height: 26px;
+}
+
+.view-reading-value {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 2px var(--sp-2);
+  min-width: 0;
+  margin-left: auto;
+  text-align: right;
+}
+
+.view-reading-value .earth {
+  margin-left: var(--sp-2);
+}
+
+/* what the instrument's page draws, in a window's width; its column about the capability stays on that page */
+.view-panel {
+  padding: var(--sp-3) 0;
+}
+
+.view-panel [data-generic] > .dev-lens-side,
+.view-panel .dev-foot {
+  display: none;
+}
+
+/* ---- under it */
+
+.view-note {
+  padding-top: var(--sp-2);
+}
+
+.view-made {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-3);
+  color: var(--c-ash);
+  font-size: var(--fs-earth);
+}
+
+.view-foot {
+  padding-bottom: 0;
+}
+
+.view-pace {
+  white-space: normal;
+}
+
+/* ---------------------------------------------------- a window of its own */
+
+.view-page {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  padding: 0 var(--sp-3) var(--sp-3);
+}
+
+.view-slot,
+.view-host {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.view-slot[data-away] {
+  display: none;
+}
+
+.view-host > .view {
+  flex: 1 1 auto;
+}
+
+.view-elsewhere {
+  margin: auto;
+  max-width: 40ch;
+  color: var(--c-ash);
+}
+
+/* on an instrument's page the view has the height of a picture beside its other blocks */
+.view-inline {
+  height: min(60vh, 420px);
+}
+
+.view-inline[data-low] {
+  height: 260px;
+}

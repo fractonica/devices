@@ -280,12 +280,14 @@ The core of a node (`fr_net`, `fr_core`'s services, `fr_caps`, `fr_proto`) is C+
 
 | | A Linux node | A node inside an app |
 |---|---|---|
-| Component | `fr_posix`: links, clock, identity file, the `Runner` (signals, exit codes for a service manager) | `fr_embed` over `fr_posix`: one thread behind a C header, `fr_node.h` |
+| Component | `fr_posix`: links, clock, identity file, the `Runner` (signals, exit codes for a service manager) | `fr_embed` over `fr_posix`: threads of its own behind a C header, `fr_node.h` |
 | Built by | `hosts/` images, CMake (`fractonica-posix.cmake` names the source set) | SwiftPM: `Package.swift` at the repository's root, product `FractonicaNodeCore`, for iOS and macOS |
-| Instances | what its program gives it | `battery` (`fr.battery`) beside `node`, fixed in this version |
+| Instances | what its program gives it | `battery` (`fr.battery`) beside `node`, and since phone-p1 the cameras (`fr.camera`) and microphones (`fr.audio_in`) its program lists |
 | Identity | `device_enroll` by hand, or `device_adopt` | the app's pairing ([13 §13.10](13-clients.md)) |
 | Stops | on SIGTERM | on `fr_node_stop`: a BYE (`sleep` when the app leaves the screen, `shutdown` when it quits), then the thread ends |
 
 `firmware/components/fr_embed/README.md` is the guide, with a complete Swift example that `node tools/host-test.mjs` builds and runs against a private hub on a Mac.
+
+**Cameras and microphones of a program** (since phone-p1). `fr_embed` runs the boards' own `CameraService` and `AudioInService` over pictures and sound the program hands over (`fr_node_give_picture`, `fr_node_give_sound`), so pace, counters and stream ends are a board's. `camera_pace.hpp` (`fr_core`) lowers quality, rate and size while a picture takes longer to send than to make, and climbs back slowly.
 
 **A battery without volts.** A phone tells its battery's share and charger state and no voltage. Its `fr.battery` reports `percent`, `charger` and `level` (low at 20 %, critical at 10 %) and `mv` 0; `calibrate`, `load` and `gate` answer `UNSUPPORTED`. The hub, the CLI and the dashboard show a voltage of 0 without a registered cell as not measured.

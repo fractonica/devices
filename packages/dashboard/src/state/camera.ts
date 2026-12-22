@@ -772,22 +772,30 @@ export function recordInput(device: string, instance: string, c: RecordChoice, e
 
 // ---- the sensor's settings ----
 
-export const FRAME_SIZES = ['qvga', 'vga', 'svga', 'xga', 'sxga', 'uxga'] as const;
+export const FRAME_SIZES = ['qvga', 'vga', 'svga', 'xga', 'hd', 'sxga', 'uxga', 'fhd'] as const;
 export type FrameSize = (typeof FRAME_SIZES)[number];
 export const FRAME_PIXELS: Readonly<Record<FrameSize, readonly [number, number]>> = {
   qvga: [320, 240],
   vga: [640, 480],
   svga: [800, 600],
   xga: [1024, 768],
+  hd: [1280, 720],
   sxga: [1280, 1024],
   uxga: [1600, 1200],
+  fhd: [1920, 1080],
 };
 
-/** Whether the board's frame buffers take `size` (max null: not known, every size offered). */
+/** The wide sizes (fr.camera 1.1, design phone-p1 D2): a phone's. A board whose largest size is not one of them may not know them. */
+const WIDE: ReadonlySet<string> = new Set(['hd', 'fhd']);
+
+/** Whether the camera takes `size`: no more pixels than its largest (max null: not known, every size a board has is offered). */
 export function sizeAllowed(size: string, max: string | null | undefined): boolean {
-  const i = FRAME_SIZES.indexOf(size as FrameSize);
-  const m = max ? FRAME_SIZES.indexOf(max as FrameSize) : FRAME_SIZES.length - 1;
-  return i >= 0 && i <= (m < 0 ? FRAME_SIZES.length - 1 : m);
+  const px = FRAME_PIXELS[size as FrameSize];
+  if (!px || (WIDE.has(size) && !WIDE.has(max ?? ''))) {
+    return false;
+  }
+  const most = max ? FRAME_PIXELS[max as FrameSize] : undefined;
+  return !most || px[0] * px[1] <= most[0] * most[1];
 }
 
 /** The frame size as "800 × 600" (or the name when unknown). */

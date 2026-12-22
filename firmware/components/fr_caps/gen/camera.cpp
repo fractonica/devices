@@ -21,6 +21,10 @@ const char *to_name(CameraFrameSize v)
         return "sxga";
     case CameraFrameSize::uxga:
         return "uxga";
+    case CameraFrameSize::hd:
+        return "hd";
+    case CameraFrameSize::fhd:
+        return "fhd";
     }
     return nullptr;
 }
@@ -49,6 +53,14 @@ bool from_name(std::string_view s, CameraFrameSize &out)
     }
     if (s == "uxga") {
         out = CameraFrameSize::uxga;
+        return true;
+    }
+    if (s == "hd") {
+        out = CameraFrameSize::hd;
+        return true;
+    }
+    if (s == "fhd") {
+        out = CameraFrameSize::fhd;
         return true;
     }
     return false;
@@ -97,6 +109,8 @@ const char *to_name(CameraStreamEndReason v)
         return "overflow";
     case CameraStreamEndReason::error:
         return "error";
+    case CameraStreamEndReason::interrupted:
+        return "interrupted";
     }
     return nullptr;
 }
@@ -121,6 +135,70 @@ bool from_name(std::string_view s, CameraStreamEndReason &out)
     }
     if (s == "error") {
         out = CameraStreamEndReason::error;
+        return true;
+    }
+    if (s == "interrupted") {
+        out = CameraStreamEndReason::interrupted;
+        return true;
+    }
+    return false;
+}
+
+const char *to_name(CameraAccess v)
+{
+    switch (v) {
+    case CameraAccess::open:
+        return "open";
+    case CameraAccess::off:
+        return "off";
+    case CameraAccess::taken:
+        return "taken";
+    }
+    return nullptr;
+}
+
+bool from_name(std::string_view s, CameraAccess &out)
+{
+    if (s == "open") {
+        out = CameraAccess::open;
+        return true;
+    }
+    if (s == "off") {
+        out = CameraAccess::off;
+        return true;
+    }
+    if (s == "taken") {
+        out = CameraAccess::taken;
+        return true;
+    }
+    return false;
+}
+
+const char *to_name(CameraLess v)
+{
+    switch (v) {
+    case CameraLess::none:
+        return "none";
+    case CameraLess::network:
+        return "network";
+    case CameraLess::heat:
+        return "heat";
+    }
+    return nullptr;
+}
+
+bool from_name(std::string_view s, CameraLess &out)
+{
+    if (s == "none") {
+        out = CameraLess::none;
+        return true;
+    }
+    if (s == "network") {
+        out = CameraLess::network;
+        return true;
+    }
+    if (s == "heat") {
+        out = CameraLess::heat;
         return true;
     }
     return false;
@@ -214,6 +292,9 @@ size_t encode(const CameraTraits &v, fr::wire::Writer &w)
         w.field_uint(1, v.sensor);
     }
     w.field_uint(2, std::to_underlying(v.max_frame_size));
+    if (v.adapt) {
+        w.field_bool(3, v.adapt);
+    }
     return w.size() - start;
 }
 
@@ -229,6 +310,9 @@ std::expected<CameraTraits, fr::wire::DecodeErr> decode_camera_traits(std::span<
         case 2:
             v.max_frame_size = static_cast<CameraFrameSize>(r.read_uint(0xFF));
             break;
+        case 3:
+            v.adapt = r.read_bool();
+            break;
         default:
             r.skip();
             break;
@@ -242,7 +326,7 @@ std::expected<CameraTraits, fr::wire::DecodeErr> decode_camera_traits(std::span<
 
 bool operator==(const CameraTraits &a, const CameraTraits &b)
 {
-    return a.sensor == b.sensor && a.max_frame_size == b.max_frame_size;
+    return a.sensor == b.sensor && a.max_frame_size == b.max_frame_size && a.adapt == b.adapt;
 }
 
 bool valid(const CameraTraits &v)
@@ -273,6 +357,9 @@ size_t encode(const CameraStreamStartArgs &v, fr::wire::Writer &w)
     }
     if (v.has_quality) {
         w.field_uint(7, v.quality);
+    }
+    if (v.has_adapt) {
+        w.field_bool(8, v.adapt);
     }
     return w.size() - start;
 }
@@ -306,6 +393,10 @@ std::expected<CameraStreamStartArgs, fr::wire::DecodeErr> decode_camera_stream_s
             v.has_quality = true;
             v.quality = static_cast<uint8_t>(r.read_uint(0xFF));
             break;
+        case 8:
+            v.has_adapt = true;
+            v.adapt = r.read_bool();
+            break;
         default:
             r.skip();
             break;
@@ -325,7 +416,8 @@ bool operator==(const CameraStreamStartArgs &a, const CameraStreamStartArgs &b)
            a.max_frames == b.max_frames &&
            a.to == b.to &&
            a.has_frame_size == b.has_frame_size && (!a.has_frame_size || a.frame_size == b.frame_size) &&
-           a.has_quality == b.has_quality && (!a.has_quality || a.quality == b.quality);
+           a.has_quality == b.has_quality && (!a.has_quality || a.quality == b.quality) &&
+           a.has_adapt == b.has_adapt && (!a.has_adapt || a.adapt == b.adapt);
 }
 
 bool valid(const CameraStreamStartArgs &v)
@@ -897,6 +989,64 @@ std::expected<uint32_t, fr::wire::DecodeErr> decode_camera_sd_free_mb_state(std:
     return v;
 }
 
+size_t encode_camera_access_state(CameraAccess v, fr::wire::Writer &w)
+{
+    const size_t start = w.size();
+    if (v != CameraAccess{}) {
+        w.field_uint(1, std::to_underlying(v));
+    }
+    return w.size() - start;
+}
+
+std::expected<CameraAccess, fr::wire::DecodeErr> decode_camera_access_state(std::span<const uint8_t> in)
+{
+    CameraAccess v = CameraAccess::open;
+    fr::wire::Reader r(in);
+    while (r.next()) {
+        switch (r.field()) {
+        case 1:
+            v = static_cast<CameraAccess>(r.read_uint(0xFF));
+            break;
+        default:
+            r.skip();
+            break;
+        }
+    }
+    if (!r.ok()) {
+        return std::unexpected(r.error());
+    }
+    return v;
+}
+
+size_t encode_camera_less_state(CameraLess v, fr::wire::Writer &w)
+{
+    const size_t start = w.size();
+    if (v != CameraLess{}) {
+        w.field_uint(1, std::to_underlying(v));
+    }
+    return w.size() - start;
+}
+
+std::expected<CameraLess, fr::wire::DecodeErr> decode_camera_less_state(std::span<const uint8_t> in)
+{
+    CameraLess v = CameraLess::none;
+    fr::wire::Reader r(in);
+    while (r.next()) {
+        switch (r.field()) {
+        case 1:
+            v = static_cast<CameraLess>(r.read_uint(0xFF));
+            break;
+        default:
+            r.skip();
+            break;
+        }
+    }
+    if (!r.ok()) {
+        return std::unexpected(r.error());
+    }
+    return v;
+}
+
 Status Camera::dispatch(uint8_t cmd_id, std::span<const uint8_t> args, Reply &reply)
 {
     switch (cmd_id) {
@@ -965,6 +1115,8 @@ void Camera::report_all()
     report_streaming(streaming());
     report_sd(sd());
     report_sd_free_mb(sd_free_mb());
+    report_access(access());
+    report_less(less());
 }
 
 void Camera::encode_traits(fr::wire::Writer &w) const
@@ -1047,6 +1199,28 @@ void Camera::report_sd_free_mb(uint32_t v, TimeUs at)
     fr::wire::Writer w(buf, sizeof(buf));
     encode_camera_sd_free_mb_state(v, w);
     sink_->property(port_, kPropSdFreeMb, w.bytes(), at);
+}
+
+void Camera::report_access(CameraAccess v, TimeUs at)
+{
+    if (sink_ == nullptr) {
+        return;
+    }
+    uint8_t buf[kCameraAccessStateMaxSize];
+    fr::wire::Writer w(buf, sizeof(buf));
+    encode_camera_access_state(v, w);
+    sink_->property(port_, kPropAccess, w.bytes(), at);
+}
+
+void Camera::report_less(CameraLess v, TimeUs at)
+{
+    if (sink_ == nullptr) {
+        return;
+    }
+    uint8_t buf[kCameraLessStateMaxSize];
+    fr::wire::Writer w(buf, sizeof(buf));
+    encode_camera_less_state(v, w);
+    sink_->property(port_, kPropLess, w.bytes(), at);
 }
 
 }  // namespace fr::cap

@@ -9,7 +9,7 @@ import { useStore } from 'zustand';
 import type { OpName } from '@fractonica/protocol/client';
 
 import { OpError, peopleRemedies } from './api/rest.ts';
-import type { OpInput, OpOutput } from './api/types.ts';
+import { type Job, type OpInput, type OpOutput, TERMINAL_JOB_STATUSES } from './api/types.ts';
 import { hubClock, queryClient, rest, store } from './runtime.ts';
 import type { Now } from './state/clock.ts';
 import type { LiveState, Tone } from './state/live.ts';
@@ -79,6 +79,14 @@ export function useAct<N extends OpName>(name: N, opts: ActOptions<N> = {}) {
       }
     },
   });
+}
+
+/** The job, followed: its frames from /ws, its result from job_get (refetched while it runs). */
+export function useJob(id: string | null): Job | undefined {
+  const status = useLive((s) => (id ? s.jobs[id]?.status : undefined));
+  const ended = status !== undefined && TERMINAL_JOB_STATUSES.has(status);
+  const q = useOp('job_get', { job_id: id ?? '' }, { enabled: id !== null, refetchInterval: id && !ended ? 1500 : false });
+  return id ? (q.data as Job | undefined) : undefined;
 }
 
 /** Now on the hub's clocks (hubClock.now()), re-read every `everyMs`. */

@@ -41,7 +41,8 @@ uint64_t pack(const hal::CameraSettings &s)
            static_cast<uint64_t>((s.vflip ? 1 : 0) | (s.hmirror ? 2 : 0)) << 16 |
            static_cast<uint64_t>(static_cast<uint8_t>(s.brightness + 2)) << 24 |
            static_cast<uint64_t>(static_cast<uint8_t>(s.contrast + 2)) << 32 |
-           static_cast<uint64_t>(static_cast<uint8_t>(s.saturation + 2)) << 40;
+           static_cast<uint64_t>(static_cast<uint8_t>(s.saturation + 2)) << 40 |
+           static_cast<uint64_t>(s.max_fps) << 48 | static_cast<uint64_t>(s.half ? 1 : 0) << 56;
 }
 
 hal::CameraSettings unpack(uint64_t w)
@@ -54,6 +55,8 @@ hal::CameraSettings unpack(uint64_t w)
     s.brightness = static_cast<int8_t>(static_cast<int>((w >> 24) & 0xFF) - 2);
     s.contrast = static_cast<int8_t>(static_cast<int>((w >> 32) & 0xFF) - 2);
     s.saturation = static_cast<int8_t>(static_cast<int>((w >> 40) & 0xFF) - 2);
+    s.max_fps = static_cast<uint8_t>(w >> 48);
+    s.half = ((w >> 56) & 1) != 0;
     return s;
 }
 
@@ -65,13 +68,20 @@ hal::FrameSize size_of(cap::CameraFrameSize s)
 /** The FrameSize of these dimensions, or kFrameSizeUnknown. */
 uint8_t frame_size_of(uint16_t width, uint16_t height)
 {
-    for (uint8_t i = 0; i <= std::to_underlying(hal::FrameSize::uxga); ++i) {
+    // A size may be turned (1.1): hd held upright is 720x1280.
+    for (uint8_t i = 0; i <= std::to_underlying(hal::FrameSize::fhd); ++i) {
         const hal::FrameDims d = hal::frame_dims(static_cast<hal::FrameSize>(i));
-        if (d.width == width && d.height == height) {
+        if ((d.width == width && d.height == height) || (d.width == height && d.height == width)) {
             return i;
         }
     }
     return CameraService::kFrameSizeUnknown;
+}
+
+/** Whether a frame size is larger than the buffers were made for. */
+bool too_large(cap::CameraFrameSize s, cap::CameraFrameSize max)
+{
+    return hal::frame_pixels(size_of(s)) > hal::frame_pixels(size_of(max));
 }
 
 /** N of the hub's `{"frames":N}` (or `{"records":N}`); 0 when neither is there. */
@@ -219,6 +229,7 @@ Status CameraService::init(Core &core)
     if (!audio::engine().add_stream(*this) || !audio::engine().start_stream()) {
         return std::unexpected(Err::failed);
     }
+    access_ = static_cast<cap::CameraAccess>(cam_.access());  // said when the link comes up; what differs later is said then
     inited_.store(true, std::memory_order_release);
     fps_at_ = core.now();
     arm();
@@ -247,7 +258,8 @@ void CameraService::publish_settings()
 }
 
 Status CameraService::begin_job(To to, uint32_t stream_id, uint16_t seconds, uint32_t interval_ms, uint32_t max_frames,
-                                uint8_t frame_size, uint8_t quality, uint32_t recording, uint32_t from_frame)
+                                uint8_t frame_size, uint8_t quality, uint32_t recording, uint32_t from_frame,
+                                bool adapt)
 {
     stream::Endpoint ep{};
     stream::StreamHost *host = stream::stream_host();
@@ -264,6 +276,7 @@ Status CameraService::begin_job(To to, uint32_t stream_id, uint16_t seconds, uin
     req_quality_.store(quality, std::memory_order_relaxed);
     req_recording_.store(recording, std::memory_order_relaxed);
     req_from_frame_.store(from_frame, std::memory_order_relaxed);
+    req_adapt_.store(adapt, std::memory_order_relaxed);
     req_ip_.store(has_ep ? ep.ipv4 : 0, std::memory_order_relaxed);
     req_port_.store(ep.port, std::memory_order_relaxed);
     gen_ = gen_ + 1 == 0 ? 1 : gen_ + 1;
@@ -282,6 +295,14 @@ Status CameraService::stream_start(const cap::CameraStreamStartArgs &args)
     if (!inited_.load(std::memory_order_relaxed)) {
         return std::unexpected(Err::failed);
     }
+    switch (cam_.access()) {
+    case hal::Access::open:
+        break;
+    case hal::Access::off:
+        return std::unexpected(Err::unsupported);
+    case hal::Access::taken:
+        return std::unexpected(Err::busy);
+    }
     if (streaming_) {
         return std::unexpected(Err::busy);
     }
@@ -289,12 +310,13 @@ Status CameraService::stream_start(const cap::CameraStreamStartArgs &args)
     if (card && sd() != cap::CameraCardState::mounted) {
         return std::unexpected(Err::invalid_args);
     }
-    if (args.has_frame_size && std::to_underlying(args.frame_size) > std::to_underlying(cfg_.max_frame_size)) {
+    if (args.has_frame_size && too_large(args.frame_size, cfg_.max_frame_size)) {
         return std::unexpected(Err::invalid_args);
     }
     return begin_job(static_cast<To>(std::to_underlying(args.to)), args.stream_id, args.seconds, args.interval_ms,
                      args.max_frames, args.has_frame_size ? std::to_underlying(args.frame_size) : 0xFF,
-                     args.has_quality ? args.quality : 0, args.stream_id, 0);
+                     args.has_quality ? args.quality : 0, args.stream_id, 0,
+                     cfg_.adapt && args.to == cap::CameraTarget::hub && (!args.has_adapt || args.adapt));
 }
 
 Status CameraService::stream_stop(const cap::CameraStreamStopArgs &args)
@@ -307,13 +329,42 @@ Status CameraService::stream_stop(const cap::CameraStreamStopArgs &args)
     return {};
 }
 
+void CameraService::stop_here()
+{
+    if (streaming_) {
+        stop_gen_.store(gen_, std::memory_order_release);
+        audio::engine().wake_stream();
+    }
+}
+
+void CameraService::access_changed()
+{
+    if (!inited_.load(std::memory_order_relaxed)) {
+        return;
+    }
+    tell_access();
+    audio::engine().wake_stream();  // a stream that may not go on ends in its next pass
+}
+
+void CameraService::tell_access()
+{
+    const auto now = static_cast<cap::CameraAccess>(cam_.access());
+    if (now != access_) {
+        access_ = now;
+        report_access(access_);
+    }
+}
+
 Status CameraService::set(const cap::CameraSetArgs &args)
 {
     if (!inited_.load(std::memory_order_relaxed)) {
         return std::unexpected(Err::failed);
     }
-    if (args.has_frame_size && std::to_underlying(args.frame_size) > std::to_underlying(cfg_.max_frame_size)) {
+    if (args.has_frame_size && too_large(args.frame_size, cfg_.max_frame_size)) {
         return std::unexpected(Err::invalid_args);
+    }
+    if (!cam_.tunes() && (args.has_vflip || args.has_hmirror || args.has_brightness || args.has_contrast || args.has_saturation)) {
+        return std::unexpected(Err::unsupported);
     }
     if (args.has_frame_size) {
         settings_.frame_size = size_of(args.frame_size);
@@ -415,6 +466,7 @@ cap::CameraTraits CameraService::traits() const
     cap::CameraTraits t{};
     t.sensor = cam_.sensor();
     t.max_frame_size = cfg_.max_frame_size;
+    t.adapt = cfg_.adapt;
     return t;
 }
 
@@ -441,7 +493,14 @@ void CameraService::on_timer()
         last_bytes_ = lb;
         report_last_bytes(last_bytes_);
     }
-    if (streaming_ && end_gen_.load(std::memory_order_acquire) == gen_) {
+    tell_access();  // before the end it may have caused
+    const bool ended = streaming_ && end_gen_.load(std::memory_order_acquire) == gen_;
+    const auto less = ended ? cap::CameraLess::none : static_cast<cap::CameraLess>(less_a_.load(std::memory_order_relaxed));
+    if (less != less_) {
+        less_ = less;
+        report_less(less_);
+    }
+    if (ended) {
         streaming_ = false;
         stream_recording_ = 0;
         emit_stream_ended({.stream_id = stream_id_,
@@ -509,6 +568,9 @@ bool CameraService::apply_settings()
         }
         if (override_quality_ != 0) {
             want = (want & ~(uint64_t{0xFF} << 8)) | static_cast<uint64_t>(override_quality_) << 8;
+        }
+        if (pace_.on()) {
+            want = pack(pace_.less_of(unpack(want)));
         }
     }
     if (want == applied_) {
@@ -604,6 +666,8 @@ void CameraService::begin_stream(uint32_t gen, TimeUs now)
     next_at_ = now;
     last_frame_at_ = now;
     first_slot_ = true;
+    pace_.begin(req_adapt_.load(std::memory_order_relaxed));
+    less_a_.store(0, std::memory_order_relaxed);
     st_ = StreamState::streaming;  // the card-only case; the hub cases move to connecting below
     if (to_ == To::fetch) {
         hal::Recording rec;
@@ -640,6 +704,11 @@ void CameraService::begin_stream(uint32_t gen, TimeUs now)
             return;
         }
         st_ = StreamState::connecting;  // connect_step() from the next pass on
+    }
+    if (to_ != To::fetch) {
+        apply_settings();
+        cam_.streaming(true);
+        cam_on_ = true;
     }
 }
 
@@ -690,8 +759,11 @@ bool CameraService::stream_step(TimeUs now)
         return true;
     }
     if (!finishing_) {
-        if (stop_gen_.load(std::memory_order_acquire) == st_gen_) {
+        const hal::Access access = to_ == To::fetch ? hal::Access::open : cam_.access();
+        if (stop_gen_.load(std::memory_order_acquire) == st_gen_ || access == hal::Access::off) {
             finish(Reason::stopped);
+        } else if (access == hal::Access::taken) {
+            finish(Reason::interrupted);
         } else if (deadline_ != 0 && now >= deadline_) {
             finish(Reason::done);
         } else if (max_frames_ != 0 && index_ >= max_frames_) {
@@ -708,6 +780,15 @@ bool CameraService::stream_step(TimeUs now)
     }
     if (interval_us_ > 0 && now < next_at_) {
         return false;  // the next slot is not here yet
+    }
+    if (to_ != To::fetch && !cam_.ready()) {
+        // A source that is handed its frames has none now, and wakes this task with the next: nothing to wait for here.
+        if (now - last_frame_at_ < static_cast<TimeUs>(kNoFrameMs) * 1000) {
+            return false;
+        }
+        starved_.fetch_add(1, std::memory_order_relaxed);
+        abort_stream(Reason::error);
+        return true;
     }
     return take_frame(now);
 }
@@ -768,6 +849,8 @@ bool CameraService::take_frame(TimeUs now)
             return true;
         }
         last_frame_at_ = core_->now();
+        pace_.frame(frame_.made, last_frame_at_, hot_.load(std::memory_order_relaxed));
+        less_a_.store(static_cast<uint8_t>(pace_.why()), std::memory_order_relaxed);
         frames_total_.fetch_add(1, std::memory_order_release);
         if (frame_.jpeg.size() > kFrameMaxBytes) {
             cam_.release(frame_);
@@ -881,6 +964,11 @@ void CameraService::publish_end(Reason why)
     }
     override_frame_size_ = 0xFF;
     override_quality_ = 0;
+    pace_.begin(false);
+    if (cam_on_) {
+        cam_on_ = false;
+        cam_.streaming(false);
+    }
     end_reason_.store(static_cast<uint8_t>(why), std::memory_order_relaxed);
     end_frames_.store(index_, std::memory_order_relaxed);
     end_dropped_.store(dropped_, std::memory_order_relaxed);

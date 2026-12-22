@@ -176,6 +176,15 @@ export class WsHub {
     return this.#clients.size;
   }
 
+  /** The sockets with a subscription that names this event type itself, not by a glob. */
+  listeners(type: string): number {
+    let n = 0;
+    for (const c of this.#clients) {
+      n += [...c.subs.values()].some((s) => s.events?.globs?.includes(type)) ? 1 : 0;
+    }
+    return n;
+  }
+
   /** hub_status `ws` (design m2-c2 D16): since this server was made. */
   stats(): WsStatsView {
     return { clients: this.#clients.size, ...this.#stats };
@@ -748,6 +757,7 @@ export function createWsServer(hub: () => HubContext, _run: HubRunOptions, opts:
       ws.stop();
     },
     warnings: () => feeds.warnings(),
+    listeners: (type) => ws.listeners(type),
     routes(app: FastifyInstance) {
       app.get(WS_PATH, { websocket: true }, (socket: WebSocket) => {
         const c = ws.open(socket);

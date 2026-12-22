@@ -18,6 +18,7 @@ import { ModeRing, Sigil, type SigilName } from './sigils.tsx';
 export const NAV: readonly { to: string; sigil: SigilName; word: string }[] = [
   { to: '/', sigil: 'hub', word: 'HUB' },
   { to: '/devices', sigil: 'devices', word: 'DEVICES' },
+  { to: '/wall', sigil: 'wall', word: 'WALL' },
   { to: '/provision', sigil: 'provision', word: 'PROVISION' },
   { to: '/live', sigil: 'live', word: 'LIVE' },
   { to: '/bench', sigil: 'bench', word: 'BENCH' },

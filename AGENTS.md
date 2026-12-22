@@ -162,7 +162,13 @@ The dashboard (`packages/dashboard`, stage 4) is drawn in the site's Astrolabe l
   `state/cap-words.ts` (a test fails on a `_x10`/`_ms`/`_mb`/… member it does not cover); a command whose field only the
   hub can issue (`state/hub-issued.ts`) is never a form, it renders `HubRuns`. No button under `pages/device` says
   "Send". The camera panel reads the `/app` token the hub injects into the dashboard's index (`api/app-token.ts`) and
-  streams through `api/stream.ts` (only `@fractonica/sdk/wire` and `/camera` are bundled).
+  streams through `api/stream.ts` (only `@fractonica/sdk/wire`, `/camera` and `/audio` are bundled).
+- **A view** (`src/views/`, design phone-p1 D8, [08 §8.14](docs/spec/08-hub.md)) is one instrument shown live. The same
+  component stands on the instrument's page, on the wall (`pages/wall.tsx`) and in a window (`pages/view.tsx`, no shell).
+  `VIEWS` in `views/instrument-view.tsx` names the ones made for a capability; a capability without one gets its panel or
+  the plain view from the catalog, so a new capability needs nothing here to open in a window. A view of something that
+  streams uses `api/kept-stream.ts` and says how it is in the words of `state/kept.ts`; it never goes blank and never
+  shows old data as live.
 
 To see it with simulated devices and never a board or the lab hub:
 
@@ -175,6 +181,8 @@ node --conditions=@fractonica/source tools/dash-dev.ts --url-file /tmp/hub.url  
 #     its haptics too: the LIC `cap`, the solenoid `kick` and the vibration motor `buzz` (tools/fake-haptic.ts); SIGUSR2 drains the LIC to 3.0 V)
 #   add --epaper for a fake e-paper board (paper-c6: c6e-paper's 400 x 300 `paper`, refreshes in the vendor's times, the ghost budget,
 #     refreshed events, tools/fake-epaper.ts; SIGUSR1 also makes its next refresh time out). display_text and display_html need a Chrome.
+#   add --phone for a fake phone (iphone: two cameras and a microphone that stream, tools/fake-phone.ts). A GET to the address it prints
+#     does what happens to a phone: /off/back, /taken/back, /open/back, /stop/mic, /leave, /back, /lose, /less/network
 node tools/dash-shoot.mjs --url "$(cat /tmp/hub.url)" --out <dir> /=hub /devices=devices   # PNGs at 1440 and 390
 ```
 

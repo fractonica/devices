@@ -18,6 +18,7 @@ import { DISPLAY_PANEL } from './panels/display.tsx';
 import { GENERIC_PANEL } from './panels/generic.tsx';
 import { HAPTIC_PANEL } from './panels/haptic.tsx';
 import { LED_PANEL } from './panels/led.tsx';
+import { MIC_PANEL } from './panels/mic.tsx';
 import { PIXELS_PANEL } from './panels/pixels.tsx';
 import { STEPPER_PANEL } from './panels/stepper.tsx';
 
@@ -59,13 +60,14 @@ export const PANELS: Readonly<Record<string, CapPanel>> = {
   'fr.buzzer': BUZZER_PANEL,
   'fr.haptic': HAPTIC_PANEL,
   'fr.pixels': PIXELS_PANEL,
+  'fr.audio_in': MIC_PANEL,
 };
 
 /**
- * The panels whose instrument page has its own lumen action (the camera's WATCH): there Identify steps down to
+ * The panels whose instrument page has its own lumen action (the camera's WATCH, the microphone's START): there Identify steps down to
  * `default`. Every other instrument page keeps Identify as its one primary.
  */
-export const LUMEN_PANELS: ReadonlySet<string> = new Set(['fr.camera']);
+export const LUMEN_PANELS: ReadonlySet<string> = new Set(['fr.camera', 'fr.audio_in']);
 
 /** The capability's panel, else the generic one. */
 export function panelFor(cap: string): CapPanel {

@@ -1,20 +1,25 @@
 // The dashboard's `/app/stream` client (DEVICE-SPEC §3.3; the hub side is packages/hub/src/apps/stream.ts): one socket
-// to one fr.camera instance's live JPEG frames. DOM-free (the WebSocket factory, the timers and the decoder are
-// injected), so it is tested in node with a fake socket (test/stream-client.test.ts).
-// - The first frame is `stream.hello` with the /app token (api/app-token.ts) and, for WATCH, `start` (a live view the
-//   hub ends when its last starter leaves); without `start` the socket joins a running stream or waits for the next.
-// - The hub answers `stream.welcome`, then one binary message per frame (an mjpg1 block, @fractonica/sdk/camera),
-//   `stream.started` / `stream.ended` / `stream.gap`, `error` and `ping` (answered `pong`, which also keeps the hub
-//   from calling the socket dead).
-// - Frames are decoded one at a time: a frame that arrives while one is decoding waits, and a newer one replaces it
-//   (counted as skipped here). Nothing queues, so a slow tab shows the newest frame, never a growing backlog.
+// to one instrument's live stream. DOM-free (the WebSocket factory, the timers and the decoder are injected), so it is
+// tested in node with a fake socket (test/stream-client.test.ts).
+// - StreamLink is the socket: the first frame is `stream.hello` with the /app token (api/app-token.ts) and, for WATCH,
+//   `start` (a live view the hub ends when its last starter leaves); without `start` the socket joins a running stream
+//   or waits for the next. With `keep` (design phone-p1 D7) the hub starts the stream again whenever it ended and the
+//   device can give it, and says `stream.waiting` meanwhile.
+// - The hub answers `stream.welcome`, then one binary message per block, `stream.started` / `stream.ended` /
+//   `stream.gap`, `error` and `ping` (answered `pong`, which also keeps the hub from calling the socket dead).
 // - A close the client did not ask for reconnects with /ws's backoff, except 4400 (refused: a bad hello, a device or
-//   instance that is not there), 4401 (a wrong token) and 4409 (a protocol this page does not speak).
-// Only @fractonica/sdk/wire (types, APP_PROTOCOL_V) and @fractonica/sdk/camera (parseJpegBlock) are imported: neither
-// pulls in the SDK's connection code or Zod.
+//   instance that is not there), 4401 (a wrong token) and 4409 (a protocol this page does not speak). A kept stream
+//   that somebody stopped on purpose is not started by a reconnect (`held`).
+// - StreamClient shows pictures (mjpg1): one is decoded at a time; one that arrives meanwhile waits, and a newer one
+//   replaces it (counted as skipped here). Nothing queues, so a slow tab shows the newest frame, never a growing
+//   backlog. While nobody sees the page (`awake` false) the newest is kept undecoded until wake().
+// - SoundClient hands over sound (pcm1), every block of it.
+// Only @fractonica/sdk/wire (types, APP_PROTOCOL_V), /camera and /audio (the blocks' parsers) are imported: none pulls
+// in the SDK's connection code or Zod.
 
+import { parsePcmBlock, type PcmBlock } from '@fractonica/sdk/audio';
 import { type JpegBlock, parseJpegBlock } from '@fractonica/sdk/camera';
-import { APP_PROTOCOL_V, APP_STREAM_PATH, type StreamEndedFrame, type StreamHelloFrame, type StreamInfo } from '@fractonica/sdk/wire';
+import { APP_PROTOCOL_V, APP_STREAM_PATH, type StreamEndedFrame, type StreamHelloFrame, type StreamInfo, type StreamWaitReason } from '@fractonica/sdk/wire';
 
 import { BACKOFF_MS, type Timers } from './ws.ts';
 
@@ -40,6 +45,8 @@ export type StreamClientEvent =
   | { type: 'welcome'; stream: StreamInfo | null; alias: string; instance: string }
   | { type: 'started'; stream: StreamInfo }
   | { type: 'ended'; frame: StreamEndedFrame }
+  /** With `keep`: no stream runs, and what the hub waits for. */
+  | { type: 'waiting'; reason: StreamWaitReason; message?: string }
   /** Frames this view did not show: the hub's (backpressure) or this client's (a newer frame replaced a waiting one). */
   | { type: 'skipped'; frames: number; by: 'hub' | 'here' }
   | { type: 'error'; code: string; message: string }
@@ -53,7 +60,8 @@ export interface StreamFrame<D> {
   stream: StreamInfo | null;
 }
 
-export interface StreamClientOptions<D> {
+/** What every stream's client is given. */
+export interface StreamTarget {
   /** ws(s)://host/app/stream (streamUrl). */
   url: string;
   token: string;
@@ -61,15 +69,33 @@ export interface StreamClientOptions<D> {
   instance: string;
   /** WATCH: start a live view when none runs (a running one is joined as it is). */
   start?: StreamStart;
+  /** With `start`: started again whenever it ended and the device can give it, until stop(). */
+  keep?: boolean;
   connect: (url: string) => StreamSocketLike;
-  /** The JPEG to something drawable (createImageBitmap in the browser). */
-  decode: (jpeg: Uint8Array) => Promise<D>;
-  onFrame: (frame: StreamFrame<D>) => void;
-  /** A decoded frame that is not shown (it finished after stop()): free it (ImageBitmap.close). */
-  dispose?: (image: D) => void;
   onEvent?: (e: StreamClientEvent) => void;
   timers?: Timers;
   backoffMs?: readonly number[];
+}
+
+export interface StreamLinkOptions extends StreamTarget {
+  /** One block's bytes, with the stream they belong to. */
+  onBytes: (bytes: Uint8Array, stream: StreamInfo | null) => void;
+}
+
+export interface StreamClientOptions<D> extends StreamTarget {
+  /** The JPEG to something drawable (createImageBitmap in the browser). */
+  decode: (jpeg: Uint8Array) => Promise<D>;
+  onFrame: (frame: StreamFrame<D>) => void;
+  /** A block as it came, before it is decoded (or skipped): what is counted. */
+  onBlock?: (block: JpegBlock) => void;
+  /** A decoded frame that is not shown (it finished after stop()): free it (ImageBitmap.close). */
+  dispose?: (image: D) => void;
+  /** Whether somebody sees the page now; false keeps the newest frame undecoded until wake(). */
+  awake?: () => boolean;
+}
+
+export interface SoundClientOptions extends StreamTarget {
+  onSound: (block: PcmBlock) => void;
 }
 
 /** `ws(s)://<host>/app/stream` for the page's location. */
@@ -82,20 +108,19 @@ const realTimers: Timers = {
   clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
 };
 
-export class StreamClient<D> {
-  readonly #o: StreamClientOptions<D>;
+/** The socket of one stream: its hello, its frames, its reconnects. */
+export class StreamLink {
+  readonly #o: StreamLinkOptions;
   readonly #timers: Timers;
   #ws: StreamSocketLike | null = null;
   #stopped = false;
   #attempt = 0;
   #retry: unknown = null;
   #stream: StreamInfo | null = null;
-  #decoding = false;
-  #waiting: JpegBlock | null = null;
-  /** Frames drawn, blocks the hub skipped, frames skipped here, blocks that were not mjpg1. */
-  readonly counts = { frames: 0, hubSkipped: 0, hereSkipped: 0, bad: 0 };
+  /** The hub said `stopped`: somebody stopped the stream on purpose, so a reconnect does not start it. */
+  #held = false;
 
-  constructor(o: StreamClientOptions<D>) {
+  constructor(o: StreamLinkOptions) {
     this.#o = o;
     this.#timers = o.timers ?? realTimers;
   }
@@ -110,9 +135,8 @@ export class StreamClient<D> {
   }
 
   /** Opens the socket (once; reconnects follow by themselves). */
-  start(): this {
+  start(): void {
     this.#open();
-    return this;
   }
 
   /** Leaves for good: the socket closes (a view this socket started ends when no other starter remains). */
@@ -127,7 +151,6 @@ export class StreamClient<D> {
     }
     const ws = this.#ws;
     this.#ws = null;
-    this.#waiting = null;
     if (ws) {
       ws.onopen = ws.onmessage = ws.onerror = null;
       ws.onclose = null;
@@ -166,6 +189,7 @@ export class StreamClient<D> {
         device: this.#o.device,
         instance: this.#o.instance,
         ...(this.#o.start ? { start: this.#o.start } : {}),
+        ...(this.#o.start && this.#o.keep ? { keep: true, ...(this.#held ? { held: true } : {}) } : {}),
       };
       ws.send(JSON.stringify(hello));
     };
@@ -181,7 +205,6 @@ export class StreamClient<D> {
 
   #closed(code: number, reason: string): void {
     this.#stream = null;
-    this.#waiting = null;
     const final = this.#stopped || NO_RECONNECT.has(code);
     this.#emit({ type: 'closed', code, reason, final });
     if (final) {
@@ -202,19 +225,8 @@ export class StreamClient<D> {
       this.#text(data);
       return;
     }
-    const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : null;
-    if (!bytes) {
-      this.counts.bad++;
-      return;
-    }
-    let block: JpegBlock;
-    try {
-      block = parseJpegBlock(bytes);
-    } catch {
-      this.counts.bad++;
-      return;
-    }
-    this.#frame(block);
+    const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(0);
+    this.#o.onBytes(bytes, this.#stream);
   }
 
   #text(text: string): void {
@@ -228,23 +240,25 @@ export class StreamClient<D> {
       case 'stream.welcome':
         this.#attempt = 0;
         this.#stream = (f.stream as StreamInfo | null) ?? null;
+        this.#held &&= this.#stream === null;
         this.#emit({ type: 'welcome', stream: this.#stream, alias: String(f.alias ?? ''), instance: String(f.instance ?? '') });
         return;
       case 'stream.started':
         this.#stream = f.stream as StreamInfo;
+        this.#held = false;
         this.#emit({ type: 'started', stream: this.#stream });
         return;
       case 'stream.ended':
         this.#stream = null;
-        this.#waiting = null;
         this.#emit({ type: 'ended', frame: f as unknown as StreamEndedFrame });
         return;
-      case 'stream.gap': {
-        const n = Number(f.blocks) || 0;
-        this.counts.hubSkipped += n;
-        this.#emit({ type: 'skipped', frames: n, by: 'hub' });
+      case 'stream.waiting':
+        this.#held = f.reason === 'stopped';
+        this.#emit({ type: 'waiting', reason: f.reason as StreamWaitReason, ...(typeof f.message === 'string' ? { message: f.message } : {}) });
         return;
-      }
+      case 'stream.gap':
+        this.#emit({ type: 'skipped', frames: Number(f.blocks) || 0, by: 'hub' });
+        return;
       case 'error':
         this.#emit({ type: 'error', code: String(f.code ?? 'INTERNAL'), message: String(f.message ?? '') });
         return;
@@ -255,12 +269,71 @@ export class StreamClient<D> {
         return;
     }
   }
+}
 
-  #frame(block: JpegBlock): void {
-    if (this.#decoding) {
+/** Pictures: the newest one decoded and handed over. */
+export class StreamClient<D> {
+  readonly #o: StreamClientOptions<D>;
+  readonly #link: StreamLink;
+  #decoding = false;
+  #waiting: JpegBlock | null = null;
+  /** Frames drawn, blocks the hub skipped, frames skipped here, blocks that were not mjpg1. */
+  readonly counts = { frames: 0, hubSkipped: 0, hereSkipped: 0, bad: 0 };
+
+  constructor(o: StreamClientOptions<D>) {
+    this.#o = o;
+    this.#link = new StreamLink({ ...o, onBytes: (bytes) => this.#block(bytes), onEvent: (e) => this.#event(e) });
+  }
+
+  get stream(): StreamInfo | null {
+    return this.#link.stream;
+  }
+
+  get stopped(): boolean {
+    return this.#link.stopped;
+  }
+
+  start(): this {
+    this.#link.start();
+    return this;
+  }
+
+  stop(): void {
+    this.#waiting = null;
+    this.#link.stop();
+  }
+
+  /** The page is seen again: the newest frame that came meanwhile shows. */
+  wake(): void {
+    const next = this.#waiting;
+    if (next && !this.#decoding && !this.stopped) {
+      this.#waiting = null;
+      this.#decode(next);
+    }
+  }
+
+  #event(e: StreamClientEvent): void {
+    if (e.type === 'skipped') {
+      this.counts.hubSkipped += e.frames;
+    } else if (e.type === 'ended' || e.type === 'closed') {
+      this.#waiting = null;
+    }
+    this.#o.onEvent?.(e);
+  }
+
+  #block(bytes: Uint8Array): void {
+    let block: JpegBlock;
+    try {
+      block = parseJpegBlock(bytes);
+    } catch {
+      this.counts.bad++;
+      return;
+    }
+    this.#o.onBlock?.(block);
+    if (this.#decoding || this.#o.awake?.() === false) {
       if (this.#waiting) {
         this.counts.hereSkipped++;
-        this.#emit({ type: 'skipped', frames: 1, by: 'here' });
+        this.#o.onEvent?.({ type: 'skipped', frames: 1, by: 'here' });
       }
       this.#waiting = block;
       return;
@@ -270,12 +343,12 @@ export class StreamClient<D> {
 
   #decode(block: JpegBlock): void {
     this.#decoding = true;
-    const stream = this.#stream;
+    const stream = this.stream;
     this.#o
       .decode(block.jpeg)
       .then(
         (image) => {
-          if (!this.#stopped) {
+          if (!this.stopped) {
             this.counts.frames++;
             this.#o.onFrame({ image, block, stream });
           } else {
@@ -290,9 +363,45 @@ export class StreamClient<D> {
         this.#decoding = false;
         const next = this.#waiting;
         this.#waiting = null;
-        if (next && !this.#stopped) {
+        if (next && !this.stopped) {
           this.#decode(next);
         }
       });
+  }
+}
+
+/** Sound: every block of it, in order. */
+export class SoundClient {
+  readonly #link: StreamLink;
+  /** Messages that were not pcm1. */
+  bad = 0;
+
+  constructor(o: SoundClientOptions) {
+    this.#link = new StreamLink({
+      ...o,
+      onBytes: (bytes) => {
+        let block: PcmBlock;
+        try {
+          block = parsePcmBlock(bytes);
+        } catch {
+          this.bad++;
+          return;
+        }
+        o.onSound(block);
+      },
+    });
+  }
+
+  get stream(): StreamInfo | null {
+    return this.#link.stream;
+  }
+
+  start(): this {
+    this.#link.start();
+    return this;
+  }
+
+  stop(): void {
+    this.#link.stop();
   }
 }

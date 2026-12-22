@@ -70,7 +70,8 @@ cannot be opened does not stop the hub either: its devices run, and the record o
 - `embedding.model` is the model of the stored vectors (`google/embeddinggemma-2` until a worker has reported one).
 - `network` says which device network this hub serves: the hub's id and name there, the network's id, and the ports
   boards connect to. These are the facts a board's HELLO exchange carries; none is a secret. An app that joins as a
-  device is told where to connect in its enrolment (§13.10).
+  device is told where to connect in its enrolment (§13.10). One that lends the fleet a camera or a microphone takes
+  `node_http_port` from here: its streams go there (§13.10).
 
 **Discovery.** On macOS the hub registers the port with Bonjour as `_fractonica-hub._tcp`, with TXT `path=/v1`,
 `hub=<the hub's id>` and `name=<its name>`, next to the nodes' own `_fractonica._tcp` ([08 §8.10](08-hub.md)). An app
@@ -186,8 +187,8 @@ The client stores the token (an app: in the Keychain) and the hub's URL and id.
 
 - **Revoked** (by an admin, an op, or itself): each held request answers `401` at once, and its event streams end.
   An app learns that it was unpaired when it happens, not when its wait runs out.
-- **Scopes or kinds changed** (`PATCH`): its event streams end, and a client that connects again reads under the new
-  ones. A held request goes on under the new rights: it answers `403` at once when the scope it needs is gone, and
+- **Scopes or kinds changed** (`PATCH`, or the same `device` pairing again with a code of other ones): its event
+  streams end, and a client that connects again reads under the new ones. A held request goes on under the new rights: it answers `403` at once when the scope it needs is gone, and
   it no longer answers a kind that was taken away. A rename ends nothing.
 
 Its **app socket** closes in both cases: with `4401` when the client was revoked (do not come back), with `1001` when
@@ -410,7 +411,20 @@ paired with a second hub of the network is the same device there; the row stays 
 
 **It ends** when the client is revoked or unpairs itself, when it loses the scope `node`, or with `DELETE /v1/me/node`:
 its session ends at once and the row stays, not provisioned, with its address, which no other device gets. Pairing again
-with the same `device_id` brings the same address and alias back.
+with the same `device_id` brings the same address and alias back. The hub takes nothing more of a stream that runs then
+(a viewer hears `net_lost`, a recording keeps what came), and it does not answer the node's HELLOs until the app is
+paired again (`unpaired_hello` of the router's counters in `hub_status`).
+
+**Its cameras and microphone** (since phone-p1). An app may have instances of `fr.camera` 1.1 and `fr.audio_in` 1.2
+beside its battery ([`fr_embed`](../../firmware/components/fr_embed/README.md)). The hub starts and stops them as a
+board's, and they send to `network.node_http_port` of `GET /v1` as a board does: a POST for each stream, on the network
+the owner trusts, not encrypted.
+- The property `access` says whether the instrument may be started: `open`, `off` (switched off in the app; a start is
+  `CAPABILITY_UNSUPPORTED`) or `taken` (the app uses it itself; `DEVICE_BUSY`).
+- A stream the app takes its camera from ends `interrupted`, one its owner stops there ends `stopped`. A viewer that
+  asked `keep` gets the first one back and not the second ([08 §8.13](08-hub.md)).
+- **The app's switch is what allows it.** A stream needs no question at each start, so an app starts with cameras and
+  microphone off and shows on its screen what is live.
 
 **Nothing is flashed to an app.** `flash_start`, `ota_deploy` and `deploy` refuse one: "an app updates through its
 store". A selector such as `all` leaves it out, and the answer's `left_out` says so.

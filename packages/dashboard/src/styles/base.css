@@ -506,7 +506,7 @@ html.mode-fade .earth {
 
   .sigil {
     width: auto;
-    flex: 1 1 0;
+    flex: 1 1 auto;
     min-width: 0;
     gap: 5px;
     padding: 8px 0 7px;
@@ -517,7 +517,7 @@ html.mode-fade .earth {
     box-shadow: inset 0 2px 0 var(--c-lumen);
   }
 
-  /* six words in 390 px: 9 px and tracked closer than the desktop rail's, so PROVISION clears its plate's edges */
+  /* seven words in 390 px: 9 px and tracked closer than the desktop rail's, and each plate as wide as its word needs */
   .sigil .caps {
     font-size: 9px;
     letter-spacing: 0.08em;

@@ -1,11 +1,13 @@
 // The node runtime inside another program, behind fr_node.h (design unify-u1-stage3 D8): fr_posix's core, links,
-// Device and loop on one thread, `node` on port 0 and, when the program has one, `battery` on port 1. What a Linux
-// node's main() does, without its process: no signal handler, no exit code, a restart in place.
+// Device and loop on one thread, `node` on port 0, `battery` on port 1 when the program has one, and its cameras and
+// microphones from port 2 on (host_sources.hpp under fr_core's services, whose streams run on two more threads). What a
+// Linux node's main() does, without its process: no signal handler, no exit code, a restart in place.
 #include "fr_node.h"
 
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -16,6 +18,7 @@
 #include <vector>
 
 #include "battery.hpp"  // generated fr::cap::Battery
+#include "fr/audio/engine.hpp"
 #include "fr/core/node_net.hpp"
 #include "fr/core/port.hpp"
 #include "fr/hash.hpp"
@@ -25,12 +28,19 @@
 #include "fr/posix/links.hpp"
 #include "fr/posix/runner.hpp"
 #include "fr/posix/store.hpp"
+#include "fr/services/audio_in_service.hpp"
+#include "fr/services/camera_service.hpp"
+#include "fr/stream/stream.hpp"
+#include "host_sources.hpp"
 
 namespace {
 
 using namespace fr;
 
 constexpr uint16_t kNodePort = 7421;  // spec 05 §5.12.1
+constexpr uint8_t kFirstInstrumentPort = 2;
+constexpr size_t kInstrumentsMax = 8;  // the streams one engine serves
+constexpr size_t kMicsMax = 2;
 
 /**
  * A phone's battery (design D7): it knows its share and its charger, and no voltage. mv is 0, which the hub shows as
@@ -123,6 +133,38 @@ cap::BatteryChargerMode charger_of(fr_node_charger c)
     return cap::BatteryChargerMode::none;
 }
 
+/** One camera or microphone of the program: what it is, and the driver that stands for it, for as long as the node is. */
+struct Instrument {
+    fr_node_kind kind{};
+    std::string name;
+    cap::CameraConfig camera{};
+    cap::AudioInConfig mic{};
+    std::unique_ptr<embed::HostCamera> cam;
+    std::unique_ptr<embed::HostMic> sound;
+
+    embed::Switches &switches() { return cam ? cam->switches : sound->switches; }
+};
+
+hal::Access access_of(fr_node_access a)
+{
+    return a == FR_NODE_OFF ? hal::Access::off : a == FR_NODE_TAKEN ? hal::Access::taken : hal::Access::open;
+}
+
+/** The size as fr.camera has it (the same numbers), `otherwise` for 0; false for one that fr_node.h does not name. */
+bool size_of(fr_node_size s, cap::CameraFrameSize otherwise, cap::CameraFrameSize &out)
+{
+    out = s == 0 ? otherwise : static_cast<cap::CameraFrameSize>(s);
+    return s == 0 || s == FR_NODE_SIZE_VGA || s == FR_NODE_SIZE_HD || s == FR_NODE_SIZE_FHD;
+}
+
+bool name_ok(const std::string &s)
+{
+    static constexpr const char *kTaken[] = {"node", "battery", "ota", "diag"};
+    return !s.empty() && s.size() <= 15 && s[0] >= 'a' && s[0] <= 'z' &&
+           std::all_of(s.begin(), s.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; }) &&
+           std::none_of(std::begin(kTaken), std::end(kTaken), [&s](const char *t) { return s == t; });
+}
+
 std::string text(const char *s)
 {
     return s != nullptr ? s : "";
@@ -152,9 +194,11 @@ std::atomic<bool> g_taken{false};
 
 struct fr_node {
     fr_node_config cfg{};
-    std::string dir, board, profile, alias, hub, hub_ip;
+    std::string dir, id, board, profile, alias, hub, hub_ip;
     std::array<uint8_t, 6> mac{};
     std::array<uint8_t, 8> fw_id{};
+    std::vector<Instrument> instruments;
+    std::atomic<bool> hot{false};
     std::thread thread;
 
     // Between the caller's threads and the node's.
@@ -163,6 +207,18 @@ struct fr_node {
     bool stopping = false;
     uint8_t percent = 0;
     cap::BatteryChargerMode charger = cap::BatteryChargerMode::none;
+
+    /** The table of the configuration; what is wrong with it, or nullptr. */
+    const char *take_instruments(const fr_node_config &c);
+
+    /** The program changed something for the node's thread: a loop turn now. */
+    void wake()
+    {
+        const std::lock_guard lock(mu);
+        if (runner != nullptr) {
+            runner->wake();
+        }
+    }
 
     void log(const std::string &line) const
     {
@@ -183,6 +239,49 @@ struct fr_node {
 
 namespace {
 
+/** An instrument's service for one boot, on the program's driver. */
+struct Service {
+    std::unique_ptr<CameraService> camera;
+    std::unique_ptr<AudioInService> mic;
+
+    cap::Capability &cap() { return camera ? static_cast<cap::Capability &>(*camera) : *mic; }
+    Status init(Core &core) { return camera ? camera->init(core) : mic->init(core); }
+    /** What the program changed since the last turn. The node's thread. */
+    void turn(embed::Switches &s, bool hot)
+    {
+        if (s.access_new.exchange(false)) {
+            camera ? camera->access_changed() : mic->access_changed();
+        }
+        if (s.stop.exchange(false)) {
+            camera ? camera->stop_here() : mic->stop_here();
+        }
+        if (camera) {
+            camera->set_hot(hot);
+        }
+    }
+};
+
+/** Where the streams go: the hub of the node's connection, at the port the program was told. */
+class Streams final : public stream::StreamHost
+{
+public:
+    std::string id;
+    uint16_t port = stream::kHubHttpPort;
+    const net::Net *net = nullptr;
+    const posix::TcpLink *tcp = nullptr;
+
+    bool endpoint(stream::Endpoint &out) override
+    {
+        if (tcp == nullptr || !net->hub_link()) {
+            return false;
+        }
+        out.ipv4 = tcp->hub_ipv4();
+        out.port = port;
+        return out.ipv4 != 0;
+    }
+    const char *device_id() const override { return id.c_str(); }
+};
+
 /** Everything one boot owns. On the heap: a phone's thread has half a megabyte of stack. */
 struct Boot {
     explicit Boot(const std::string &dir)
@@ -202,6 +301,16 @@ struct Boot {
     std::unique_ptr<posix::Device> device;
     std::unique_ptr<net::Net> net;
     std::unique_ptr<posix::TcpLink> tcp;
+    Streams streams;
+    std::vector<Service> services;
+
+    ~Boot()
+    {
+        if (!services.empty()) {
+            audio::engine().stop();  // its threads use the services: they end first
+            stream::set_stream_host(nullptr);
+        }
+    }
 };
 
 }  // namespace
@@ -242,6 +351,17 @@ bool fr_node::boot(bool first)
         }
         b->ports.push_back({1, "battery", &b->battery, true});
     }
+    for (size_t i = 0; i < instruments.size(); ++i) {
+        Instrument &in = instruments[i];
+        Service s;
+        if (in.cam) {
+            s.camera = std::make_unique<CameraService>(*in.cam, nullptr, in.camera);
+        } else {
+            s.mic = std::make_unique<AudioInService>(*in.sound, in.mic);
+        }
+        b->ports.push_back({static_cast<uint8_t>(kFirstInstrumentPort + i), in.name.c_str(), &s.cap(), true});
+        b->services.push_back(std::move(s));
+    }
     posix::NodeInfo info;
     info.mac = mac;
     info.chip = posix::kChipLinux;  // no ESP32: the registry shows no chip
@@ -277,6 +397,20 @@ bool fr_node::boot(bool first)
     net.attach(*b->tcp);
     net.attach(b->udp);
 
+    if (!b->services.empty()) {
+        b->streams.id = id;
+        b->streams.port = cfg.http_port != 0 ? cfg.http_port : stream::kHubHttpPort;
+        b->streams.net = &net;
+        b->streams.tcp = b->tcp.get();
+        stream::set_stream_host(&b->streams);
+        for (size_t i = 0; i < b->services.size(); ++i) {
+            if (!b->services[i].init(b->core)) {
+                b->ports[b->ports.size() - b->services.size() + i].ok = false;  // its commands answer FAILED
+                log("node: " + instruments[i].name + " did not start");
+            }
+        }
+    }
+
     posix::Runner loop(b->core, b->worker, net, *b->device, *b->tcp);
     bool up = false;
     const auto link = [this, &up](bool now) {
@@ -299,6 +433,9 @@ bool fr_node::boot(bool first)
             }
             b->battery.set(p, c);
         }
+        for (size_t i = 0; i < b->services.size(); ++i) {
+            b->services[i].turn(instruments[i].switches(), hot.load(std::memory_order_relaxed));
+        }
         link(net.hub_link());
     };
     {
@@ -314,7 +451,69 @@ bool fr_node::boot(bool first)
         runner = nullptr;
     }
     link(false);
+    if (!instruments.empty()) {
+        audio::engine().stop();
+        for (Instrument &in : instruments) {
+            in.cam ? in.cam->boot_over() : in.sound->boot_over();
+        }
+    }
     return code == posix::kExitRestart;
+}
+
+const char *fr_node::take_instruments(const fr_node_config &c)
+{
+    if (c.instrument_count > kInstrumentsMax || (c.instrument_count > 0 && c.instruments == nullptr)) {
+        return "instruments: 8 at most";
+    }
+    size_t mics = 0;
+    for (size_t i = 0; i < c.instrument_count; ++i) {
+        const fr_node_instrument &from = c.instruments[i];
+        Instrument in;
+        in.kind = from.kind;
+        in.name = text(from.name);
+        if (!name_ok(in.name)) {
+            return "instruments: a name is 1 to 15 of a-z, 0-9 and _, a letter first, and not node, battery, ota or diag";
+        }
+        if (std::any_of(instruments.begin(), instruments.end(), [&in](const Instrument &o) { return o.name == in.name; })) {
+            return "instruments: two have one name";
+        }
+        if (from.kind == FR_NODE_CAMERA) {
+            in.camera.sd = false;
+            in.camera.adapt = true;
+            if (!size_of(from.size, cap::CameraFrameSize::hd, in.camera.frame_size) ||
+                !size_of(from.max_size, in.camera.frame_size, in.camera.max_frame_size) ||
+                hal::frame_pixels(static_cast<hal::FrameSize>(in.camera.frame_size)) >
+                    hal::frame_pixels(static_cast<hal::FrameSize>(in.camera.max_frame_size))) {
+                return "instruments: a camera's size is not one, or above its max_size";
+            }
+            in.cam = std::make_unique<embed::HostCamera>();
+            in.cam->on_wish = [this, i](const fr_node_camera_wish &w) {
+                if (cfg.on_camera != nullptr) {
+                    cfg.on_camera(cfg.ctx, i, &w);
+                }
+            };
+        } else if (from.kind == FR_NODE_MICROPHONE) {
+            in.mic.sample_hz = from.sample_hz != 0 ? from.sample_hz : 48000;
+            const uint32_t max = from.max_sample_hz != 0 ? from.max_sample_hz : in.mic.sample_hz;
+            if (!hal::is_audio_rate(in.mic.sample_hz) || !hal::is_audio_rate(max) || in.mic.sample_hz > max) {
+                return "instruments: a microphone's rate is not one, or above its max_sample_hz";
+            }
+            if (++mics > kMicsMax) {
+                return "instruments: 2 microphones at most";
+            }
+            in.sound = std::make_unique<embed::HostMic>(max);
+            in.sound->on_rate = [this, i](uint32_t hz) {
+                if (cfg.on_microphone != nullptr) {
+                    cfg.on_microphone(cfg.ctx, i, hz);
+                }
+            };
+        } else {
+            return "instruments: neither a camera nor a microphone";
+        }
+        in.switches().access.store(access_of(from.access));
+        instruments.push_back(std::move(in));
+    }
+    return nullptr;
 }
 
 extern "C" fr_node *fr_node_start(const fr_node_config *config)
@@ -343,6 +542,8 @@ extern "C" fr_node *fr_node_start(const fr_node_config *config)
         wrong = "alias is missing or too long";
     } else if (!net::hub_host_valid(n->hub, true) || !net::hub_ip_valid(n->hub_ip)) {
         wrong = "hub is not host or host:port, or hub_ip is not an IPv4 address";
+    } else {
+        wrong = n->take_instruments(*config);
     }
     if (wrong != nullptr) {
         n->log(std::string("node: not started: ") + wrong);
@@ -354,6 +555,9 @@ extern "C" fr_node *fr_node_start(const fr_node_config *config)
         n->log("node: not started: cannot make " + n->dir + ": " + ec.message());
         return nullptr;
     }
+    char id[13];
+    std::snprintf(id, sizeof(id), "%02x%02x%02x%02x%02x%02x", n->mac[0], n->mac[1], n->mac[2], n->mac[3], n->mac[4], n->mac[5]);
+    n->id = id;
     // The firmware id a chip takes from its image: which app (4 letters of the profile) and a hash of its version.
     std::memcpy(n->fw_id.data(), n->profile.data(), std::min<size_t>(n->profile.size(), 4));
     const uint32_t v = wire::fnv1a32(text(config->version));
@@ -368,6 +572,7 @@ extern "C" fr_node *fr_node_start(const fr_node_config *config)
     // What the caller's strings pointed to is theirs again.
     out->cfg.data_dir = out->cfg.device_id = out->cfg.board = out->cfg.profile = out->cfg.version = nullptr;
     out->cfg.alias = out->cfg.hub = out->cfg.hub_ip = nullptr;
+    out->cfg.instruments = nullptr;
     out->thread = std::thread([out] { out->run(); });
     return out;
 }
@@ -382,6 +587,45 @@ extern "C" void fr_node_set_battery(fr_node *node, uint8_t percent, fr_node_char
     node->charger = charger_of(charger);
     if (node->runner != nullptr) {
         node->runner->wake();
+    }
+}
+
+extern "C" bool fr_node_give_picture(fr_node *node, size_t instrument, const uint8_t *jpeg, size_t length, uint32_t age_us)
+{
+    return node != nullptr && instrument < node->instruments.size() && node->instruments[instrument].cam &&
+           node->instruments[instrument].cam->give(jpeg, length, age_us);
+}
+
+extern "C" bool fr_node_give_sound(fr_node *node, size_t instrument, const int16_t *samples, size_t count)
+{
+    return node != nullptr && instrument < node->instruments.size() && node->instruments[instrument].sound &&
+           node->instruments[instrument].sound->give(samples, count);
+}
+
+extern "C" void fr_node_set_access(fr_node *node, size_t instrument, fr_node_access access)
+{
+    if (node == nullptr || instrument >= node->instruments.size()) {
+        return;
+    }
+    embed::Switches &s = node->instruments[instrument].switches();
+    if (s.access.exchange(access_of(access)) != access_of(access)) {
+        s.access_new.store(true);
+        node->wake();
+    }
+}
+
+extern "C" void fr_node_stop_stream(fr_node *node, size_t instrument)
+{
+    if (node != nullptr && instrument < node->instruments.size()) {
+        node->instruments[instrument].switches().stop.store(true);
+        node->wake();
+    }
+}
+
+extern "C" void fr_node_set_hot(fr_node *node, bool hot)
+{
+    if (node != nullptr && node->hot.exchange(hot) != hot) {
+        node->wake();
     }
 }
 

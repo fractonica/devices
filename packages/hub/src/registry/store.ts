@@ -608,6 +608,15 @@ export function markAppLeft(db: Db, deviceId: string): boolean {
   return db.prepare('UPDATE devices SET provisioned = 0 WHERE device_id = ? AND provisioned = 1').run(deviceId).changes > 0;
 }
 
+/** Whether the row is an app's that is no device now (markAppLeft): the router answers none of its HELLOs. */
+export function isAppThatLeft(db: Db, deviceId: string): boolean {
+  const r = row(db, deviceId);
+  if (!r || r.provisioned === 1 || r.chip !== null) {
+    return false;
+  }
+  return provisionOf(db, deviceId)?.client !== undefined || toDevice(r).tags.includes(TAG_APP);
+}
+
 /**
  * Deletes a device's row (the store's half of `device_forget`, which is not an op yet: 09 §9.4). Its addr stays retired
  * (`registry.addr_hwm`). On a hub of a network the delete replicates: registry/sync.ts finds the row gone and leaves a

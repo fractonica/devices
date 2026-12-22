@@ -6,7 +6,7 @@
 import type { CallOptions, CapMeta, CmdResult, Sent } from '../types.ts';
 
 /** FNV-1a 32 of the canonical catalog JSON (the hub's CATALOG_HASH): what an app's hello says it was built against. */
-export const CATALOG_HASH = 0x29cf473b;
+export const CATALOG_HASH = 0x2a739e69;
 
 // ---- fr.button ----
 
@@ -420,9 +420,11 @@ export interface AnalogInProps {
 
 // ---- fr.audio_in ----
 
-export type AudioInStreamEndReason = 'stopped' | 'done' | 'net_lost' | 'overflow' | 'error';
+export type AudioInStreamEndReason = 'stopped' | 'done' | 'net_lost' | 'overflow' | 'error' | 'interrupted';
 
 export type AudioInMonitorEndReason = 'stopped' | 'done' | 'busy' | 'error';
+
+export type AudioInAccess = 'open' | 'off' | 'taken';
 
 /** fr.audio_in.stream_start arguments (all optional: the device applies the defaults). */
 export interface AudioInStreamStartArgs {
@@ -476,7 +478,7 @@ export interface AudioInClient {
   monitorStop(opts?: CallOptions): Promise<CmdResult>;
 }
 
-/** fr.audio_in.stream_ended event fields (normal). A stream ended: stopped (stream_stop), done (`seconds` reached), net_lost (a send stalled 3 s or the connection dropped), overflow, error. */
+/** fr.audio_in.stream_ended event fields (normal). A stream ended: stopped (stream_stop), done (`seconds` reached), net_lost (a send stalled 3 s or the connection dropped), overflow, error, interrupted (the device took its microphone for itself; 1.2). */
 export interface AudioInStreamEndedFields {
   streamId: number;
   reason: AudioInStreamEndReason | number;
@@ -508,6 +510,8 @@ export interface AudioInState {
   streaming: boolean;
   /** a monitor runs (1.1): monitor_start to monitor_ended */
   monitoring: boolean;
+  /** whether it may be started now (1.2): open; off, switched off on the device by the person who holds it; taken, the device uses it itself. Always open on a board */
+  access: AudioInAccess | number;
 }
 
 /** fr.audio_in property values by wire name: what a `<inst>.<prop>` event carries as `value`. */
@@ -515,6 +519,7 @@ export interface AudioInProps {
   level: number;
   streaming: boolean;
   monitoring: boolean;
+  access: AudioInAccess | number;
 }
 
 // ---- fr.touch ----
@@ -663,11 +668,15 @@ export interface RadioTxProps {
 
 // ---- fr.camera ----
 
-export type CameraFrameSize = 'qvga' | 'vga' | 'svga' | 'xga' | 'sxga' | 'uxga';
+export type CameraFrameSize = 'qvga' | 'vga' | 'svga' | 'xga' | 'sxga' | 'uxga' | 'hd' | 'fhd';
 
 export type CameraTarget = 'hub' | 'sd' | 'both';
 
-export type CameraStreamEndReason = 'stopped' | 'done' | 'net_lost' | 'overflow' | 'error';
+export type CameraStreamEndReason = 'stopped' | 'done' | 'net_lost' | 'overflow' | 'error' | 'interrupted';
+
+export type CameraAccess = 'open' | 'off' | 'taken';
+
+export type CameraLess = 'none' | 'network' | 'heat';
 
 export type CameraCardState = 'none' | 'mounted' | 'error';
 
@@ -687,6 +696,8 @@ export interface CameraStreamStartArgs {
   frameSize?: CameraFrameSize;
   /** absent: the current quality; for this stream only (4..63) */
   quality?: number;
+  /** ask for less by itself on a slow path (1.1); absent: config adapt */
+  adapt?: boolean;
 }
 
 /** fr.camera.stream_stop arguments (all optional: the device applies the defaults). */
@@ -740,7 +751,7 @@ export interface CameraSdDeleteArgs {
 
 /** fr.camera commands, as methods of an instance. */
 export interface CameraClient {
-  /** Starts a stream of JPEG frames (design camera-c1 D8): to the hub over HTTP (an mjpg1 POST to /v1/stream/in/<stream_id>), to the card (a recording named by the stream id), or both. Dispatch never blocks: OK once the fr_stream task has it, BUSY while another runs, INVALID_ARGS for `to` sd or both with no card mounted, or a frame_size above the trait max_frame_size. interval_ms paces by each frame's start time (0: as fast as the sensor and the path allow); seconds and max_frames end it done (0: no limit, until stream_stop). Reliable: resolves on the RESULT ok, rejects with CommandError otherwise. */
+  /** Starts a stream of JPEG frames (design camera-c1 D8): to the hub over HTTP (an mjpg1 POST to /v1/stream/in/<stream_id>), to the card (a recording named by the stream id), or both. Dispatch never blocks: OK once the fr_stream task has it, BUSY while another runs, INVALID_ARGS for `to` sd or both with no card mounted, or a frame_size above the trait max_frame_size, UNSUPPORTED while `access` is off (BUSY while taken). interval_ms paces by each frame's start time (0: as fast as the sensor and the path allow); seconds and max_frames end it done (0: no limit, until stream_stop). Reliable: resolves on the RESULT ok, rejects with CommandError otherwise. */
   streamStart(args?: CameraStreamStartArgs, opts?: CallOptions): Promise<CmdResult>;
   /** Ends stream `stream_id` (stream_ended reason stopped); NOT_FOUND when it is not the running stream. Reliable: resolves on the RESULT ok, rejects with CommandError otherwise. */
   streamStop(args?: CameraStreamStopArgs, opts?: CallOptions): Promise<CmdResult>;
@@ -754,7 +765,7 @@ export interface CameraClient {
   sdDelete(args?: CameraSdDeleteArgs, opts?: CallOptions): Promise<CmdResult>;
 }
 
-/** fr.camera.stream_ended event fields (normal). A stream (or sd_fetch) ended: stopped (stream_stop), done (`seconds` or `max_frames` reached), net_lost (a send stalled 3 s or the connection dropped), overflow (the card is full or failed mid-stream), error (the sensor failed). */
+/** fr.camera.stream_ended event fields (normal). A stream (or sd_fetch) ended: stopped (stream_stop), done (`seconds` or `max_frames` reached), net_lost (a send stalled 3 s or the connection dropped), overflow (the card is full or failed mid-stream), error (the sensor failed), interrupted (the device took its camera for itself; 1.1). */
 export interface CameraStreamEndedFields {
   streamId: number;
   reason: CameraStreamEndReason | number;
@@ -785,6 +796,10 @@ export interface CameraState {
   sd: CameraCardState | number;
   /** free space on the card; 0 when none (MB) */
   sdFreeMb: number;
+  /** whether it may be started now (1.1): open; off, switched off on the device by the person who holds it; taken, the device uses it itself. Always open on a board */
+  access: CameraAccess | number;
+  /** the running stream gives less than it was asked for, and why (1.1) */
+  less: CameraLess | number;
 }
 
 /** fr.camera property values by wire name: what a `<inst>.<prop>` event carries as `value`. */
@@ -795,6 +810,8 @@ export interface CameraProps {
   streaming: boolean;
   sd: CameraCardState | number;
   sd_free_mb: number;
+  access: CameraAccess | number;
+  less: CameraLess | number;
 }
 
 // ---- fr.scale ----
@@ -2155,11 +2172,11 @@ export const CAP_META: Readonly<Record<string, CapMeta>> = {
   'fr.display': { commands: { clear: { method: 'clear', delivery: 'reliable', args: true }, text: { method: 'text', delivery: 'reliable', args: true }, fill_rect: { method: 'fillRect', delivery: 'reliable', args: true }, set_brightness: { method: 'setBrightness', delivery: 'reliable', args: true }, ui_load: { method: 'uiLoad', delivery: 'reliable', args: true }, ui_set: { method: 'uiSet', delivery: 'reliable', args: true }, snapshot: { method: 'snapshot', delivery: 'reliable', test: true }, snapshot_read: { method: 'snapshotRead', delivery: 'reliable', args: true, test: true }, bitmap: { method: 'bitmap', delivery: 'reliable', args: true }, refresh: { method: 'refresh', delivery: 'reliable', args: true }, hold: { method: 'hold', delivery: 'reliable', args: true } }, events: ['ui', 'refreshed'], props: ['brightness', 'partials', 'shown_crc', 'refresh_ms'] },
   'fr.audio_out': { commands: { tone: { method: 'tone', delivery: 'reliable', args: true }, play: { method: 'play', delivery: 'reliable', args: true }, stop: { method: 'stop', delivery: 'reliable' }, set_volume: { method: 'setVolume', delivery: 'reliable', args: true } }, events: ['play_done'], props: ['playing', 'volume'] },
   'fr.analog_in': { commands: { inject: { method: 'inject', delivery: 'reliable', args: true, test: true }, read: { method: 'read', delivery: 'reliable' } }, events: ['crossed'], props: ['value'] },
-  'fr.audio_in': { commands: { stream_start: { method: 'streamStart', delivery: 'reliable', args: true }, stream_stop: { method: 'streamStop', delivery: 'reliable', args: true }, level_get: { method: 'levelGet', delivery: 'reliable' }, monitor_start: { method: 'monitorStart', delivery: 'reliable', args: true }, monitor_stop: { method: 'monitorStop', delivery: 'reliable' } }, events: ['stream_ended', 'monitor_ended'], props: ['level', 'streaming', 'monitoring'] },
+  'fr.audio_in': { commands: { stream_start: { method: 'streamStart', delivery: 'reliable', args: true }, stream_stop: { method: 'streamStop', delivery: 'reliable', args: true }, level_get: { method: 'levelGet', delivery: 'reliable' }, monitor_start: { method: 'monitorStart', delivery: 'reliable', args: true }, monitor_stop: { method: 'monitorStop', delivery: 'reliable' } }, events: ['stream_ended', 'monitor_ended'], props: ['level', 'streaming', 'monitoring', 'access'] },
   'fr.touch': { commands: { inject: { method: 'inject', delivery: 'reliable', args: true, test: true } }, events: ['down', 'up', 'gesture'], props: ['pressed'] },
   'fr.csi': { commands: { stream_start: { method: 'streamStart', delivery: 'reliable', args: true }, stream_stop: { method: 'streamStop', delivery: 'reliable', args: true }, baseline_reset: { method: 'baselineReset', delivery: 'reliable' } }, events: ['stream_ended'], props: ['motion', 'rssi', 'rate'] },
   'fr.radio_tx': { commands: { start: { method: 'start', delivery: 'reliable', args: true }, stop: { method: 'stop', delivery: 'reliable' } }, events: [], props: ['sending'] },
-  'fr.camera': { commands: { stream_start: { method: 'streamStart', delivery: 'reliable', args: true }, stream_stop: { method: 'streamStop', delivery: 'reliable', args: true }, set: { method: 'set', delivery: 'reliable', args: true }, sd_list: { method: 'sdList', delivery: 'reliable', args: true }, sd_fetch: { method: 'sdFetch', delivery: 'reliable', args: true }, sd_delete: { method: 'sdDelete', delivery: 'reliable', args: true } }, events: ['stream_ended'], props: ['frames', 'fps_x10', 'last_bytes', 'streaming', 'sd', 'sd_free_mb'] },
+  'fr.camera': { commands: { stream_start: { method: 'streamStart', delivery: 'reliable', args: true }, stream_stop: { method: 'streamStop', delivery: 'reliable', args: true }, set: { method: 'set', delivery: 'reliable', args: true }, sd_list: { method: 'sdList', delivery: 'reliable', args: true }, sd_fetch: { method: 'sdFetch', delivery: 'reliable', args: true }, sd_delete: { method: 'sdDelete', delivery: 'reliable', args: true } }, events: ['stream_ended'], props: ['frames', 'fps_x10', 'last_bytes', 'streaming', 'sd', 'sd_free_mb', 'access', 'less'] },
   'fr.scale': { commands: { tare: { method: 'tare', delivery: 'reliable', args: true }, calibrate: { method: 'calibrate', delivery: 'reliable', args: true }, read: { method: 'read', delivery: 'reliable' }, reset_calibration: { method: 'resetCalibration', delivery: 'reliable' }, watch_start: { method: 'watchStart', delivery: 'reliable', args: true }, watch_stop: { method: 'watchStop', delivery: 'reliable' }, inject: { method: 'inject', delivery: 'reliable', args: true, test: true } }, events: ['settled'], props: ['weight_mg', 'stable', 'calibrated', 'rate_hz'] },
   'fr.battery': { commands: { read: { method: 'read', delivery: 'reliable' }, calibrate: { method: 'calibrate', delivery: 'reliable', args: true }, reset_calibration: { method: 'resetCalibration', delivery: 'reliable' }, load: { method: 'load', delivery: 'reliable', args: true }, gate: { method: 'gate', delivery: 'reliable', args: true }, inject: { method: 'inject', delivery: 'reliable', args: true, test: true } }, events: ['charge', 'level_change', 'protect'], props: ['mv', 'percent', 'charger', 'level', 'load_on', 'gate_open'] },
   'fr.haptic': { commands: { pulse: { method: 'pulse', delivery: 'reliable', args: true }, play: { method: 'play', delivery: 'reliable', args: true }, stop: { method: 'stop', delivery: 'reliable' }, tap: { method: 'tap', delivery: 'reliable', args: true } }, events: ['cut', 'done'], props: ['active', 'supply_mv'] },

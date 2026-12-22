@@ -16,7 +16,7 @@ import type { StreamStart } from '../../../../api/stream.ts';
 import { queryClient, rest, store } from '../../../../runtime.ts';
 import { TERMINAL_JOB_STATUSES, type Job } from '../../../../api/types.ts';
 import { BACKOFF_MS } from '../../../../api/ws.ts';
-import { useAct, useLive, useOp } from '../../../../hooks.ts';
+import { useAct, useJob, useLive, useOp } from '../../../../hooks.ts';
 import { useLinkDown, usePresence } from '../../../../shell/link.ts';
 import {
   adoptable,
@@ -85,14 +85,6 @@ interface Outcome {
   first?: string | null;
   lastFrame?: string | null;
   failed?: unknown;
-}
-
-/** The job, followed: its frames from /ws, its result from job_get (refetched while it runs). */
-function useJob(id: string | null): Job | undefined {
-  const status = useLive((s) => (id ? s.jobs[id]?.status : undefined));
-  const ended = status !== undefined && TERMINAL_JOB_STATUSES.has(status);
-  const q = useOp('job_get', { job_id: id ?? '' }, { enabled: id !== null, refetchInterval: id && !ended ? 1500 : false });
-  return id ? (q.data as Job | undefined) : undefined;
 }
 
 /** Until camera_status says no stream runs on the instance (after this page closed its view), at most `ms`. */

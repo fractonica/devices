@@ -1,10 +1,10 @@
 // One `/app/stream` socket (design csi-c1 D12, §12; stream H): the binary live channel beside `/app`. The first text
 // frame is a StreamHelloFrame within APP_HELLO_TIMEOUT_MS (the token only there; close codes as /app: 4400 a bad or
 // missing hello, also a device or instance that is not there, 4401 a bad token, 4409 another protocol major); one
-// subscription per socket, to {device, instance}: an fr.csi or an fr.camera instance (design camera-c1 D12; the device's
-// only streaming one when unnamed). `start` begins a live stream (seconds 0) when none runs on the instance
-// (csi/ops.ts beginCsiStream with source and peer; camera/ops.ts beginCameraStream with interval_ms, frame_size and
-// quality, a live view to the hub; the hub stops it when its last such socket leaves); a running one is joined as
+// subscription per socket, to {device, instance}: an instance of a kind streams/kinds.ts lists (fr.csi, fr.camera,
+// fr.audio_in; the device's only one when unnamed). `start` begins a live stream (seconds 0) when none runs on the
+// instance (the kind's row says how, and which fields it takes; the hub stops it when its last such socket leaves); a
+// running one is joined as
 // it is, unless it is ending (then the socket waits and begins the next one once it ended) or is not published live (a
 // csi_stream or camera_stream with live false: an `error` DEVICE_BUSY says so, and the socket waits for a live one). The
 // hub answers StreamWelcomeFrame, then each block as one binary message (exactly the chunk's bytes), text
@@ -12,6 +12,13 @@
 // Backpressure (APP_LIMITS): a block is dropped, never queued, while the socket has more than highWater bytes
 // buffered; the count goes out as stream.gap before the next block that is sent (or before stream.ended), so a slow
 // browser loses blocks, never stalls the hub, and is never closed for it.
+//
+// `keep` (design phone-p1 D7, D12): the socket's stream is started again whenever it ended and the device can give it,
+// for as long as the socket is open, and `stream.waiting` says what is waited for meanwhile (keep.ts decides both from
+// how the stream ended and from the instance's `access`). One stop is not undone: `stopped`, somebody's on the device
+// or of its job. #ask() is the one place that starts for such a socket; what wakes it is the device coming or going,
+// its `access`, and a slow timer in case an event was missed. A kept socket holds any app's stream on its instance
+// open, also one another socket began. `held` begins in `stopped`: a socket that reconnects after it was told so.
 //
 // Several hubs (design multi-hub-m2 §8, §17, step 2.4). A socket is attached to where the board is:
 // - this hub holds it (or no hub does): as above;
@@ -32,18 +39,21 @@ import type { Socket } from 'node:net';
 
 import type { WebSocket } from '@fastify/websocket';
 
-import { CAMERA_FRAME_SIZES, CSI_SOURCES, FrError } from '@fractonica/protocol';
+import { FrError } from '@fractonica/protocol';
 import { APP_PROTOCOL_V, type StreamEndedFrame, type StreamHelloFrame, type StreamHubFrame, type StreamInfo } from '@fractonica/sdk/wire';
 
-import { beginCameraStream, CAMERA_CAP, cameraInstance } from '../camera/ops.ts';
 import type { Device, HubContext } from '../context.ts';
+import { csiInstance } from '../csi/ops.ts';
+import { subscribeFleet, tailEvents } from '../events/index.ts';
 import type { RelayHandle } from '../peers/streams.ts';
-import { beginCsiStream, csiInstance, resolvePeer } from '../csi/ops.ts';
 import { nowUs } from '../ring.ts';
 import type { PortCap } from '../router/caps.ts';
+import { routerInfo } from '../router/index.ts';
 import { instancesOf } from '../router/ops.ts';
+import { startProblem, startShapeProblem, STREAMING_CAPS, streamKindOf, type StreamStart } from '../streams/kinds.ts';
 import { liveStreams, type StreamSubscriber } from '../streams/live.ts';
 import { appVisible } from './directory.ts';
+import { type Access, accessOf, afterEnd, type Wait } from './keep.ts';
 import type { AppLimits } from './socket.ts';
 import { tokenMatches } from './token.ts';
 
@@ -76,17 +86,16 @@ const FOLLOW_SETTLE_MS = 300;
 const FOLLOW_RETRY_MS = 1500;
 /** this many times at most. */
 const FOLLOW_TRIES = 3;
+/** A kept socket that waits looks again this often by itself: nothing it waits for should need it. */
+const KEEP_LOOK_MS = 10_000;
+/** A stream that ended `stopped` just before its instrument was switched off ended because of that (the two may cross on the hubs' link). */
+const OFF_AFTER_STOP_MS = 2000;
 
 type Place = { kind: 'here' } | { kind: 'peer'; id: string; name: string };
 const isUp = (p: string) => p === 'online' || p === 'suspect';
 
 const OPEN = 1;
 const DEVICE_ID = /^[0-9a-f]{12}$/;
-const CSI_CAP = 'fr.csi';
-/** The capabilities whose instances stream on /app/stream (design csi-c1 D12, camera-c1 D12). */
-const STREAMING_CAPS: readonly string[] = [CSI_CAP, CAMERA_CAP];
-const isInt = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
-
 /** A stream hello's shape, or why it is not one. */
 function helloProblem(f: Record<string, unknown>): string | null {
   if (f.t !== 'stream.hello') {
@@ -104,46 +113,16 @@ function helloProblem(f: Record<string, unknown>): string | null {
   if (f.instance !== undefined && (typeof f.instance !== 'string' || !f.instance)) {
     return 'stream.hello.instance must be an instance name';
   }
-  const st = f.start as Record<string, unknown> | undefined;
-  if (st !== undefined) {
-    if (typeof st !== 'object' || st === null || Array.isArray(st)) {
-      return 'stream.hello.start must be {source?, peer?} (fr.csi) or {interval_ms?, frame_size?, quality?} (fr.camera)';
-    }
-    if (st.source !== undefined && !(CSI_SOURCES as readonly unknown[]).includes(st.source)) {
-      return `stream.hello.start.source must be one of ${CSI_SOURCES.join(', ')}`;
-    }
-    if (st.peer !== undefined && (typeof st.peer !== 'string' || !st.peer)) {
-      return 'stream.hello.start.peer must be a device or a MAC';
-    }
-    if (st.interval_ms !== undefined && !isInt(st.interval_ms, 0, 3_600_000)) {
-      return 'stream.hello.start.interval_ms must be an integer 0..3600000';
-    }
-    if (st.frame_size !== undefined && !(CAMERA_FRAME_SIZES as readonly unknown[]).includes(st.frame_size)) {
-      return `stream.hello.start.frame_size must be one of ${CAMERA_FRAME_SIZES.join(', ')}`;
-    }
-    if (st.quality !== undefined && !isInt(st.quality, 4, 63)) {
-      return 'stream.hello.start.quality must be an integer 4..63';
-    }
+  if (f.keep !== undefined && typeof f.keep !== 'boolean') {
+    return 'stream.hello.keep must be true or false';
   }
-  return null;
-}
-
-/** `start`'s fields against the instance's capability: a csi instance takes source and peer, a camera one the camera's. */
-function startProblem(inst: PortCap, start: NonNullable<StreamHelloFrame['start']>): string | null {
-  const csiFields = ['source', 'peer'].filter((k) => (start as Record<string, unknown>)[k] !== undefined);
-  const camFields = ['interval_ms', 'frame_size', 'quality'].filter((k) => (start as Record<string, unknown>)[k] !== undefined);
-  if (inst.cap === CSI_CAP && camFields.length) {
-    return `${inst.name} is ${CSI_CAP}: start takes source and peer, not ${camFields.join(', ')}`;
-  }
-  if (inst.cap === CAMERA_CAP && csiFields.length) {
-    return `${inst.name} is ${CAMERA_CAP}: start takes interval_ms, frame_size and quality, not ${csiFields.join(', ')}`;
-  }
-  return null;
+  return f.start !== undefined ? startShapeProblem(f.start) : null;
 }
 
 /**
- * The device's `name` instance (checked to stream: fr.csi or fr.camera), else its only (first) streaming one; the
- * capability's own resolver says why when there is none.
+ * The device's `name` instance (checked to stream: streams/kinds.ts), else its only one: a microphone counts only on a
+ * device with nothing else that streams, so a board with a camera and a microphone still has one. The capability's own
+ * resolver says why when there is none.
  */
 export function streamInstance(hub: HubContext, dev: Device, name: string | undefined): PortCap {
   const instances = instancesOf(hub, dev);
@@ -157,7 +136,9 @@ export function streamInstance(hub: HubContext, dev: Device, name: string | unde
     }
     return csiInstance(hub, dev, name); // NOT_FOUND, naming the instances there are
   }
-  const found = instances?.filter((c) => STREAMING_CAPS.includes(c.cap)) ?? [];
+  const all = instances?.filter((c) => STREAMING_CAPS.includes(c.cap)) ?? [];
+  const seen = all.filter((c) => c.cap !== 'fr.audio_in');
+  const found = seen.length ? seen : all;
   if (found.length === 1) {
     return found[0];
   }
@@ -187,6 +168,8 @@ export class StreamSocket implements StreamSubscriber {
   #dev: Device | null = null;
   /** Where the socket is attached: this hub's own streams, or a relay at the hub that holds the board. */
   #place: Place | null = null;
+  /** The instance's name, once the hub that runs its streams said it. */
+  #instance: string | undefined;
   #relay: RelayHandle | null = null;
   /** Counts the relays this socket opened, so what a closed one still says is not taken for the current one's. */
   #relayN = 0;
@@ -197,9 +180,23 @@ export class StreamSocket implements StreamSubscriber {
   #settle: ReturnType<typeof setTimeout> | null = null;
   #retry: ReturnType<typeof setTimeout> | null = null;
   /** After the board changed hub: the `start` asked again where it is now, and how often it was tried. */
-  #following: { start: NonNullable<StreamHelloFrame['start']>; tries: number; until: number } | null = null;
+  #following: { start: StreamStart; tries: number; until: number } | null = null;
   /** Blocks of the stream the socket was told of that it was handed (sent or dropped): none yet means it never ran. */
   #blocks = 0;
+
+  // ---- `keep` ----
+  /** The `start` this socket keeps running; null without `keep` (and at the hub that serves it for another: that one keeps). */
+  #keep: StreamStart | null = null;
+  /** What it waits for, as last told (or to be told with the welcome). */
+  #waiting: Wait | null = null;
+  /** `stopped` or `refused`: nothing is asked until something lifts it. */
+  #halt: (Wait & { at: number }) | null = null;
+  /** Starts in a row that gave no block. */
+  #tries = 0;
+  /** The attachment was made as a starter: it holds an app's stream open where it runs. */
+  #starter = false;
+  /** The device's last word when it went: it left by itself (`sleep`), or it is just gone. */
+  #slept: boolean | null = null;
 
   constructor(ws: WebSocket | StreamWs, raw: Socket | undefined, host: StreamSocketHost) {
     this.#ws = ws as StreamWs;
@@ -257,7 +254,26 @@ export class StreamSocket implements StreamSubscriber {
     if (this.#known !== info.stream_id) {
       this.#known = info.stream_id;
       this.#blocks = 0;
+      this.#runs();
       this.control({ t: 'stream.started', stream: info });
+    }
+  }
+
+  /** A stream runs: nothing is waited for, whoever began it. A kept socket at another hub that only listened joins it as a starter. */
+  #runs(): void {
+    this.#waiting = null;
+    this.#halt = null;
+    if (!this.#keep) {
+      return;
+    }
+    this.#clearRetry();
+    if (this.#relay && !this.#starter) {
+      queueMicrotask(() => {
+        if (this.state !== 'closed' && this.#known !== null && this.#relay && !this.#starter && this.#place) {
+          this.#detach('to hold the stream');
+          this.#attach(this.#place, this.#keep!);
+        }
+      });
     }
   }
 
@@ -276,6 +292,7 @@ export class StreamSocket implements StreamSubscriber {
     }
     if (this.#blocks++ === 0) {
       this.#following = null; // the stream runs: nothing to ask again
+      this.#tries = 0;
     }
     if (this.#ws.bufferedAmount > this.#host.limits.highWater) {
       this.gaps++;
@@ -297,6 +314,10 @@ export class StreamSocket implements StreamSubscriber {
     }
     this.#flushGap(frame.stream_id);
     this.control(frame);
+    if (this.#keep) {
+      this.#over(frame);
+      return;
+    }
     if (frame.reason === 'error' && this.#blocks === 0) {
       this.#startAgain(); // a start asked after the board changed hub that never ran: once more in a moment
     }
@@ -321,6 +342,101 @@ export class StreamSocket implements StreamSubscriber {
       this.#attach(this.#where(), f.start);
     }, FOLLOW_RETRY_MS);
     return true;
+  }
+
+  // ---- `keep` (keep.ts decides) ----
+
+  /** The kept stream ended, or its start was refused: what follows. */
+  #over(end: { reason?: StreamEndedFrame['reason']; code?: string; message?: string }): void {
+    if (this.state === 'closed' || this.#known !== null) {
+      return;
+    }
+    const next = afterEnd(end, this.#access(), this.#tries);
+    if (next.reason === 'stopped' || next.reason === 'refused') {
+      this.#halt = { ...next, at: Date.now() };
+    }
+    if (next.inMs !== null && !this.#gone()) {
+      this.#tries++;
+      this.#wait(next);
+    } else {
+      this.#ask(); // it says what is waited for
+    }
+  }
+
+  /** Tells the client what is waited for (when it changed), and looks again after `inMs`, or in a while. */
+  #wait(w: Wait): void {
+    const was = this.#waiting;
+    this.#waiting = w;
+    if (this.#welcomed && (was?.reason !== w.reason || was.message !== w.message)) {
+      this.control({ t: 'stream.waiting', reason: w.reason, ...(w.message !== undefined ? { message: w.message } : {}) });
+    }
+    this.#clearRetry();
+    this.#retry = setTimeout(() => {
+      this.#retry = null;
+      this.#ask();
+    }, w.inMs ?? KEEP_LOOK_MS);
+  }
+
+  #clearRetry(): void {
+    if (this.#retry) {
+      clearTimeout(this.#retry);
+      this.#retry = null;
+    }
+  }
+
+  /** No hub holds the device: why, else null. */
+  #gone(): Wait | null {
+    if (this.#where().kind === 'peer' || isUp(this.#host.hub().router.presence(this.#dev!.device_id))) {
+      return null;
+    }
+    if (this.#slept === null) {
+      const last = tailEvents(this.#host.hub().events, { types: ['device.offline'], devices: [this.#dev!.device_id], limit: 1, relayed: true }).at(-1);
+      this.#slept = last?.fields?.reason === 'sleep';
+    }
+    return { reason: this.#slept ? 'sleep' : 'offline', inMs: null };
+  }
+
+  /** The instance's `access`, as the hub that holds the device last heard it. */
+  #access(): Access {
+    const hub = this.#host.hub();
+    const id = this.#dev!.device_id;
+    const name = this.#instance ?? this.#asked?.instance;
+    const props = this.#where().kind === 'peer' ? hub.peers!.events.properties(id) : routerInfo(hub.router, id)?.properties;
+    return name === undefined ? 'open' : accessOf(props?.[`${name}.access`]);
+  }
+
+  /** Starts the kept stream when it can run now, else waits and says for what. The one place that asks for a kept socket. */
+  #ask(): void {
+    if (!this.#keep || this.state === 'closed' || this.#known !== null) {
+      return;
+    }
+    const access = this.#access();
+    const w: Wait | null = this.#halt ?? this.#gone() ?? (access === 'open' ? null : { reason: access === 'off' ? 'off' : 'busy', inMs: null });
+    if (w) {
+      if (!this.#off && !this.#relay && w.reason !== 'refused') {
+        this.#attach(this.#where(), undefined); // it still hears what somebody else begins, and a new client its welcome
+        if ((this.state as string) === 'closed' || this.#known !== null || (this.#halt && this.#halt !== w)) {
+          return; // refused, or a stream runs: said there
+        }
+      }
+      this.#wait(w);
+      return;
+    }
+    this.#detach('asking again');
+    this.#attach(this.#where(), this.#keep);
+  }
+
+  /** Something a kept socket may have waited for changed. */
+  #changed(e: { type: string; fields?: Record<string, unknown> }): void {
+    if (e.type === 'device.offline') {
+      this.#slept = e.fields?.reason === 'sleep';
+    }
+    this.#tries = 0;
+    const off = this.#access() === 'off';
+    // A device that is back, or whose switch moved, may take what it refused before.
+    if (this.#halt?.reason === 'refused' || (this.#halt?.reason === 'stopped' && off && Date.now() - this.#halt.at < OFF_AFTER_STOP_MS)) {
+      this.#halt = null;
+    }
   }
 
   #flushGap(streamId: number): void {
@@ -381,6 +497,7 @@ export class StreamSocket implements StreamSubscriber {
   #detach(why: string): void {
     const off = this.#off;
     this.#off = null;
+    this.#starter = false;
     off?.();
     const relay = this.#relay;
     this.#relay = null;
@@ -427,8 +544,14 @@ export class StreamSocket implements StreamSubscriber {
     }
     this.#asked = hello;
     this.#dev = dev;
-    this.#attach(this.#where(), hello.start);
-    if (this.state !== 'closed' && this.#host.relayedFrom === undefined && hub.peers) {
+    if (this.#host.relayedFrom === undefined && hello.keep === true && hello.start) {
+      this.#keep = hello.start;
+      this.#halt = hello.held === true ? { reason: 'stopped', inMs: null, at: 0 } : null;
+      this.#ask();
+    } else {
+      this.#attach(this.#where(), hello.start);
+    }
+    if ((this.state as string) !== 'closed' && this.#host.relayedFrom === undefined && (hub.peers || this.#keep)) {
       this.#watch(hub, dev.device_id);
     }
   }
@@ -448,6 +571,7 @@ export class StreamSocket implements StreamSubscriber {
 
   #attach(place: Place, start: StreamHelloFrame['start']): void {
     this.#place = place;
+    this.#starter = start !== undefined;
     if (place.kind === 'peer') {
       this.#attachRelay(place, start);
     } else {
@@ -455,7 +579,7 @@ export class StreamSocket implements StreamSubscriber {
     }
   }
 
-  /** Follows the board: its session starting or ending here, and what the peers say of it. */
+  /** Follows the board: its session starting or ending here, what the peers say of it, and for a kept stream its instrument's `access`. */
   #watch(hub: HubContext, deviceId: string): void {
     const moved = () => {
       if (this.state === 'closed' || this.#settle) {
@@ -466,19 +590,26 @@ export class StreamSocket implements StreamSubscriber {
         this.#follow();
       }, FOLLOW_SETTLE_MS);
     };
-    const offBus = hub.events.subscribe((e) => {
-      if (e.device === deviceId && (e.type === 'device.online' || e.type === 'device.offline')) {
-        moved();
-      }
-    });
-    const offPeers = hub.peers!.onRemote((e) => {
+    const offBus = this.#keep
+      ? subscribeFleet(hub.events, (e) => {
+          if (e.device === deviceId && (e.type === 'device.online' || e.type === 'device.offline' || e.type === `${this.#instance ?? this.#asked!.instance}.access`)) {
+            this.#changed(e);
+            moved();
+          }
+        })
+      : hub.events.subscribe((e) => {
+          if (e.device === deviceId && (e.type === 'device.online' || e.type === 'device.offline')) {
+            moved();
+          }
+        });
+    const offPeers = hub.peers?.onRemote((e) => {
       if (e.device === deviceId) {
         moved();
       }
     });
     this.#unwatch = () => {
       offBus();
-      offPeers();
+      offPeers?.();
     };
   }
 
@@ -493,16 +624,22 @@ export class StreamSocket implements StreamSubscriber {
     const attached = this.#off !== null || this.#relay !== null;
     const same = was !== null && was.kind === now.kind && (now.kind === 'here' || (was.kind === 'peer' && was.id === now.id));
     if (same && attached) {
+      this.#ask(); // a kept stream that waits: the device is back, or its switch moved
       return;
     }
     // On no hub: what the socket is attached to is kept (the board may come back there); a relay that ended is not.
     const nowhere = now.kind === 'here' && !isUp(hub.router.presence(this.#dev.device_id));
     if (nowhere && attached) {
+      this.#ask();
       return;
     }
     const watching = this.#known !== null;
     this.#detach(`${this.#dev.alias} is ${now.kind === 'peer' ? `at hub ${now.name}` : nowhere ? 'on no hub' : 'at this hub'} now`);
     this.#cut();
+    if (this.#keep) {
+      this.#ask();
+      return;
+    }
     if (nowhere) {
       this.#place = null; // on no hub: the socket waits, and follows when a hub holds the board
       return;
@@ -526,19 +663,29 @@ export class StreamSocket implements StreamSubscriber {
 
   /** The welcome, once per socket; an attachment after the first tells a running stream as `stream.started`. */
   #welcome(dev: Device, instance: string, stream: StreamInfo | null): void {
+    this.#instance = instance;
     if (!this.#welcomed) {
       this.#welcomed = true;
       this.#known = stream?.stream_id ?? null;
       this.#blocks = 0;
+      const w = this.#waiting;
+      if (stream) {
+        this.#runs();
+      }
       this.control({ t: 'stream.welcome', v: 1, device: dev.device_id, alias: dev.alias, instance, stream });
+      if (!stream && w) {
+        this.control({ t: 'stream.waiting', reason: w.reason, ...(w.message !== undefined ? { message: w.message } : {}) });
+      }
     } else if (stream) {
       this.started(stream);
     }
   }
 
-  /** An error at an attachment: a refusal (4400) before the welcome, an `error` frame after it (the socket stays). */
+  /** An error at an attachment: a refusal (4400) before the welcome, an `error` frame after it (the socket stays; a kept one waits). */
   #problem(code: string, message: string): void {
-    if (this.#welcomed) {
+    if (this.#welcomed && this.#keep) {
+      this.#over({ code, message });
+    } else if (this.#welcomed) {
       this.control({ t: 'error', code, message });
     } else {
       this.#refuse(code, message);
@@ -551,10 +698,17 @@ export class StreamSocket implements StreamSubscriber {
     const hub = this.#host.hub();
     const dev = this.#dev!;
     const hello = this.#asked!;
+    if (this.#keep && hello.instance !== undefined && !instancesOf(hub, dev)) {
+      // Nothing is known of its firmware yet (this hub started a moment ago, the device is not back): it will be.
+      this.state = 'live';
+      this.#welcome(dev, hello.instance, null);
+      return;
+    }
     let inst: PortCap;
     try {
       inst = streamInstance(hub, dev, hello.instance);
-      const bad = start ? startProblem(inst, start) : null;
+      const asks = start ?? this.#keep;
+      const bad = asks ? startProblem(inst, asks) : null;
       if (bad) {
         throw new FrError('INVALID_ARGS', bad);
       }
@@ -578,10 +732,17 @@ export class StreamSocket implements StreamSubscriber {
       startError = this.#start(dev, instName, start);
     }
     this.state = 'live';
-    this.#off = live.subscribe(dev.device_id, instName, this, start !== undefined);
+    this.#starter = start !== undefined || this.#keep !== null;
+    this.#off = live.subscribe(dev.device_id, instName, this, this.#starter);
     const s = queued ? null : live.liveStream(dev.device_id, instName);
     this.#welcome(dev, instName, s?.info ?? null);
-    if (startError && !(startError.code === 'DEVICE_BUSY' && this.#startAgain())) {
+    if (this.#keep) {
+      if (startError) {
+        this.#over(startError);
+      } else if (queued) {
+        this.#wait({ reason: 'again', inMs: null });
+      }
+    } else if (startError && !(startError.code === 'DEVICE_BUSY' && this.#startAgain())) {
       this.control({ t: 'error', ...startError });
     }
     if (queued) {
@@ -589,6 +750,10 @@ export class StreamSocket implements StreamSubscriber {
       live.afterEnd(dev.device_id, instName, () => {
         // Still here, and no other socket's queued start began it first (this one then heard stream.started).
         if (this.state === 'live' && this.#off === off && !live.get(dev.device_id, instName)) {
+          if (this.#keep) {
+            this.#ask();
+            return;
+          }
           const err = this.#start(dev, instName, start!);
           if (err) {
             this.control({ t: 'error', ...err });
@@ -633,6 +798,10 @@ export class StreamSocket implements StreamSubscriber {
             this.ended(f);
             return;
           case 'error':
+            if (this.#keep) {
+              this.#over(f);
+              return;
+            }
             if (f.code === 'DEVICE_BUSY' && this.#known === null && this.#startAgain()) {
               return; // the board is still ending the stream its old hub ran: asked again in a moment
             }
@@ -657,6 +826,9 @@ export class StreamSocket implements StreamSubscriber {
         }
         this.#relay = null;
         const code = /^\d+$/.test(why.code) ? Number(why.code) : null;
+        if (!this.#welcomed && this.#keep && hello.instance !== undefined && (code === null || code < 4000)) {
+          this.#welcome(dev, hello.instance, null); // the link, or that hub, went away before it answered: it is asked again
+        }
         if (!this.#welcomed) {
           // Refused before anything was shown: the holder's reason, with its close code when it gave one.
           if (code !== null && code >= 4000) {
@@ -667,7 +839,9 @@ export class StreamSocket implements StreamSubscriber {
           return;
         }
         this.#cut();
-        if (code === null || code < 4000) {
+        if (this.#keep) {
+          this.#over({ message: `the stream of ${dev.alias} through hub ${place.name} ended: ${why.message || 'that hub closed it'}` });
+        } else if (code === null || code < 4000) {
           // The link, or that hub, went away. (A refusal, 4xxx, was said by that hub's own `error` frame just before.)
           this.control({
             t: 'error',
@@ -686,8 +860,8 @@ export class StreamSocket implements StreamSubscriber {
     });
   }
 
-  /** Begins an app's live stream on the instance (a csi stream, or a camera's live view to the hub); null, else why none started (the socket stays and waits). */
-  #start(dev: Device, instName: string, start: NonNullable<StreamHelloFrame['start']>): { code: string; message: string } | null {
+  /** Begins an app's live stream on the instance (as its kind does it); null, else why none started (the socket stays and waits). */
+  #start(dev: Device, instName: string, start: StreamStart): { code: string; message: string } | null {
     const hub = this.#host.hub();
     try {
       const p = hub.router.presence(dev.device_id);
@@ -696,36 +870,8 @@ export class StreamSocket implements StreamSubscriber {
         const held = hub.peers?.holder(dev.device_id);
         throw new FrError('DEVICE_OFFLINE', held ? `${dev.alias} is at hub ${held.name} now, not at this hub` : `${dev.alias} is ${p}`);
       }
-      const inst = streamInstance(hub, dev, instName);
-      if (inst.cap === CAMERA_CAP) {
-        beginCameraStream(hub, {
-          dev,
-          inst: cameraInstance(hub, dev, instName),
-          seconds: 0,
-          intervalMs: start.interval_ms ?? 0,
-          maxFrames: 0,
-          to: 'hub',
-          live: true,
-          ...(start.frame_size !== undefined ? { frameSize: start.frame_size } : {}),
-          ...(start.quality !== undefined ? { quality: start.quality } : {}),
-          appOwned: true,
-          origin: 'app',
-          ...(this.#host.relayedFrom !== undefined ? { via: this.#host.relayedFrom } : {}),
-        });
-        return null;
-      }
-      const peerMac = start.peer !== undefined ? resolvePeer(hub, start.peer) : undefined;
-      beginCsiStream(hub, {
-        dev,
-        inst: csiInstance(hub, dev, instName),
-        seconds: 0,
-        live: true,
-        ...(start.source !== undefined ? { source: start.source } : {}),
-        ...(peerMac ? { peerMac } : {}),
-        appOwned: true,
-        origin: 'app',
-        ...(this.#host.relayedFrom !== undefined ? { via: this.#host.relayedFrom } : {}),
-      });
+      const row = streamKindOf(streamInstance(hub, dev, instName).cap)!;
+      row.begin(hub, dev, row.instance(hub, dev, instName), start, this.#host.relayedFrom);
       return null;
     } catch (e) {
       return { code: e instanceof FrError ? e.code : 'INTERNAL', message: (e as Error).message };

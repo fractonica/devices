@@ -42,7 +42,7 @@ import { routerInfo } from '../router/index.ts';
 import { instancesOf, sendCommandTo } from '../router/ops.ts';
 import { normalizeMac } from '../serial.ts';
 import { CsiSink, sweepCsiTemps } from '../streams/csi-sink.ts';
-import { type LiveStream, liveStreams, stopAnywhere, viaText } from '../streams/live.ts';
+import { type LiveStream, liveStreams, stopAnywhere, streamBusy } from '../streams/live.ts';
 import type { StreamEndReason, StreamRoutes, StreamTicket } from '../streams/route.ts';
 import { guarded } from '../crash.ts';
 
@@ -174,9 +174,7 @@ export function beginCsiStream(hub: HubContext, req: CsiStreamRequest): BegunStr
   const { dev, inst } = req;
   const running = live.get(dev.device_id, inst.name);
   if (running) {
-    throw new FrError('DEVICE_BUSY', `${dev.alias} ${inst.name} is streaming already (stream ${running.info.stream_id}${running.jobId ? `, job ${running.jobId}` : ''}${viaText(running)}): one stream per instance`, {
-      ...(running.jobId ? { remediation: [{ tool: 'job_cancel', args: { job_id: running.jobId }, cli: `fr jobs cancel ${running.jobId}` }] } : {}),
-    });
+    throw streamBusy(running);
   }
   const routes = routesOf(hub);
   if (req.out) {
@@ -203,6 +201,7 @@ export function beginCsiStream(hub: HubContext, req: CsiStreamRequest): BegunStr
     ...(req.via ? { via: req.via } : {}),
     live: req.live,
     stop: () => stopper.abort(),
+    cut: () => ticket.stop('net_lost'),
     pastGaps: 0,
   };
   live.register(stream);
@@ -261,7 +260,7 @@ async function streamJob(hub: HubContext, ctx: JobCtx, req: CsiStreamRequest, p:
     ctx.progress(pct, `${c.records} records, ${c.dropped} dropped, ${s > 0 ? (c.records / s).toFixed(1) : '0.0'}/s`);
   }), 1000);
   let started = false;
-  let endFrame: { reason: CsiEndReason; records: number; dropped: number } = { reason: 'error', records: 0, dropped: 0 };
+  let endFrame: { reason: CsiEndReason; records: number; dropped: number; code?: string; message?: string } = { reason: 'error', records: 0, dropped: 0 };
   try {
     ctx.stage('stream_start');
     const args = {
@@ -352,6 +351,7 @@ async function streamJob(hub: HubContext, ctx: JobCtx, req: CsiStreamRequest, p:
       ...(end.reason !== 'done' ? { http_end: end.reason, ...(end.error ? { http_error: end.error } : {}) } : {}),
     };
   } catch (e) {
+    endFrame = { ...endFrame, ...(e instanceof FrError ? { code: e.code } : {}), message: (e as Error).message };
     if (announced) {
       publishEnd(hub, dev, base, endFrame, sink.counts.blocks, 0, undefined); // started, then failed: its end is told too
     }

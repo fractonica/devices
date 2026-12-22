@@ -1,12 +1,12 @@
 // `client.streams` over a fake WebSocket (design csi-c1 D12, camera-c1 D12): the hello carries `start` with a camera's
 // fields, each binary message is parsed by the announced stream's kind (csi1 for csi, mjpg1 for jpeg) and handed to the
 // handler with the stream, a message that does not parse is an `error` alone (gaps are the hub's drops), and stream.ended
-// carries the jpeg bytes.
+// carries the jpeg bytes. An audio stream's pcm1 blocks, and `keep` (design phone-p1 D4, D7): what the hub waits for, and
+// a reconnect that does not undo a stop.
 
 import { describe, expect, it } from 'vitest';
 
-import { encodeCsiBlock, encodeJpegBlock, type JpegBlock, StreamClient, type StreamEvent } from '../src/index.ts';
-import type { CsiBlock } from '../src/csi.ts';
+import { type CsiBlock, encodeCsiBlock, encodeJpegBlock, encodePcmBlock, type JpegBlock, parsePcmBlock, type PcmBlock, PcmParseError, type StreamBlock, StreamClient, type StreamEvent } from '../src/index.ts';
 import type { StreamHelloFrame, StreamInfo } from '../src/wire.ts';
 
 class FakeWs {
@@ -58,7 +58,7 @@ function client() {
 describe('client.streams.subscribe, kind-aware (D12)', () => {
   it('sends the camera start in its hello, parses jpeg frames by the announced kind, reports bad bytes as an error (no gap), ended with bytes', async () => {
     const c = client();
-    const blocks: { block: CsiBlock | JpegBlock; kind: string; streamId: number }[] = [];
+    const blocks: { block: StreamBlock; kind: string; streamId: number }[] = [];
     const events: StreamEvent[] = [];
     const off = c.subscribe('cam-esp32', 'cam', (block, bytes, stream) => blocks.push({ block, kind: stream.kind, streamId: stream.streamId }), {
       start: { intervalMs: 100, frameSize: 'svga', quality: 12 }, // the SDK's spelling; the hello carries the wire's
@@ -113,6 +113,75 @@ describe('client.streams.subscribe, kind-aware (D12)', () => {
     c.subscribe('cam-esp32', undefined, () => undefined, { start: { interval_ms: 0, frame_size: 'xga' } });
     await tick();
     expect(JSON.parse(FakeWs.last!.sent[0])).toEqual({ t: 'stream.hello', v: 1, token: 'tok', device: 'cam-esp32', start: { interval_ms: 0, frame_size: 'xga' } });
+    c.closeAll();
+  });
+});
+
+describe('sound and kept streams (design phone-p1 D4, D7)', () => {
+  const pcm = (...v: number[]) => new Uint8Array(Int16Array.from(v).buffer);
+
+  it('a pcm1 block: its head, then samples; read from any offset; refused when it is not one', () => {
+    const bytes = encodePcmBlock({ seq: 3, firstSample: 0xfffffff0, sampleHz: 48000 }, pcm(1, -2, 32767, -32768));
+    expect([...bytes.subarray(0, 18)]).toEqual([3, 0, 0, 0, 0xf0, 0xff, 0xff, 0xff, 0x80, 0xbb, 0, 0, 0, 0, 0, 0, 1, 0]);
+    expect(parsePcmBlock(bytes)).toEqual({ seq: 3, firstSample: 0xfffffff0, sampleHz: 48000, samples: Int16Array.from([1, -2, 32767, -32768]), bytes: 24 });
+    const odd = new Uint8Array(25);
+    odd.set(bytes, 1);
+    expect([...parsePcmBlock(odd.subarray(1)).samples]).toEqual([1, -2, 32767, -32768]);
+    expect(parsePcmBlock(bytes.slice(0, 16)).samples).toHaveLength(0);
+    for (const bad of [bytes.slice(0, 15), bytes.slice(0, 17), encodePcmBlock({ seq: 0, firstSample: 0, sampleHz: 0 }, pcm(1))]) {
+      expect(() => parsePcmBlock(bad)).toThrow(PcmParseError);
+    }
+  });
+
+  it('asks for a rate, hands over samples, and says why a start was refused', async () => {
+    const c = client();
+    const got: PcmBlock[] = [];
+    const events: StreamEvent[] = [];
+    c.subscribe('iphone', 'mic', (b) => got.push(b as PcmBlock), { start: { sampleHz: 48000 }, onEvent: (e) => events.push(e) });
+    await tick();
+    const ws = FakeWs.last!;
+    expect(JSON.parse(ws.sent[0]!)).toMatchObject({ instance: 'mic', start: { sample_hz: 48000 } });
+    expect(JSON.parse(ws.sent[0]!)).not.toHaveProperty('keep');
+    ws.text({ t: 'stream.welcome', v: 1, device: 'a0b1c2d3e4f5', alias: 'iphone', instance: 'mic', stream: { stream_id: 9, kind: 'audio', format: 'pcm1', sample_hz: 48000, seconds: 0 } });
+    expect(events.at(-1)).toMatchObject({ stream: { streamId: 9, kind: 'audio', format: 'pcm1', sampleHz: 48000 } });
+    ws.binary(encodePcmBlock({ seq: 0, firstSample: 0, sampleHz: 48000 }, pcm(5, 6)));
+    expect(got).toMatchObject([{ seq: 0, sampleHz: 48000, samples: Int16Array.from([5, 6]) }]);
+    ws.binary(Uint8Array.from([1]));
+    expect(events.at(-1)).toMatchObject({ type: 'error', message: expect.stringContaining('not a pcm1 block') });
+    ws.text({ t: 'stream.ended', stream_id: 9, reason: 'error', records: 0, dropped: 0, code: 'DEVICE_BUSY', message: 'in a call' });
+    expect(events.at(-1)).toEqual({ type: 'ended', streamId: 9, reason: 'error', records: 0, dropped: 0, code: 'DEVICE_BUSY', message: 'in a call' });
+    c.closeAll();
+  });
+
+  it('keep: the waits reach the client; a reconnect asks again, unless it was told `stopped`', async () => {
+    const c = new StreamClient({ url: 'ws://127.0.0.1:7420/app', token: () => 'tok', WebSocket: FakeWs as unknown as new (url: string) => unknown, reconnect: { minMs: 1, maxMs: 2, factor: 1, jitter: 0 } });
+    const events: StreamEvent[] = [];
+    c.subscribe('iphone', 'back', () => undefined, { start: {}, keep: true, onEvent: (e) => events.push(e) });
+    const again = async () => {
+      const was = FakeWs.last;
+      was!.close(1006, 'gone');
+      for (let i = 0; i < 50 && (FakeWs.last === was || !FakeWs.last!.sent.length); i++) {
+        await new Promise((r) => setTimeout(r, 2));
+      }
+      return JSON.parse(FakeWs.last!.sent[0]!) as StreamHelloFrame;
+    };
+    const welcome = (stream: StreamInfo | null) => FakeWs.last!.text({ t: 'stream.welcome', v: 1, device: 'a0b1c2d3e4f5', alias: 'iphone', instance: 'back', stream });
+    await tick();
+    expect(JSON.parse(FakeWs.last!.sent[0]!)).toMatchObject({ start: {}, keep: true });
+    expect(JSON.parse(FakeWs.last!.sent[0]!)).not.toHaveProperty('held');
+    welcome(null);
+    FakeWs.last!.text({ t: 'stream.waiting', reason: 'sleep' });
+    expect(events.at(-1)).toEqual({ type: 'waiting', reason: 'sleep' });
+    expect(await again()).not.toHaveProperty('held');
+    welcome(jpegInfo);
+    FakeWs.last!.text({ t: 'stream.ended', stream_id: 7, reason: 'stopped', records: 5, dropped: 0, bytes: 50 });
+    FakeWs.last!.text({ t: 'stream.waiting', reason: 'stopped' });
+    expect(await again()).toMatchObject({ keep: true, held: true });
+    welcome(null);
+    expect(await again()).toMatchObject({ held: true }); // still
+    welcome(null);
+    FakeWs.last!.text({ t: 'stream.started', stream: jpegInfo }); // somebody started it
+    expect(await again()).not.toHaveProperty('held');
     c.closeAll();
   });
 });

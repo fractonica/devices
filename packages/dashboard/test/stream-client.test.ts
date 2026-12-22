@@ -4,9 +4,10 @@
 
 import { describe, expect, it } from 'vitest';
 
+import { encodePcmBlock } from '@fractonica/sdk/audio';
 import { encodeJpegBlock } from '@fractonica/sdk/camera';
 
-import { NO_RECONNECT, StreamClient, type StreamClientEvent, type StreamSocketLike, streamUrl } from '../src/api/stream.ts';
+import { NO_RECONNECT, SoundClient, StreamClient, type StreamClientEvent, type StreamSocketLike, streamUrl } from '../src/api/stream.ts';
 import { BACKOFF_MS } from '../src/api/ws.ts';
 import { ManualTimers } from './fakes.ts';
 
@@ -217,5 +218,45 @@ describe('the /app/stream client', () => {
     await flush();
     expect(t.drawn).toEqual([]);
     expect(t.disposed).toEqual([41]);
+  });
+
+  it('asks the hub to keep the stream, passes its waits on, and says on a reconnect that somebody had stopped it', () => {
+    const sockets: FakeStreamSocket[] = [];
+    const timers = new ManualTimers();
+    const events: StreamClientEvent[] = [];
+    const heard: { first: number; hz: number }[] = [];
+    const client = new SoundClient({
+      url: 'ws://127.0.0.1:9/app/stream',
+      token: 't',
+      device: 'a0b1c2d3e4f5',
+      instance: 'mic',
+      start: {},
+      keep: true,
+      connect: (url) => {
+        const s = new FakeStreamSocket(url);
+        sockets.push(s);
+        return s;
+      },
+      onSound: (b) => heard.push({ first: b.firstSample, hz: b.sampleHz }),
+      onEvent: (e) => events.push(e),
+      timers,
+    }).start();
+    const s = sockets[0]!;
+    s.open();
+    expect(s.sent[0]).toMatchObject({ t: 'stream.hello', token: 't', instance: 'mic', start: {}, keep: true });
+    expect(s.sent[0]).not.toHaveProperty('held');
+    const info = { stream_id: 9, kind: 'audio', format: 'pcm1', sample_hz: 16000, seconds: 0 };
+    s.text({ t: 'stream.welcome', v: 1, stream: info });
+    s.binary(encodePcmBlock({ seq: 0, firstSample: 640, sampleHz: 16000 }, new Uint8Array(8)));
+    expect(heard).toEqual([{ first: 640, hz: 16000 }]);
+    s.text({ t: 'stream.waiting', reason: 'sleep' });
+    expect(events.at(-1)).toMatchObject({ type: 'waiting', reason: 'sleep' });
+    // somebody stopped it on purpose: a reconnect says so, and does not start it again
+    s.text({ t: 'stream.waiting', reason: 'stopped' });
+    s.drop(1006);
+    timers.advance(BACKOFF_MS[0]! + 1);
+    sockets[1]!.open();
+    expect(sockets[1]!.sent[0]).toMatchObject({ keep: true, held: true });
+    client.stop();
   });
 });

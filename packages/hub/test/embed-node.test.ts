@@ -1,6 +1,7 @@
 // An app as a device (design unify-u1-stage3 D5, D7, D8), whole: the Swift example of firmware/components/fr_embed on
 // the package devices/Package.swift, against a real hub process on loopback. It pairs with a code, is a device of the
-// fleet with a battery, hears `node identify`, sleeps and wakes, restarts when asked, and is none once it is revoked.
+// fleet with a battery, hears `node identify`, lends its camera and its microphone (design phone-p1 D3), sleeps and wakes,
+// restarts when asked, and is none once it is revoked.
 // `node tools/host-test.mjs` builds the example on a Mac and runs this file; without the binary it is skipped.
 
 import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
@@ -10,6 +11,11 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { connect, type JpegBlock, type PcmBlock, type StreamEvent } from '@fractonica/sdk';
+
+import { readWav } from '../src/audio/wav.ts';
+import { peakHz } from './audio-util.ts';
 
 import { type RealHub, startRealHub } from './real-hub.ts';
 import { until } from './records-util.ts';
@@ -109,6 +115,60 @@ describe.skipIf(!existsSync(BIN))('a Swift program as a device', () => {
     await app.said('identify');
     expect((await send('battery.load', { on: true, seconds: 5 })).status).toBe('unsupported');
 
+    // ---- its camera and its microphone, live (design phone-p1): real JPEGs and sound over HTTP, as a board sends them
+    const token = (JSON.parse(readFileSync(join(h.home, 'secrets.json'), 'utf8')) as { app_token: string }).app_token;
+    const link = await connect({ url: `${h.url.replace('http', 'ws')}/app`, token });
+    const pictures: JpegBlock[] = [];
+    const sound: PcmBlock[] = [];
+    const said: Record<'back' | 'mic', string[]> = { back: [], mic: [] };
+    const hears = (on: 'back' | 'mic') => (e: StreamEvent) => void said[on].push('reason' in e && e.reason ? `${e.type} ${e.reason}` : e.type);
+    const runs = async (of: unknown[]) => {
+      const n = of.length;
+      await until(() => of.length > n + 5, 15_000);
+    };
+    const offs = [
+      link.streams.subscribe('embed-example', 'back', (b) => void pictures.push(b as JpegBlock), { start: {}, keep: true, onEvent: hears('back') }),
+      link.streams.subscribe('embed-example', 'mic', (b) => void sound.push(b as PcmBlock), { start: {}, keep: true, onEvent: hears('mic') }),
+    ];
+    await runs(pictures);
+    await runs(sound);
+    // held upright: the short side is the width; every picture whole
+    expect(pictures.at(-1)).toMatchObject({ width: 720, height: 1280, frameSize: 'hd' });
+    expect([...pictures.at(-1)!.jpeg.slice(0, 2), ...pictures.at(-1)!.jpeg.slice(-2)]).toEqual([0xff, 0xd8, 0xff, 0xd9]);
+    expect(sound.at(-1)).toMatchObject({ sampleHz: 48000 });
+    const n = Math.min(4800, sound.at(-1)!.samples.length);
+    expect(peakHz(sound.at(-1)!.samples.slice(0, n), 48000, 300, 600)).toBeGreaterThan(400);
+
+    // A photo and a recording while somebody watches: from the same streams.
+    const snap = await h.api.job('camera_snap', { device: 'embed-example', wait_s: 30 });
+    expect(readFileSync((snap.result as { path: string }).path).subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
+    const take = await h.api.job('audio_record', { device: 'embed-example', seconds: 1, out: join(h.home, 'audio', 'take.wav'), wait_s: 30 });
+    expect(take.result).toMatchObject({ sample_hz: 48000, samples: 48000, shared: true });
+    expect(peakHz(readWav((take.result as { path: string }).path).mono.slice(4800, 9600), 48000, 300, 600)).toBeCloseTo(440, -1);
+
+    // The person's switch: the watcher is told why, a photo is refused, and it goes on by itself when it is open again.
+    app.tell('access 0 1');
+    await until(() => said.back.includes('waiting off'), 15_000);
+    await app.said('camera rests');
+    const refused = await h.api.call('camera_snap', { device: 'embed-example', wait_s: 10 });
+    expect(JSON.stringify(refused)).toMatch(/switched off|UNSUPPORTED/);
+    app.tell('access 0 0');
+    await runs(pictures);
+    // The program needs its microphone itself for a while.
+    app.tell('access 1 2');
+    await until(() => said.mic.includes('waiting busy'), 15_000);
+    app.tell('access 1 0');
+    await runs(sound);
+    // STOP pressed there: it stays stopped.
+    app.tell('stop 0');
+    await until(() => said.back.includes('waiting stopped'), 15_000);
+    const still = pictures.length;
+    await new Promise((r) => setTimeout(r, 2500));
+    expect(pictures.length).toBe(still);
+    offs[0]!();
+    offs[0] = link.streams.subscribe('embed-example', 'back', (b) => void pictures.push(b as JpegBlock), { start: {}, keep: true, onEvent: hears('back') });
+    await runs(pictures);
+
     // The app leaves the screen, and is back: another boot of the same device.
     const last = async (types: string) => (await h.api.ok<any>('events_read', { types, max_events: 50 })).events.at(-1);
     const epoch = (await row('embed-example')).last_epoch;
@@ -116,11 +176,35 @@ describe.skipIf(!existsSync(BIN))('a Swift program as a device', () => {
     await app.said('asleep');
     await presence('embed-example', 'offline');
     expect(await last('device.offline')).toMatchObject({ device: d.device_id, fields: { reason: 'sleep' } });
+    await until(() => said.back.at(-1) === 'waiting sleep' && said.mic.at(-1) === 'waiting sleep', 15_000);
     let from = app.lines.length;
     app.tell('wake');
     await app.said('link up', from);
     await presence('embed-example', 'online');
     expect((await row('embed-example')).last_epoch).toBeGreaterThan(epoch);
+    // whoever watched and listened sees and hears again
+    await runs(pictures);
+    await runs(sound);
+
+    // Switched off while the app was away, as every switch of a phone starts: it says so, and switched on in the first
+    // moment after the start it is seen again (the ios session found this one, 2026-12-22).
+    app.tell('sleep');
+    await until(() => said.back.at(-1) === 'waiting sleep' && said.mic.at(-1) === 'waiting sleep', 15_000);
+    app.tell('access 0 1');
+    app.tell('access 1 1');
+    from = app.lines.length;
+    app.tell('wake');
+    await app.said('link up', from);
+    await until(() => said.back.at(-1) === 'waiting off' && said.mic.at(-1) === 'waiting off', 15_000);
+    app.tell('access 0 0');
+    app.tell('access 1 0');
+    await runs(pictures);
+    await runs(sound);
+    from = app.lines.length;
+    offs.forEach((off) => off());
+    await app.said('camera rests', from);
+    await app.said('microphone rests', from);
+    await link.close();
 
     // `node reboot`: the node starts again inside the same program, and a new name reaches it.
     from = app.lines.length;
@@ -142,13 +226,29 @@ describe.skipIf(!existsSync(BIN))('a Swift program as a device', () => {
     await presence('pocket', 'online');
     expect((await row('pocket')).addr).toBe(d.addr);
 
-    // Revoked: its session ends, the row stays without being a device, and a start is refused.
+    // Revoked while somebody watches and listens: not a block more is taken, its session ends, the row stays without
+    // being a device, its cameras and microphone rest, and the hub does not answer its HELLOs again.
+    const again = await connect({ url: `${h.url.replace('http', 'ws')}/app`, token });
+    said.back.length = said.mic.length = 0;
+    again.streams.subscribe('pocket', 'back', (b) => void pictures.push(b as JpegBlock), { start: {}, keep: true, onEvent: hears('back') });
+    again.streams.subscribe('pocket', 'mic', (b) => void sound.push(b as PcmBlock), { start: {}, keep: true, onEvent: hears('mic') });
+    await runs(pictures);
+    await runs(sound);
     from = app.lines.length;
     await h.api.ok('client_revoke', { id: d.client.id });
+    await new Promise((r) => setTimeout(r, 300)); // what was on its way to the watcher
+    const taken = [pictures.length, sound.length];
     await app.said('link down', from);
+    await app.said('camera rests', from);
+    await app.said('microphone rests', from);
+    await until(() => said.back.at(-1) === 'waiting offline' && said.mic.at(-1) === 'waiting offline', 15_000);
+    await until(async () => (await h.api.ok<any>('hub_status')).router.counters.unpaired_hello > 0, 15_000);
+    expect([pictures.length, sound.length]).toEqual(taken);
+    expect(app.lines.slice(from)).not.toContain('link up');
     expect(await row('pocket')).toMatchObject({ provisioned: false, addr: d.addr, presence: 'offline' });
+    await again.close();
     app.tell('sleep');
     app.tell('wake');
     await app.said('error PUT /v1/me/node: 401', from);
-  }, 120_000);
+  }, 240_000);
 });

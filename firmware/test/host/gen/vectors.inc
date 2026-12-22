@@ -51,7 +51,7 @@ inline std::expected<fr::wire::SerialFrame, fr::wire::DecodeErr> decode_serial(s
     return fr::wire::decode_line({reinterpret_cast<const char *>(in.data()), in.size()}, scratch);
 }
 
-inline constexpr size_t kCount = 1280;
+inline constexpr size_t kCount = 1289;
 
 template <class V>
 void for_each(V &&v)
@@ -6367,10 +6367,10 @@ void for_each(V &&v)
     {
         fr::cap::AudioInStreamEnded x{};
         x.stream_id = 4294967295u;
-        x.reason = AudioInStreamEndReason::error;
+        x.reason = AudioInStreamEndReason::interrupted;
         x.samples = 4294967295u;
         x.dropped_samples = 4294967295u;
-        v.value("fr.audio_in.stream_ended.event.max", "fr.audio_in.stream_ended.event", x, enc, fr::cap::decode_audio_in_stream_ended, "08ffffffff0f100418ffffffff0f20ffffffff0f", true);
+        v.value("fr.audio_in.stream_ended.event.max", "fr.audio_in.stream_ended.event", x, enc, fr::cap::decode_audio_in_stream_ended, "08ffffffff0f100518ffffffff0f20ffffffff0f", true);
     }
     // fr.audio_in.monitor_ended.event.defaults (cap fr.audio_in.monitor_ended.event)
     {
@@ -6455,6 +6455,24 @@ void for_each(V &&v)
         bool x = false;
         x = true;
         v.value("fr.audio_in.monitoring.state.max", "fr.audio_in.monitoring.state", x, fr::cap::encode_audio_in_monitoring_state, fr::cap::decode_audio_in_monitoring_state, "0801", true);
+    }
+    // fr.audio_in.access.state.defaults (cap fr.audio_in.access.state)
+    {
+        AudioInAccess x = AudioInAccess::open;
+        x = AudioInAccess::open;
+        v.value("fr.audio_in.access.state.defaults", "fr.audio_in.access.state", x, fr::cap::encode_audio_in_access_state, fr::cap::decode_audio_in_access_state, "", true);
+    }
+    // fr.audio_in.access.state.sample (cap fr.audio_in.access.state)
+    {
+        AudioInAccess x = AudioInAccess::open;
+        x = AudioInAccess::taken;
+        v.value("fr.audio_in.access.state.sample", "fr.audio_in.access.state", x, fr::cap::encode_audio_in_access_state, fr::cap::decode_audio_in_access_state, "0802", true);
+    }
+    // fr.audio_in.access.state.max (cap fr.audio_in.access.state)
+    {
+        AudioInAccess x = AudioInAccess::open;
+        x = AudioInAccess::taken;
+        v.value("fr.audio_in.access.state.max", "fr.audio_in.access.state", x, fr::cap::encode_audio_in_access_state, fr::cap::decode_audio_in_access_state, "0802", true);
     }
     // fr.touch.traits.defaults (cap fr.touch.traits)
     {
@@ -6841,6 +6859,7 @@ void for_each(V &&v)
         fr::cap::CameraTraits x{};
         x.sensor = 0;
         x.max_frame_size = CameraFrameSize::uxga;
+        x.adapt = false;
         v.value("fr.camera.traits.defaults", "fr.camera.traits", x, enc, fr::cap::decode_camera_traits, "1005", true);
     }
     // fr.camera.traits.sample (cap fr.camera.traits)
@@ -6848,14 +6867,16 @@ void for_each(V &&v)
         fr::cap::CameraTraits x{};
         x.sensor = 177;
         x.max_frame_size = CameraFrameSize::xga;
-        v.value("fr.camera.traits.sample", "fr.camera.traits", x, enc, fr::cap::decode_camera_traits, "08b1011003", true);
+        x.adapt = true;
+        v.value("fr.camera.traits.sample", "fr.camera.traits", x, enc, fr::cap::decode_camera_traits, "08b10110031801", true);
     }
     // fr.camera.traits.max (cap fr.camera.traits)
     {
         fr::cap::CameraTraits x{};
         x.sensor = 255;
-        x.max_frame_size = CameraFrameSize::uxga;
-        v.value("fr.camera.traits.max", "fr.camera.traits", x, enc, fr::cap::decode_camera_traits, "08ff011005", true);
+        x.max_frame_size = CameraFrameSize::fhd;
+        x.adapt = true;
+        v.value("fr.camera.traits.max", "fr.camera.traits", x, enc, fr::cap::decode_camera_traits, "08ff0110071801", true);
     }
     // fr.camera.stream_start.args.defaults (cap fr.camera.stream_start.args)
     {
@@ -6876,10 +6897,12 @@ void for_each(V &&v)
         x.max_frames = 2027808452;
         x.to = CameraTarget::both;
         x.has_frame_size = true;
-        x.frame_size = CameraFrameSize::svga;
+        x.frame_size = CameraFrameSize::fhd;
         x.has_quality = true;
         x.quality = 11;
-        v.value("fr.camera.stream_start.args.sample", "fr.camera.stream_start.args", x, enc, fr::cap::decode_camera_stream_start_args, "08b1f3ddf10910e2e6031893da99d50d20c4cdf7c60728023002380b", true);
+        x.has_adapt = true;
+        x.adapt = true;
+        v.value("fr.camera.stream_start.args.sample", "fr.camera.stream_start.args", x, enc, fr::cap::decode_camera_stream_start_args, "08b1f3ddf10910e2e6031893da99d50d20c4cdf7c60728023007380b4001", true);
     }
     // fr.camera.stream_start.args.max (cap fr.camera.stream_start.args)
     {
@@ -6890,10 +6913,12 @@ void for_each(V &&v)
         x.max_frames = 4294967295u;
         x.to = CameraTarget::both;
         x.has_frame_size = true;
-        x.frame_size = CameraFrameSize::uxga;
+        x.frame_size = CameraFrameSize::fhd;
         x.has_quality = true;
         x.quality = 63;
-        v.value("fr.camera.stream_start.args.max", "fr.camera.stream_start.args", x, enc, fr::cap::decode_camera_stream_start_args, "08ffffffff0f10ffff0318ffffffff0f20ffffffff0f28023005383f", true);
+        x.has_adapt = true;
+        x.adapt = true;
+        v.value("fr.camera.stream_start.args.max", "fr.camera.stream_start.args", x, enc, fr::cap::decode_camera_stream_start_args, "08ffffffff0f10ffff0318ffffffff0f20ffffffff0f28023007383f4001", true);
     }
     // fr.camera.stream_start.args.example_0 (cap fr.camera.stream_start.args)
     {
@@ -6981,7 +7006,7 @@ void for_each(V &&v)
     {
         fr::cap::CameraSetArgs x{};
         x.has_frame_size = true;
-        x.frame_size = CameraFrameSize::uxga;
+        x.frame_size = CameraFrameSize::fhd;
         x.has_quality = true;
         x.quality = 63;
         x.has_vflip = true;
@@ -6994,7 +7019,7 @@ void for_each(V &&v)
         x.contrast = 2;
         x.has_saturation = true;
         x.saturation = 2;
-        v.value("fr.camera.set.args.max", "fr.camera.set.args", x, enc, fr::cap::decode_camera_set_args, "0805103f18012001280430043804", true);
+        v.value("fr.camera.set.args.max", "fr.camera.set.args", x, enc, fr::cap::decode_camera_set_args, "0807103f18012001280430043804", true);
     }
     // fr.camera.set.args.min (cap fr.camera.set.args)
     {
@@ -7609,11 +7634,11 @@ void for_each(V &&v)
     {
         fr::cap::CameraStreamEnded x{};
         x.stream_id = 4294967295u;
-        x.reason = CameraStreamEndReason::error;
+        x.reason = CameraStreamEndReason::interrupted;
         x.frames = 4294967295u;
         x.dropped = 4294967295u;
         x.bytes = 4294967295u;
-        v.value("fr.camera.stream_ended.event.max", "fr.camera.stream_ended.event", x, enc, fr::cap::decode_camera_stream_ended, "08ffffffff0f100418ffffffff0f20ffffffff0f28ffffffff0f", true);
+        v.value("fr.camera.stream_ended.event.max", "fr.camera.stream_ended.event", x, enc, fr::cap::decode_camera_stream_ended, "08ffffffff0f100518ffffffff0f20ffffffff0f28ffffffff0f", true);
     }
     // fr.camera.frames.state.defaults (cap fr.camera.frames.state)
     {
@@ -7722,6 +7747,42 @@ void for_each(V &&v)
         uint32_t x = 0;
         x = 4294967295u;
         v.value("fr.camera.sd_free_mb.state.max", "fr.camera.sd_free_mb.state", x, fr::cap::encode_camera_sd_free_mb_state, fr::cap::decode_camera_sd_free_mb_state, "08ffffffff0f", true);
+    }
+    // fr.camera.access.state.defaults (cap fr.camera.access.state)
+    {
+        CameraAccess x = CameraAccess::open;
+        x = CameraAccess::open;
+        v.value("fr.camera.access.state.defaults", "fr.camera.access.state", x, fr::cap::encode_camera_access_state, fr::cap::decode_camera_access_state, "", true);
+    }
+    // fr.camera.access.state.sample (cap fr.camera.access.state)
+    {
+        CameraAccess x = CameraAccess::open;
+        x = CameraAccess::taken;
+        v.value("fr.camera.access.state.sample", "fr.camera.access.state", x, fr::cap::encode_camera_access_state, fr::cap::decode_camera_access_state, "0802", true);
+    }
+    // fr.camera.access.state.max (cap fr.camera.access.state)
+    {
+        CameraAccess x = CameraAccess::open;
+        x = CameraAccess::taken;
+        v.value("fr.camera.access.state.max", "fr.camera.access.state", x, fr::cap::encode_camera_access_state, fr::cap::decode_camera_access_state, "0802", true);
+    }
+    // fr.camera.less.state.defaults (cap fr.camera.less.state)
+    {
+        CameraLess x = CameraLess::none;
+        x = CameraLess::none;
+        v.value("fr.camera.less.state.defaults", "fr.camera.less.state", x, fr::cap::encode_camera_less_state, fr::cap::decode_camera_less_state, "", true);
+    }
+    // fr.camera.less.state.sample (cap fr.camera.less.state)
+    {
+        CameraLess x = CameraLess::none;
+        x = CameraLess::heat;
+        v.value("fr.camera.less.state.sample", "fr.camera.less.state", x, fr::cap::encode_camera_less_state, fr::cap::decode_camera_less_state, "0802", true);
+    }
+    // fr.camera.less.state.max (cap fr.camera.less.state)
+    {
+        CameraLess x = CameraLess::none;
+        x = CameraLess::heat;
+        v.value("fr.camera.less.state.max", "fr.camera.less.state", x, fr::cap::encode_camera_less_state, fr::cap::decode_camera_less_state, "0802", true);
     }
     // fr.scale.traits.defaults (cap fr.scale.traits)
     {

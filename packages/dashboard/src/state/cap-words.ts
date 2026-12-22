@@ -152,6 +152,8 @@ const ENUMS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     xga: 'xga · 1024 × 768',
     sxga: 'sxga · 1280 × 1024',
     uxga: 'uxga · 1600 × 1200',
+    hd: 'hd · 1280 × 720',
+    fhd: 'full hd · 1920 × 1080',
   },
   'fr.camera.CardState': { none: 'no card', mounted: 'in', error: 'failed' },
   'fr.storage.StoreState': { none: 'no card', mounted: 'in', error: 'failed' },

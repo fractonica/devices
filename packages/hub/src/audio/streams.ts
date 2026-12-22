@@ -7,6 +7,8 @@
 //   length matches time. The zero-size chunk finishes the WAV and is answered 200 `{"samples":N}`; a connection
 //   that ends without it finishes the WAV too (net_lost); framing that is not chunked blocks ends it with 400, and a
 //   failure of the hub's own (the disk full under the WAV) with 500: either ends the stream (error), never the hub.
+//   A stream that is only listened to (design phone-p1 D4) has no file and may have no length: its blocks go to
+//   onBlock as they come, and nothing is kept of them but the figures.
 // - `GET /v1/audio/out/<play_id>` (play): 200 with Content-Length and the converted PCM (raw s16le mono at the rate
 //   the hub put in the play command). The node's HttpGet sends no headers of its own, so without an X-Fr-Device
 //   header the device is the one whose live TCP session comes from the request's address (as OTA's gate, 08 §8.10);
@@ -21,7 +23,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { AUDIO_RATES } from '@fractonica/protocol';
 
-import { type Block, ChunkedParser, FramingError, parseBlock } from './chunked.ts';
+import { BLOCK_HEAD_BYTES, type Block, ChunkedParser, FramingError, parseBlock } from './chunked.ts';
 import { LevelStats, WavWriter } from './wav.ts';
 
 /** How long an issued id may wait for its request (D3: within 10 s of the command). */
@@ -53,9 +55,11 @@ export interface RecordEnd {
   error?: string;
   /** The POST's rate; null when no POST came. */
   sampleHz: number | null;
-  /** The WAV, once finished; null when no POST came. */
+  /** Whether its POST came. */
+  claimed: boolean;
+  /** The WAV, once finished; null when no POST came, or none was asked for. */
   path: string | null;
-  /** In the WAV, silence included. */
+  /** In the WAV (or since the first one), silence included. */
   samples: number;
   /** Silence written for blocks the node dropped (first_sample jumps). */
   droppedSamples: number;
@@ -67,12 +71,14 @@ export interface RecordEnd {
 
 export interface RecordTicketOptions {
   device: string;
-  /** Where the WAV goes (its directory exists). */
-  path: string;
-  /** The seconds asked for: a stream far past them is refused. */
+  /** Where the WAV goes (its directory exists); without one nothing is written. */
+  path?: string;
+  /** The seconds asked for: a stream far past them is refused. 0: until stopped. */
   seconds: number;
   /** The POST was accepted: its rate (from X-Fr-Format). */
   onStart?: (sampleHz: number) => void;
+  /** Each block as it came (the chunk's own PCM bytes), and how many samples the device dropped before it. */
+  onBlock?: (block: { seq: number; firstSample: number; pcm: Uint8Array }, sampleHz: number, gap: number) => void;
 }
 
 /** An issued record id: ended resolves once, with the WAV finished (or no POST at all). */
@@ -83,10 +89,10 @@ export interface RecordTicket {
   /** Whether its POST came. */
   readonly claimed: boolean;
   /**
-   * Ends it now: an unclaimed id is revoked (later requests 404); a running POST is cut and its WAV finished, except
-   * for `revoked` (its op failed): then the WAV is dropped, so a failed op leaves no file.
+   * Ends it now: an unclaimed id is revoked (later requests 404); a running POST is cut and its WAV (if any) finished, except
+   * for `revoked` (its op failed): then the WAV is dropped, so a failed op leaves no file. `net_lost`: its device was let go.
    */
-  stop(reason: Exclude<RecordEndReason, 'done' | 'net_lost' | 'error'>): void;
+  stop(reason: Exclude<RecordEndReason, 'done' | 'error'>): void;
 }
 
 export interface PlayTicketOptions {
@@ -330,6 +336,36 @@ function rawAnswer(socket: Socket, status: number, body: string, type = 'text/pl
   setTimeout(() => socket.destroy(), 2000).unref();
 }
 
+/** Where a stream's samples go: a WAV (wav.ts WavWriter), or nowhere (Heard: only the figures are kept). */
+interface Take {
+  readonly sampleHz: number;
+  readonly samples: number;
+  readonly stats: LevelStats;
+  write(pcm: Int16Array): void;
+  silence(n: number): void;
+  finish(): void;
+  abort(): void;
+}
+
+class Heard implements Take {
+  readonly sampleHz: number;
+  readonly stats = new LevelStats();
+  samples = 0;
+  constructor(sampleHz: number) {
+    this.sampleHz = sampleHz;
+  }
+  write(pcm: Int16Array): void {
+    this.samples += pcm.length;
+    this.stats.add(pcm);
+  }
+  silence(n: number): void {
+    this.samples += n;
+    this.stats.addSilence(n);
+  }
+  finish(): void {}
+  abort(): void {}
+}
+
 class RecordTicketImpl implements RecordTicket {
   readonly id: number;
   readonly device: string;
@@ -338,11 +374,14 @@ class RecordTicketImpl implements RecordTicket {
   #o: RecordTicketOptions;
   #release: () => void;
   #resolve!: (e: RecordEnd) => void;
-  #writer: WavWriter | null = null;
+  #take: Take | null = null;
   #socket: Socket | null = null;
   #dropped = 0;
   #blocks = 0;
+  /** The most samples it may carry; Infinity without a length. */
   #maxSamples = 0;
+  /** first_sample is a u32: a stream without a length passes 2^32 after a day at 48 kHz. */
+  #wraps = 0;
   #done = false;
 
   constructor(id: number, o: RecordTicketOptions, release: () => void) {
@@ -353,7 +392,7 @@ class RecordTicketImpl implements RecordTicket {
     this.ended = new Promise((r) => (this.#resolve = r));
   }
 
-  stop(reason: Exclude<RecordEndReason, 'done' | 'net_lost' | 'error'>): void {
+  stop(reason: Exclude<RecordEndReason, 'done' | 'error'>): void {
     this.#end(reason);
   }
 
@@ -369,9 +408,9 @@ class RecordTicketImpl implements RecordTicket {
       return rawAnswer(socket, 404, 'not found\n');
     }
     this.#socket = socket;
-    this.#maxSamples = (this.#o.seconds + SLACK_S) * sampleHz;
+    this.#maxSamples = this.#o.seconds > 0 ? (this.#o.seconds + SLACK_S) * sampleHz : Infinity;
     try {
-      this.#writer = new WavWriter(this.#o.path, sampleHz);
+      this.#take = this.#o.path !== undefined ? new WavWriter(this.#o.path, sampleHz) : new Heard(sampleHz);
     } catch (e) {
       rawAnswer(socket, 400, 'the hub cannot write the file\n');
       return this.#end('error', `cannot write ${this.#o.path}: ${(e as Error).message}`);
@@ -382,9 +421,9 @@ class RecordTicketImpl implements RecordTicket {
       // an observer's failure is not the stream's
     }
     const parser = new ChunkedParser(
-      (chunk) => this.#block(parseBlock(chunk)),
+      (chunk) => this.#block(parseBlock(chunk), chunk),
       () => {
-        const samples = this.#writer?.samples ?? 0;
+        const samples = this.#take?.samples ?? 0;
         this.#end('done');
         const json = JSON.stringify({ samples });
         rawAnswer(socket, 200, json, 'application/json');
@@ -400,7 +439,7 @@ class RecordTicketImpl implements RecordTicket {
         parser.push(data);
       } catch (e) {
         const framing = e instanceof FramingError;
-        const why = framing ? `bad framing: ${e.message}` : `the hub cannot write ${this.#o.path}: ${(e as Error).message}`;
+        const why = framing ? `bad framing: ${e.message}` : `the hub cannot ${this.#o.path !== undefined ? `write ${this.#o.path}` : 'take the sound'}: ${(e as Error).message}`;
         this.#end('error', why);
         rawAnswer(socket, framing ? 400 : 500, `${why}\n`);
       }
@@ -424,26 +463,32 @@ class RecordTicketImpl implements RecordTicket {
     }
   }
 
-  #block(b: Block): void {
-    const w = this.#writer!;
+  #block(b: Block, chunk: Uint8Array): void {
+    const w = this.#take!;
     this.#blocks++;
     let pcm = b.pcm;
+    let gap = 0;
     const at = w.samples;
-    if (b.firstSample > at) {
-      if (b.firstSample + pcm.length > this.#maxSamples) {
-        throw new FramingError(`block ${b.seq} starts at sample ${b.firstSample}, past the ${this.#o.seconds} s asked for`);
+    if (this.#o.seconds === 0 && b.firstSample + this.#wraps * 2 ** 32 + 2 ** 31 < at) {
+      this.#wraps++;
+    }
+    const first = b.firstSample + this.#wraps * 2 ** 32;
+    if (first > at) {
+      if (first + pcm.length > this.#maxSamples) {
+        throw new FramingError(`block ${b.seq} starts at sample ${first}, past the ${this.#o.seconds} s asked for`);
       }
-      const gap = b.firstSample - at;
+      gap = first - at;
       w.silence(gap); // samples the node dropped: silence keeps the file's length in time (D4)
       this.#dropped += gap;
-    } else if (b.firstSample < at) {
+    } else if (first < at) {
       // Overlaps what is written (a block sent again): only its new part is kept.
-      pcm = pcm.subarray(Math.min(pcm.length, at - b.firstSample));
+      pcm = pcm.subarray(Math.min(pcm.length, at - first));
     }
     if (w.samples + pcm.length > this.#maxSamples) {
       throw new FramingError(`the stream runs past the ${this.#o.seconds} s asked for`);
     }
     w.write(pcm);
+    this.#o.onBlock?.({ seq: b.seq, firstSample: b.firstSample, pcm: chunk.subarray(BLOCK_HEAD_BYTES) }, w.sampleHz, gap);
   }
 
   #end(reason: RecordEndReason, error?: string): void {
@@ -452,7 +497,7 @@ class RecordTicketImpl implements RecordTicket {
     }
     this.#done = true;
     this.#release();
-    const w = this.#writer;
+    const w = this.#take;
     let path: string | null = null;
     let stats = new LevelStats();
     if (w) {
@@ -462,10 +507,10 @@ class RecordTicketImpl implements RecordTicket {
       } else {
         try {
           w.finish();
-          path = w.path;
+          path = this.#o.path ?? null;
         } catch (e) {
           w.abort();
-          error = `${error ? `${error}; ` : ''}finishing ${w.path}: ${(e as Error).message}`;
+          error = `${error ? `${error}; ` : ''}finishing ${this.#o.path}: ${(e as Error).message}`;
           reason = 'error';
         }
       }
@@ -477,6 +522,7 @@ class RecordTicketImpl implements RecordTicket {
       reason,
       ...(error ? { error } : {}),
       sampleHz: w?.sampleHz ?? null,
+      claimed: this.claimed,
       path,
       samples: w?.samples ?? 0,
       droppedSamples: this.#dropped,

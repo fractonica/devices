@@ -1,0 +1,43 @@
+/* wall.css - the wall (pages/wall.tsx). Tokens only. Classes `wall-`. Tiles as many as fit; one column on a phone. */
+
+.wall {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  gap: var(--sp-4);
+}
+
+.wall-tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+  height: 320px;
+}
+
+.wall-tile > .view {
+  flex: 1 1 auto;
+}
+
+/* as big as the wall gives it: a whole row, twice as high */
+.wall-tile[data-wide] {
+  grid-column: 1 / -1;
+  height: min(76dvh, 640px);
+}
+
+.wall-pick,
+.wall-name {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  max-width: 460px;
+}
+
+@media (max-width: 699.98px) {
+  .wall-tile {
+    height: 300px;
+  }
+
+  .wall-tile[data-wide] {
+    height: 420px;
+  }
+}

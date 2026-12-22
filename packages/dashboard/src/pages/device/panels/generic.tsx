@@ -99,7 +99,7 @@ export function PropertyValue({ cap, prop, value }: { cap: CatalogCapability; pr
 }
 
 /** A property that a command sets: its control, sending that command as it changes (an enum by its name, G2). */
-function PropertyControl({ deviceId, inst, cap, prop, link, value, mirror, disabled }: { deviceId: string; inst: string; cap: CatalogCapability; prop: CatalogProperty; link: PropertyLink; value: unknown; mirror: Readonly<Record<string, unknown>>; disabled: boolean }) {
+export function PropertyControl({ deviceId, inst, cap, prop, link, value, mirror, disabled }: { deviceId: string; inst: string; cap: CatalogCapability; prop: CatalogProperty; link: PropertyLink; value: unknown; mirror: Readonly<Record<string, unknown>>; disabled: boolean }) {
   const act = useAct('command_send', {
     done: (r) => (r.results[0]?.status === 'ok' ? undefined : { tone: 'warn', title: `${inst}: ${r.results[0]?.status.replace(/_/g, ' ') ?? 'no answer'}`, ...(r.results[0]?.error ? { body: r.results[0].error } : {}) }),
   });

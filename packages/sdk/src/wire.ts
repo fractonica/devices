@@ -332,12 +332,12 @@ export const APP_MAX_IN_FLIGHT = 64;
 /** The path, beside APP_PATH. */
 export const APP_STREAM_PATH = '/app/stream';
 
-/** The kinds of stream `/app/stream` carries (design csi-c1 D12, camera-c1 D12) and their formats. */
-export type StreamKind = 'csi' | 'jpeg';
-export type StreamFormat = 'csi1' | 'mjpg1';
+/** The kinds of stream `/app/stream` carries (design csi-c1 D12, camera-c1 D12, phone-p1 D4) and their formats. */
+export type StreamKind = 'csi' | 'jpeg' | 'audio';
+export type StreamFormat = 'csi1' | 'mjpg1' | 'pcm1';
 
 /** fr.camera's names, as the stream frames spell them. */
-export type CameraFrameSize = 'qvga' | 'vga' | 'svga' | 'xga' | 'sxga' | 'uxga';
+export type CameraFrameSize = 'qvga' | 'vga' | 'svga' | 'xga' | 'sxga' | 'uxga' | 'hd' | 'fhd';
 export type CameraTarget = 'hub' | 'sd' | 'both';
 
 /** The first frame on `/app/stream`. */
@@ -345,14 +345,14 @@ export interface StreamHelloFrame {
   t: 'stream.hello';
   v: 1;
   token: string;
-  /** The device (alias or id) and its streaming instance, fr.csi or fr.camera (default: its only one). */
+  /** The device (alias or id) and its streaming instance: fr.csi, fr.camera or fr.audio_in (default: its only one). */
   device: string;
   instance?: string;
   /**
    * Start a live stream when none runs on the instance (seconds 0, ended when its last such subscriber leaves); a
    * running stream (csi_stream's, camera_stream's, or another app's) is joined as it is, whatever `start` says. Without
-   * `start` the socket waits for a stream to begin. source and peer are an fr.csi instance's; interval_ms, frame_size
-   * and quality an fr.camera's (design camera-c1 D12: a live view to the hub, `to` hub).
+   * `start` the socket waits for a stream to begin. source and peer are an fr.csi instance's; interval_ms, frame_size,
+   * quality and adapt an fr.camera's (design camera-c1 D12: a live view to the hub, `to` hub); sample_hz an fr.audio_in's.
    */
   start?: {
     source?: 'router' | 'peer' | 'any';
@@ -362,13 +362,27 @@ export interface StreamHelloFrame {
     interval_ms?: number;
     frame_size?: CameraFrameSize;
     quality?: number;
+    /** fr.camera 1.1: false keeps these settings on a slow path, where a device that adapts would ask for less. */
+    adapt?: boolean;
+    /** fr.audio_in: the rate (default: the instance's own). */
+    sample_hz?: number;
   };
+  /**
+   * With `start` (design phone-p1 D7): the stream is started again whenever it ended and the device can give it, for as
+   * long as the socket is open: after a lost network, an app that was left and opened again, a camera its phone needed
+   * for itself. Meanwhile the hub says what it waits for (StreamWaitingFrame). Somebody stopping the stream on purpose
+   * (on the device, or its job here) is not undone: only a new `start` begins the next one. A hub from before this
+   * field ignores it.
+   */
+  keep?: boolean;
+  /** With `keep`: `start` is not asked now, only after the next stream somebody else begins (a reconnect of a socket that was told `stopped`). */
+  held?: boolean;
 }
 
-/** A stream as `/app/stream` describes it: a csi stream has source and peer_mac, a jpeg stream to, interval_ms, frame_size and quality. */
+/** A stream as `/app/stream` describes it: a csi stream has source and peer_mac, a jpeg stream to, interval_ms, frame_size and quality, an audio stream sample_hz when one was asked for (each block says its own). */
 export interface StreamInfo {
   stream_id: number;
-  /** X-Fr-Kind and X-Fr-Format of the node's POST: csi + csi1, or jpeg + mjpg1. */
+  /** csi + csi1 and jpeg + mjpg1 (the X-Fr-Kind and X-Fr-Format of the node's POST), or audio + pcm1. */
   kind: StreamKind;
   format: StreamFormat;
   /** fr.csi: the stream's source. */
@@ -380,6 +394,8 @@ export interface StreamInfo {
   interval_ms?: number;
   frame_size?: CameraFrameSize;
   quality?: number;
+  /** fr.audio_in: the rate asked for. */
+  sample_hz?: number;
   /** 0: until stopped. */
   seconds: number;
 }
@@ -400,15 +416,40 @@ export interface StreamStartedFrame {
   stream: StreamInfo;
 }
 
-/** The stream ended: the board's stream_ended reason and counts (`timeout` when it never came); `records` are csi records or jpeg frames. */
+/** How a stream ended: the device's stream_ended reason (`interrupted`: the device needed its camera or microphone for itself), or `timeout` when it never came. */
+export type StreamEndedReason = 'stopped' | 'done' | 'net_lost' | 'overflow' | 'error' | 'interrupted' | 'timeout';
+
+/** The stream ended: its reason and counts; `records` are csi records, jpeg frames or audio samples. */
 export interface StreamEndedFrame {
   t: 'stream.ended';
   stream_id: number;
-  reason: 'stopped' | 'done' | 'net_lost' | 'overflow' | 'error' | 'timeout';
+  reason: StreamEndedReason;
   records: number;
   dropped: number;
   /** jpeg: the JPEG bytes the stream carried. */
   bytes?: number;
+  /** Why it never ran, when its start was refused: the hub's error code (DEVICE_BUSY, CAPABILITY_UNSUPPORTED, ...) and message. */
+  code?: string;
+  message?: string;
+}
+
+/**
+ * What a socket that asked `keep` waits for (design phone-p1 D7, D12):
+ * - offline: no hub holds the device; sleep: as offline, and it said so itself (its app was left);
+ * - off: the camera or microphone is switched off on the device;
+ * - busy: the device uses it for something else, or another stream is still ending;
+ * - again: the stream broke off and is about to be asked for again;
+ * - stopped: somebody stopped it on purpose. Nothing starts it but a new `start`;
+ * - refused: the device does not take this start (a size it has not, say). Nothing starts it but another `start`.
+ */
+export type StreamWaitReason = 'offline' | 'sleep' | 'off' | 'busy' | 'again' | 'stopped' | 'refused';
+
+/** Only to a socket that asked `keep`: no stream runs, and why. Sent when it changes; stream.started ends it. */
+export interface StreamWaitingFrame {
+  t: 'stream.waiting';
+  reason: StreamWaitReason;
+  /** The refusal in words, when there is one. */
+  message?: string;
 }
 
 /**
@@ -421,7 +462,7 @@ export interface StreamGapFrame {
   blocks: number;
 }
 
-export type StreamHubFrame = StreamWelcomeFrame | StreamStartedFrame | StreamEndedFrame | StreamGapFrame | PingFrame | PongFrame | ErrorFrame;
+export type StreamHubFrame = StreamWelcomeFrame | StreamStartedFrame | StreamEndedFrame | StreamWaitingFrame | StreamGapFrame | PingFrame | PongFrame | ErrorFrame;
 
 // ---- csi1 (design csi-c1 D11, §12): the blocks of an fr.csi stream, all integers little-endian ----
 //
@@ -460,8 +501,11 @@ export const JPEG_BLOCK_HEAD_BYTES = 24;
 export const JPEG_FRAME_MAX_BYTES = 512 * 1024;
 /** flags bits; the others are zero. */
 export const JPEG_FLAG_FROM_CARD = 0x01;
-/** frame_size byte: fr.camera's FrameSize values, and each one's pixels. */
-export const JPEG_FRAME_SIZES: readonly CameraFrameSize[] = ['qvga', 'vga', 'svga', 'xga', 'sxga', 'uxga'];
+/**
+ * frame_size byte: fr.camera's FrameSize values, and each one's pixels. The pixels that count are the block's own width
+ * and height: a picture may come turned (1280x720 as 720x1280), and a device on a slow path may send less than the size.
+ */
+export const JPEG_FRAME_SIZES: readonly CameraFrameSize[] = ['qvga', 'vga', 'svga', 'xga', 'sxga', 'uxga', 'hd', 'fhd'];
 export const JPEG_FRAME_DIMS: Readonly<Record<CameraFrameSize, readonly [width: number, height: number]>> = {
   qvga: [320, 240],
   vga: [640, 480],
@@ -469,4 +513,18 @@ export const JPEG_FRAME_DIMS: Readonly<Record<CameraFrameSize, readonly [width: 
   xga: [1024, 768],
   sxga: [1280, 1024],
   uxga: [1600, 1200],
+  hd: [1280, 720],
+  fhd: [1920, 1080],
 };
+
+// ---- pcm1 (design phone-p1 D4): the blocks of a live fr.audio_in stream, all integers little-endian ----
+//
+// block := seq u32 | first_sample u32 | sample_hz u32 | reserved u32 (0) | s16le[]     (one /app/stream binary message)
+// The device's own block (seq, first_sample, PCM; audio-a1 D3) with the rate the hub read from its POST's head, so a
+// block can be played by itself. seq counts the device's blocks from 0 without gaps; first_sample is the block's first
+// sample since the stream began, dropped ones included (a drop on the device is a jump past the previous block's end);
+// both wrap at 2^32 (at 48 kHz, first_sample after a day). Mono, about 100 ms a block.
+
+/** The format of a live audio stream. */
+export const PCM_FORMAT = 'pcm1';
+export const PCM_BLOCK_HEAD_BYTES = 16;

@@ -31,6 +31,7 @@ import {
   STREAM_KINDS,
 } from '../src/index.ts';
 import { CAMERA_CAP, CAMERA_CONFIG_DEFAULTS, CameraStreamEndReason, CATALOG_HASH, ChipId } from '@fractonica/protocol/gen';
+import { beforePhone } from './before-phone.ts';
 import { beforeRtc } from './before-rtc.ts';
 
 const hashOf = (ops: readonly { name: string; input: z.ZodType }[]) =>
@@ -43,7 +44,7 @@ const CAMERA_OP_NAMES = ['camera_snap', 'camera_stream', 'camera_status', 'camer
 
 describe('CAM-1 ops (design camera-c1 D11)', () => {
   it('adds the seven camera ops and moves REGISTRY_HASH once for every op change (and the selector texts)', () => {
-    expect(beforeRtc(OPS).filter((o) => !/^(scale|battery|cell|haptic|wiring|part|storage|clock|app|time)_|^device_adopt$|^port_(lend|ignore|claim)$|^hub_doctor_fix$|^device_enroll$|^device_(hubs_set|hubs_get|share)$|^network_join$|^network_admit$|^hub_(name_set|peers)$|^display_(image|html|text|refresh)$|^app_(dev_env|logs_wait)$|^device_pins$|^record_|^client_(list|update|revoke)$|^pairing_make$/.test(o.name))).toHaveLength(62); // POWER-1 adds fourteen (protocol-power.test.ts) // SCALE-1 adds six (protocol-scale.test.ts)
+    expect(beforeRtc(beforePhone(OPS)).filter((o) => !/^(scale|battery|cell|haptic|wiring|part|storage|clock|app|time)_|^device_adopt$|^port_(lend|ignore|claim)$|^hub_doctor_fix$|^device_enroll$|^device_(hubs_set|hubs_get|share)$|^network_join$|^network_admit$|^hub_(name_set|peers)$|^display_(image|html|text|refresh)$|^app_(dev_env|logs_wait)$|^device_pins$|^record_|^client_(list|update|revoke)$|^pairing_make$/.test(o.name))).toHaveLength(62); // POWER-1 adds fourteen (protocol-power.test.ts) // SCALE-1 adds six (protocol-scale.test.ts)
     expect(findOp('camera_snap')).toMatchObject({ kind: 'job', tier: 'mutate', cli: { path: ['camera', 'snap'], positional: ['device'] } });
     expect(findOp('camera_stream')).toMatchObject({ kind: 'job', tier: 'mutate', cli: { path: ['camera', 'stream'], positional: ['device'] } });
     expect(findOp('camera_status')).toMatchObject({ kind: 'query', tier: 'read', cli: { path: ['camera', 'status'], positional: ['device'] } });
@@ -57,7 +58,7 @@ describe('CAM-1 ops (design camera-c1 D11)', () => {
     }
     expect(hashOf(OPS)).toBe(REGISTRY_INPUTS_HASH);
     // CAM-1's own hash, with SCALE-1's ops left out (protocol-scale.test.ts pins the current one).
-    expect(hashOf(beforeRtc(OPS).filter((o) => !/^(scale|battery|cell|haptic|wiring|part|storage|clock|app|time)_|^device_adopt$|^port_(lend|ignore|claim)$|^hub_doctor_fix$|^device_enroll$|^device_(hubs_set|hubs_get|share)$|^network_join$|^network_admit$|^hub_(name_set|peers)$|^display_(image|html|text|refresh)$|^app_(dev_env|logs_wait)$|^device_pins$|^record_|^client_(list|update|revoke)$|^pairing_make$/.test(o.name)))).toBe('b62397012231'); // the fix round's camera_stream `out` text; '45d33d0f924f' was stream C's
+    expect(hashOf(beforeRtc(beforePhone(OPS)).filter((o) => !/^(scale|battery|cell|haptic|wiring|part|storage|clock|app|time)_|^device_adopt$|^port_(lend|ignore|claim)$|^hub_doctor_fix$|^device_enroll$|^device_(hubs_set|hubs_get|share)$|^network_join$|^network_admit$|^hub_(name_set|peers)$|^display_(image|html|text|refresh)$|^app_(dev_env|logs_wait)$|^device_pins$|^record_|^client_(list|update|revoke)$|^pairing_make$/.test(o.name)))).toBe('b62397012231'); // the fix round's camera_stream `out` text; '45d33d0f924f' was stream C's
     expect(REGISTRY_HASH).not.toBe('6dcd17ef8882'); // CSI-1's
     expect(JOB_KINDS).toContain('camera');
     // The selector texts name the new target and the bridge ports (D1, D3).
@@ -69,7 +70,7 @@ describe('CAM-1 ops (design camera-c1 D11)', () => {
     const snap = findOp('camera_snap')!.input;
     expect(snap.parse({ device: 'cam-esp32' })).toEqual({ device: 'cam-esp32', flash: false });
     expect(snap.safeParse({ device: 'cam-esp32', instance: 'cam', out: '/fr/captures/x.jpg', frame_size: 'xga', quality: 10, flash: true, wait_s: 5 }).success).toBe(true);
-    for (const bad of [{ frame_size: 'hd' }, { quality: 3 }, { quality: 64 }, { quality: 10.5 }, { instance: '' }, { out: '' }]) {
+    for (const bad of [{ frame_size: 'qxga' }, { quality: 3 }, { quality: 64 }, { quality: 10.5 }, { instance: '' }, { out: '' }]) {
       expect(snap.safeParse({ device: 'cam-esp32', ...bad }).success, JSON.stringify(bad)).toBe(false);
     }
     const stream = findOp('camera_stream')!.input;
@@ -80,7 +81,7 @@ describe('CAM-1 ops (design camera-c1 D11)', () => {
     }
     expect(stream.safeParse({ device: 'cam-esp32' }).success).toBe(false);
     expect(CAMERA_STREAM_MAX_S).toBe(3600);
-    expect(CAMERA_FRAME_SIZES).toEqual(['qvga', 'vga', 'svga', 'xga', 'sxga', 'uxga']);
+    expect(CAMERA_FRAME_SIZES).toEqual(['qvga', 'vga', 'svga', 'xga', 'sxga', 'uxga', 'hd', 'fhd']);
     expect(CAMERA_TARGETS).toEqual(['hub', 'sd', 'both']);
     expect(CAMERA_SD_STATES).toEqual(['none', 'mounted', 'error']);
   });
@@ -133,13 +134,13 @@ describe('CAM-1 ops (design camera-c1 D11)', () => {
     for (const s of [CameraSnapSchema, CameraStreamSchema, CameraStatusSchema, CameraSetSchema, CameraSdListSchema]) {
       expect(() => z.toJSONSchema(s, { io: 'output' })).not.toThrow();
     }
-    // The hub's own `timeout` aside, the op's reasons are the event's, the same five as fr.csi's.
+    // The hub's own `timeout` aside, the op's reasons are the event's: fr.csi's five, and `interrupted` (fr.camera 1.1).
     expect(Object.keys(CameraStreamEndReason)).toEqual(CAMERA_END_REASONS.filter((r) => r !== 'timeout'));
-    expect(CAMERA_END_REASONS).toEqual(CSI_END_REASONS);
+    expect(CAMERA_END_REASONS.filter((r) => r !== 'interrupted')).toEqual(CSI_END_REASONS);
   });
 
   it('the hub events stream.started and stream.ended carry kind jpeg (D11, D12); no new event type', () => {
-    expect(HUB_EVENT_TYPES).toHaveLength(25);
+    expect(HUB_EVENT_TYPES).toHaveLength(26); // `view.open` came with PHONE-1
     expect(STREAM_KINDS).toEqual(['csi', 'jpeg']);
     const fields = (type: keyof typeof HUB_EVENT_FIELDS, f: unknown) => HUB_EVENT_FIELDS[type].safeParse(f).success;
     expect(fields('stream.started', { kind: 'jpeg', instance: 'cam', stream_id: 8, format: 'mjpg1', to: 'hub', interval_ms: 0, frame_size: 'svga', quality: 12, seconds: 0, live: true })).toBe(true);
@@ -168,14 +169,14 @@ describe('CAM-1 capability and chip (design camera-c1 D1, D7)', () => {
     expect(ChipId.esp32c5).toBe(23);
   });
 
-  it('fr.camera 1.0 (0x000B): the types, traits, config, properties, stream_ended and six reliable commands in order', () => {
-    expect(CAMERA_CAP).toMatchObject({ id: 0x000b, name: 'fr.camera', version: { major: 1, minor: 0 } });
-    expect(CAMERA_CONFIG_DEFAULTS).toEqual({ frame_size: 'svga', max_frame_size: 'uxga', quality: 12, fb_count: 2, vflip: false, hmirror: false, brightness: 0, contrast: 0, saturation: 0, xclk_hz: 20_000_000, sd: true });
-    expect(CAMERA_CAP.traits.fields.map((t) => t.name)).toEqual(['sensor', 'max_frame_size']);
-    expect(CAMERA_CAP.properties.map((p) => [p.id, p.name])).toEqual([[1, 'frames'], [2, 'fps_x10'], [3, 'last_bytes'], [4, 'streaming'], [5, 'sd'], [6, 'sd_free_mb']]);
+  it('fr.camera 1.1 (0x000B): the types, traits, config, properties, stream_ended and six reliable commands in order', () => {
+    expect(CAMERA_CAP).toMatchObject({ id: 0x000b, name: 'fr.camera', version: { major: 1, minor: 1 } });
+    expect(CAMERA_CONFIG_DEFAULTS).toEqual({ frame_size: 'svga', max_frame_size: 'uxga', quality: 12, fb_count: 2, vflip: false, hmirror: false, brightness: 0, contrast: 0, saturation: 0, xclk_hz: 20_000_000, sd: true, adapt: false });
+    expect(CAMERA_CAP.traits.fields.map((t) => t.name)).toEqual(['sensor', 'max_frame_size', 'adapt']);
+    expect(CAMERA_CAP.properties.map((p) => [p.id, p.name])).toEqual([[1, 'frames'], [2, 'fps_x10'], [3, 'last_bytes'], [4, 'streaming'], [5, 'sd'], [6, 'sd_free_mb'], [7, 'access'], [8, 'less']]);
     expect(CAMERA_CAP.events.map((e) => [e.id, e.name, e.priority, e.codec.fields.map((f) => f.name)])).toEqual([[1, 'stream_ended', 'normal', ['stream_id', 'reason', 'frames', 'dropped', 'bytes']]]);
     expect(CAMERA_CAP.commands.map((c) => [c.id, c.name, c.delivery, c.args.fields.map((f) => f.name)])).toEqual([
-      [1, 'stream_start', 'reliable', ['stream_id', 'seconds', 'interval_ms', 'max_frames', 'to', 'frame_size', 'quality']],
+      [1, 'stream_start', 'reliable', ['stream_id', 'seconds', 'interval_ms', 'max_frames', 'to', 'frame_size', 'quality', 'adapt']],
       [2, 'stream_stop', 'reliable', ['stream_id']],
       [3, 'set', 'reliable', ['frame_size', 'quality', 'vflip', 'hmirror', 'brightness', 'contrast', 'saturation']],
       [4, 'sd_list', 'reliable', ['from']],
@@ -199,8 +200,10 @@ describe('CAM-1 capability and chip (design camera-c1 D1, D7)', () => {
     // bitmap, refresh, hold, refreshed, the e-paper config and properties) made it 0xadfc0500. FACE-1 (fr.face 0x0014,
     // fr.clock renamed fr.rtc) made it 0xd7e86b68; its three keys and sounds (left, right, buzzer, chime, clicks) made
     // it 0xc76ae4a2, and power save waking on any of its keys (the doc) 0x4ba4b62a. PIXELS-1 (fr.pixels 0x0015) made it
-    // 0x3c70369b, and its initial layout in config (the ESP32's matrix) 0x29cf473b.
-    expect(CATALOG_HASH).toBe(0x29cf473b);
+    // 0x3c70369b, and its initial layout in config (the ESP32's matrix) 0x29cf473b. PHONE-1 (fr.camera 1.1, fr.audio_in
+    // 1.2: a phone's) made it 0x2a739e69.
+    expect(CATALOG_HASH).toBe(0x2a739e69);
+    expect(CATALOG_HASH).not.toBe(0x29cf473b); // PIXELS-1's
     expect(CATALOG_HASH).not.toBe(0xadfc0500); // EPAPER-1's
     expect(CATALOG_HASH).not.toBe(0x2efa5e5e); // fr.node 1.1's
     expect(CATALOG_HASH).not.toBe(0x616bf0f2); // STEPPER-1's

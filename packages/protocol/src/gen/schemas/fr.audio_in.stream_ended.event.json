@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:fractonica:schema:fr.audio_in.stream_ended.event",
   "title": "fr.audio_in.stream_ended event",
-  "description": "A stream ended: stopped (stream_stop), done (`seconds` reached), net_lost (a send stalled 3 s or the connection dropped), overflow, error.",
+  "description": "A stream ended: stopped (stream_stop), done (`seconds` reached), net_lost (a send stalled 3 s or the connection dropped), overflow, error, interrupted (the device took its microphone for itself; 1.2).",
   "type": "object",
   "properties": {
     "stream_id": {
@@ -17,7 +17,8 @@
         "done",
         "net_lost",
         "overflow",
-        "error"
+        "error",
+        "interrupted"
       ]
     },
     "samples": {

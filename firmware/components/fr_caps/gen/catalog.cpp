@@ -48,7 +48,12 @@ constexpr MemberInfo kAudioInCommands[] = {
     {5, "monitor_stop"},
 };
 constexpr MemberInfo kAudioInEvents[] = {{1, "stream_ended"}, {2, "monitor_ended"}};
-constexpr MemberInfo kAudioInProperties[] = {{1, "level"}, {2, "streaming"}, {3, "monitoring"}};
+constexpr MemberInfo kAudioInProperties[] = {
+    {1, "level"},
+    {2, "streaming"},
+    {3, "monitoring"},
+    {4, "access"},
+};
 constexpr MemberInfo kTouchCommands[] = {{1, "inject"}};
 constexpr MemberInfo kTouchEvents[] = {{1, "down"}, {2, "up"}, {3, "gesture"}};
 constexpr MemberInfo kTouchProperties[] = {{1, "pressed"}};
@@ -73,6 +78,8 @@ constexpr MemberInfo kCameraProperties[] = {
     {4, "streaming"},
     {5, "sd"},
     {6, "sd_free_mb"},
+    {7, "access"},
+    {8, "less"},
 };
 constexpr MemberInfo kScaleCommands[] = {
     {1, "tare"},
@@ -238,11 +245,11 @@ constexpr CapInfo kCaps[] = {
     {0x0004, "fr.audio_out", {1, 0}, kAudioOutCommands, kAudioOutEvents, kAudioOutProperties},
     {0x0005, "fr.analog_in", {1, 0}, kAnalogInCommands, kAnalogInEvents, kAnalogInProperties},
     {0x0006, "fr.fixture", {0, 2}, kFixtureCommands, kFixtureEvents, kFixtureProperties},
-    {0x0007, "fr.audio_in", {1, 1}, kAudioInCommands, kAudioInEvents, kAudioInProperties},
+    {0x0007, "fr.audio_in", {1, 2}, kAudioInCommands, kAudioInEvents, kAudioInProperties},
     {0x0008, "fr.touch", {1, 0}, kTouchCommands, kTouchEvents, kTouchProperties},
     {0x0009, "fr.csi", {1, 0}, kCsiCommands, kCsiEvents, kCsiProperties},
     {0x000A, "fr.radio_tx", {1, 0}, kRadioTxCommands, {}, kRadioTxProperties},
-    {0x000B, "fr.camera", {1, 0}, kCameraCommands, kCameraEvents, kCameraProperties},
+    {0x000B, "fr.camera", {1, 1}, kCameraCommands, kCameraEvents, kCameraProperties},
     {0x000C, "fr.scale", {1, 0}, kScaleCommands, kScaleEvents, kScaleProperties},
     {0x000D, "fr.battery", {1, 0}, kBatteryCommands, kBatteryEvents, kBatteryProperties},
     {0x000E, "fr.haptic", {1, 1}, kHapticCommands, kHapticEvents, kHapticProperties},

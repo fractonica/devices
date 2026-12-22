@@ -71,6 +71,7 @@ public:
             return std::unexpected(fr::Err::unsupported);
         }
         if (queue.empty()) {
+            ++empty_grabs;
             return std::unexpected(fr::Err::busy);
         }
         held.push_back(std::move(queue.front()));
@@ -82,9 +83,16 @@ public:
         out.height = d.height;
         out.t_us = static_cast<uint32_t>(core_.now());
         out.handle = const_cast<std::vector<uint8_t> *>(&v);
+        out.made = counts ? made : 0;
         ++grabs;
         return {};
     }
+    // A source of the program's own (design phone-p1 D3): it counts its frames, is only asked when it has one, starts
+    // and stops with a stream, and a person may switch it off.
+    bool ready() const override { return !handed || !queue.empty(); }
+    void streaming(bool on) override { said.push_back(on); }
+    bool tunes() const override { return !handed; }
+    fr::hal::Access access() const override { return may; }
     void release(fr::hal::Frame &f) override
     {
         for (auto it = held.begin(); it != held.end(); ++it) {
@@ -98,7 +106,7 @@ public:
     }
     fr::Status set(const fr::hal::CameraSettings &s) override
     {
-        if (s.frame_size > init_args.max_frame_size) {
+        if (fr::hal::frame_pixels(s.frame_size) > fr::hal::frame_pixels(init_args.max_frame_size)) {
             return std::unexpected(fr::Err::invalid_args);
         }
         sets.push_back(s);
@@ -117,12 +125,19 @@ public:
     {
         const fr::hal::FrameDims d = fr::hal::frame_dims(applied.frame_size);
         queue.clear();
+        ++made;
         queue.push_back(std::make_unique<std::vector<uint8_t>>(fake_jpeg(bytes, d.width, d.height, static_cast<uint8_t>(++n))));
     }
 
     bool started = false;
     bool fail_start = false;
     bool fail_set = false;  // set() refuses (recorded in `sets`, nothing applied)
+    bool handed = false;
+    bool counts = false;
+    fr::hal::Access may = fr::hal::Access::open;
+    std::vector<bool> said;
+    uint32_t made = 0;
+    uint32_t empty_grabs = 0;
     int inits = 0;
     uint32_t grabs = 0;
     uint32_t releases = 0;

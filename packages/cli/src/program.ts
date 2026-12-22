@@ -15,6 +15,7 @@ import { cliFlag, findOp, LOCAL_TIME_OPS, MAX_WAIT_S, OPS, REGISTRY_HASH, type E
 import { callTimeoutMs, hubCall, hubHealth, setAtHub, takeAtHub } from './client.ts';
 import { addAudioCommands, AUDIO_CLI_OPS } from './audio.ts';
 import { addCsiCommands, CSI_CLI_OPS } from './csi.ts';
+import { addViewCommand, VIEW_CLI_OPS } from './view.ts';
 import { addCodegenClientCommand, CODEGEN_CLIENT_OPS } from './codegen-client.ts';
 import { addDisplayWindowCommand } from './display.ts';
 import { genAll, genFirmware } from './gen.ts';
@@ -383,7 +384,7 @@ hub
   .action(async () => emit(await compactHub(), 'hub_compact'));
 
 // Ops whose commands are hand-written (design c6 §3.3) get none generated. The time ops are computed locally (time.ts).
-const handWritten = new Set<string>([...SERIAL_OPS, ...CODEGEN_CLIENT_OPS, ...AUDIO_CLI_OPS, ...CSI_CLI_OPS, ...APP_CLI_OPS, ...LOCAL_TIME_OPS]);
+const handWritten = new Set<string>([...SERIAL_OPS, ...CODEGEN_CLIENT_OPS, ...AUDIO_CLI_OPS, ...CSI_CLI_OPS, ...APP_CLI_OPS, ...VIEW_CLI_OPS, ...LOCAL_TIME_OPS]);
 addTimeCommands(program, { json: isJson, exit });
 for (const op of OPS) {
   if (!handWritten.has(op.name)) {
@@ -408,6 +409,7 @@ addCodegenClientCommand(group(['codegen']), kit);
 addDisplayWindowCommand(group(['display']), kit);
 addAudioCommands(group(['audio']), kit);
 addCsiCommands(group(['csi']), kit);
+addViewCommand(program, kit);
 addAppDeployCommand(group(['app']), kit);
 addAppDevCommands(group(['app']), kit);
 addMcpCommand(program, kit);

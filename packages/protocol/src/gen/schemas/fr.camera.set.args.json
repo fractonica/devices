@@ -13,7 +13,9 @@
         "svga",
         "xga",
         "sxga",
-        "uxga"
+        "uxga",
+        "hd",
+        "fhd"
       ]
     },
     "quality": {

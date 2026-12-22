@@ -29,6 +29,13 @@ describe('quiet toasts', () => {
     expect(quietToast(toast, undefined)).toBe(false);
   });
 
+  it('a view in another window, of a camera or a microphone, ends quietly here too', () => {
+    expect(quietToast(toast, { ...viewJob, stage: 'live' })).toBe(true);
+    expect(quietToast(toast, { ...viewJob, kind: 'audio', stage: 'live' })).toBe(true);
+    expect(quietToast(toast, { ...viewJob, kind: 'audio', stage: 'recording' })).toBe(false); // an app's recording is a job as any
+    expect(quietToast(toast, { ...viewJob, kind: 'csi', stage: 'live' })).toBe(false);
+  });
+
   it('counts views: a second view of the device closing does not end the first one’s quiet', () => {
     viewOpened('d1');
     viewOpened('d1');

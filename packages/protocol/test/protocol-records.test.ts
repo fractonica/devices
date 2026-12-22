@@ -25,6 +25,7 @@ import {
   registryHashOf,
   registryInputsHashOf,
 } from '../src/index.ts';
+import { beforePhone } from './before-phone.ts';
 
 const NAMES = ['record_status', 'record_list', 'record_get', 'record_put', 'record_delete', 'record_changes', 'record_kinds', 'record_search', 'record_retry', 'record_import', 'client_list', 'client_update', 'client_revoke', 'pairing_make'];
 const input = (name: string) => findOp(name)!.input;
@@ -50,8 +51,9 @@ const RECORD = {
 
 describe('UNIFY-1 ops: records and clients (design unify-u1)', () => {
   it('adds fourteen ops at the end, on `fr records …`, every one on the hub that is asked, and moves REGISTRY_HASH', () => {
-    expect(OPS).toHaveLength(153);
-    expect(OPS.slice(-14).map((o) => o.name)).toEqual(NAMES);
+    const ops = beforePhone(OPS) as readonly OpDef[]; // PHONE-1 came after (protocol-phone.test.ts pins the current ones)
+    expect(ops).toHaveLength(153);
+    expect(ops.slice(-14).map((o) => o.name)).toEqual(NAMES);
     expect(RECORD_OPS.map((o) => o.name)).toEqual(NAMES);
     expect(RECORD_OPS.every((o) => o.target === 'hub')).toBe(true);
     expect(Object.fromEntries(RECORD_OPS.map((o) => [o.name, [o.cli.path.join(' '), ...((o.cli as { positional?: string[] }).positional ?? [])].join(' ')]))).toEqual({
@@ -100,12 +102,14 @@ describe('UNIFY-1 ops: records and clients (design unify-u1)', () => {
     expect(MAX_WAIT_S).toBe(110);
 
     // The ops before them keep their inputs and where they run: without the fourteen the registry is SPEC 3.0.0's.
-    const before = (OPS as readonly OpDef[]).slice(0, -14);
+    const before = ops.slice(0, -14);
     expect(registryInputsHashOf(before)).toBe('03204e7864ae');
     expect(registryHashOf(before)).toBe('e2741a9b831f');
     // Stage 3 (design unify-u1-stage3 D1) added the scopes `devices` and `node` to pairing_make and client_update.
-    expect(REGISTRY_INPUTS_HASH).toBe('caa5d41eb0b6');
-    expect(REGISTRY_HASH).toBe('0ff812bfa7ef');
+    expect(registryInputsHashOf(ops)).toBe('caa5d41eb0b6');
+    expect(registryHashOf(ops)).toBe('0ff812bfa7ef');
+    expect(REGISTRY_INPUTS_HASH).not.toBe('caa5d41eb0b6');
+    expect(REGISTRY_HASH).not.toBe('0ff812bfa7ef');
   });
 
   it('no op takes or answers a token, and no input names a file of a record', () => {

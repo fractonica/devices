@@ -1,6 +1,6 @@
 // /devices/$id/$instance (DEVICE-SPEC §1.4): one instrument's page. The frame, the instrument strip (its siblings in
 // port order, the current one in lumen; ←/→ move along it), a caption line (the capability's word · port · traits in
-// words), the GPIOs it is wired to (design wiring-w2 D3, pins.tsx WiredLine), the device's presence when it cannot take commands, then the registry's panel (panels.ts). Builder PAGE owns
+// words; WINDOW and ON THE WALL, design phone-p1 D9, D10), the GPIOs it is wired to (design wiring-w2 D3, pins.tsx WiredLine), the device's presence when it cannot take commands, then the registry's panel (panels.ts). Builder PAGE owns
 // it. SEAM: usePanelProps is how every CapPanelProps is built (the Overview's rows use it too).
 //
 // An fr.node, fr.ota or fr.diag instance is not an instrument: its URL goes to Engineering › Commands at it. An
@@ -12,36 +12,23 @@ import { type KeyboardEvent, useEffect } from 'react';
 import type { CatalogCapability } from '@fractonica/protocol/gen';
 
 import type { DeviceDetail } from '../../api/types.ts';
-import { useLive } from '../../hooks.ts';
 import { usePresence } from '../../shell/link.ts';
-import { type InstanceView, visibleMembers } from '../../state/caps.ts';
+import type { InstanceView } from '../../state/caps.ts';
 import { captionWords } from '../../state/instruments.ts';
 import { Bead, EmptyState, engrave, Pending, SubNav } from '../../ui/index.ts';
+import { WallButton, WindowButton } from '../../views/open.tsx';
 import { DeviceFrame } from './frame.tsx';
-import { type CapPanelProps, panelFor } from './panels.ts';
+import { panelFor } from './panels.ts';
 import { WiredLine } from './pins.tsx';
-import { NOT_INSTRUMENTS, useInstrumentRows } from './use-instruments.ts';
+import { NOT_INSTRUMENTS, useInstrumentRows, usePanelProps } from './use-instruments.ts';
 import { useDevicePins } from './use-pins.ts';
 
-export { NOT_INSTRUMENTS };
+export { NOT_INSTRUMENTS, usePanelProps };
 
 /** The device's instances (capability_list's, else the router's) joined to the catalog, in port order. */
 export function useInstruments(detail: DeviceDetail): { instances: InstanceView[]; rows: { inst: InstanceView; cap: CatalogCapability | undefined }[] } {
   const { instances, rows } = useInstrumentRows(detail);
   return { instances, rows };
-}
-
-/** A live property mirror and the visible members of one instance: the props every panel component gets. */
-export function usePanelProps(detail: DeviceDetail, inst: InstanceView, cap: CatalogCapability, instances: readonly InstanceView[]): CapPanelProps {
-  const live = useLive((s) => s.properties[detail.device_id]);
-  const routerProps = (detail.router?.properties ?? {}) as Record<string, unknown>;
-  const members = visibleMembers(cap, inst.traits, detail.router?.hello_caps ?? null);
-  const mirror: Record<string, unknown> = {};
-  for (const p of members.properties) {
-    const key = `${inst.name}.${p.name}`;
-    mirror[p.name] = live?.[key]?.value ?? routerProps[key];
-  }
-  return { detail, inst, cap, members, mirror, instances };
 }
 
 /** One instrument's panel (the Overview of a one-instrument device draws it inline too). */
@@ -141,6 +128,7 @@ function Lens({ detail, name }: { detail: DeviceDetail; name: string }) {
       </EmptyState>
     );
   }
+  const viewed = { deviceId: detail.device_id, alias: detail.alias, instance: name, cap: row.inst.cap };
   const strip = instruments.map((r) => ({ to: '/devices/$id/$instance', params: { id: detail.alias, instance: r.inst.name }, label: r.inst.name, current: r.inst.name === name }));
   return (
     <>
@@ -149,9 +137,15 @@ function Lens({ detail, name }: { detail: DeviceDetail; name: string }) {
           <SubNav label={`${detail.alias} instruments`} items={strip} />
         </div>
       ) : null}
-      <p className="dev-caption caps" data-caption="">
-        {engrave(captionWords(row.inst))}
-      </p>
+      <div className="dev-caption-line">
+        <p className="dev-caption caps" data-caption="">
+          {engrave(captionWords(row.inst))}
+        </p>
+        <span className="dev-caption-actions">
+          <WindowButton view={viewed} />
+          <WallButton view={viewed} />
+        </span>
+      </div>
       <WiredLine alias={detail.alias} instance={name} pins={pins.byInstance.get(name)} fromProfile={pins.view?.source === 'profile'} />
       {panelFor(row.inst.cap).saysPresence ? null : <PresenceLine detail={detail} />}
       {row.cap ? <LensBody detail={detail} inst={row.inst} cap={row.cap} instances={instances} /> : <CatalogMissing cap={row.inst.cap} />}

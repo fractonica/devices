@@ -380,6 +380,41 @@ describe('a client as a device', () => {
     expect(back.body.node).toMatchObject({ addr: 2, alias: 'pocket' });
   }, 90_000);
 
+  it('the same install pairing again with a code of fewer rights: no device any more, and its socket ends', async () => {
+    const h = await hub('home');
+    await h.api.ok('network_set', { ssid: 'test-net' });
+    const phone = await pair(h, { name: 'Studio Phone', device: 'install-1', node: { device_id: phoneId(1), ...PHONE } });
+    const socket = appSocket(h, phone.token);
+    await socket.welcome();
+    if (HAS_BIN) {
+      nodes.push(node(h, phone.body.node, ...APP_NODE));
+      await online(h, 'studio-phone');
+    }
+
+    // The same rights: it stays the device it is, under its new token.
+    const same = await pair(h, { name: 'Studio Phone', device: 'install-1' });
+    expect(same.id).toBe(phone.id);
+    expect(await row(h, 'studio-phone')).toMatchObject({ provisioned: true, client: { id: phone.id } });
+    expect(socket.closed()).toBeFalsy();
+
+    const less = await pair(h, { name: 'Studio Phone', device: 'install-1', scopes: ['read', 'devices'] });
+    expect(less.id).toBe(phone.id);
+    expect((await less.get('/v1/me')).body).not.toHaveProperty('node');
+    expect(await row(h, 'studio-phone')).toMatchObject({ provisioned: false, client: null });
+    expect(await until(() => socket.closed())).toMatchObject({ code: 1001 });
+    if (HAS_BIN) {
+      const offline = await h.api.ok<any>('events_read', { types: 'device.offline', max_events: 5 });
+      expect(offline.events.at(-1)).toMatchObject({ device: phoneId(1), fields: { reason: 'unpaired' } });
+    }
+
+    // The right is back with the next code, and so is the device: its address and its name.
+    const back = await pair(h, { name: 'Studio Phone', device: 'install-1', node: { device_id: phoneId(1), ...PHONE } });
+    expect(back.body.node).toMatchObject({ addr: phone.body.node.addr, alias: 'studio-phone' });
+    if (HAS_BIN) {
+      await online(h, 'studio-phone'); // the node that kept knocking is answered again
+    }
+  }, 90_000);
+
   it('later, once it has the scope; one device a client; without the scope it is none', async () => {
     const h = await hub('home');
     const phone = await pair(h, { name: 'Phone', scopes: ['read'], node: { device_id: phoneId(1), ...PHONE } });

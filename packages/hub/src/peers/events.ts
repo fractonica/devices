@@ -23,6 +23,7 @@
 //        device.offline, device.link, msg, op.called, ota.job.state, stream.* and audio.stream_*, hil.*, cell.*,
 //        wiring.*; and of the hub's own: job.state, hub.prompt, hub.prompt_done.
 //   no   device.provisioned and registry.drift (the registry replicates and publishes them at each hub, step 2.3);
+//        view.open (for the walls of the dashboard whose hub was asked, design phone-p1 D11);
 //        port.* (a USB port belongs to one machine); hub.warning (one hub's own condition: fr --at <hub> hub status);
 //        time.threshold (each hub computes Fractonica time itself); any other event without a device.
 // The message has its own version (`v`, said in the hello as `events`), never the op registry's hash.
@@ -60,8 +61,8 @@ const MIRROR_MAX_PER_DEVICE = 512;
 const TERMINAL = new Set(['completed', 'failed', 'cancelled']);
 /** Events of the hub itself (no device) that cross. */
 const HUB_TYPES_THAT_CROSS: ReadonlySet<string> = new Set(['job.state', 'hub.prompt', 'hub.prompt_done']);
-/** Events about a board that do not cross: the registry replicates and publishes these at each hub (step 2.3). */
-const DEVICE_TYPES_THAT_STAY: ReadonlySet<string> = new Set(['device.provisioned', 'registry.drift']);
+/** Events about a board that do not cross: the registry replicates and publishes the first two at each hub (step 2.3); a view opens in the dashboard that was asked. */
+const DEVICE_TYPES_THAT_STAY: ReadonlySet<string> = new Set(['device.provisioned', 'registry.drift', 'view.open']);
 
 /** Whether an event of this hub's bus is sent to the peers. */
 export function crosses(e: Pick<HubEvent, 'type' | 'device' | 'hub'>): boolean {

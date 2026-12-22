@@ -43,10 +43,10 @@ import {
   type JobOrigin,
   MAX_WAIT_S,
 } from '@fractonica/protocol';
-import { JPEG_FORMAT, type StreamInfo } from '@fractonica/sdk/wire';
+import { JPEG_FORMAT, JPEG_FRAME_DIMS, type StreamInfo } from '@fractonica/sdk/wire';
 
 import { manifestCapsByFwPrefix } from '../artifacts.ts';
-import { commandFailed, nextCapEvent, onlineDevice, sleep, within } from '../audio/ops.ts';
+import { commandFailed, nextCapEvent, onlineDevice, sleep, startFailed, within } from '../audio/ops.ts';
 import type { Device, Handler, HubContext, HubEvent, OpInput } from '../context.ts';
 import { routesOf } from '../csi/ops.ts';
 import { underHome } from '../display/ops.ts';
@@ -58,7 +58,7 @@ import type { PortCap } from '../router/caps.ts';
 import { routerInfo } from '../router/index.ts';
 import { instancesOf, sendCommandTo } from '../router/ops.ts';
 import { JPEG_CHUNK_MAX_BYTES, jpegDimensions, JpegSink, sweepJpegTemps } from '../streams/jpeg-sink.ts';
-import { type LiveStream, liveStreams, stopAnywhere, viaText } from '../streams/live.ts';
+import { type LiveStream, liveStreams, stopAnywhere, streamBusy } from '../streams/live.ts';
 import type { StreamEndReason, StreamTicket } from '../streams/route.ts';
 import { guarded } from '../crash.ts';
 
@@ -187,6 +187,8 @@ export interface CameraStreamRequest {
   live: boolean;
   frameSize?: CameraFrameSizeName;
   quality?: number;
+  /** fr.camera 1.1: false keeps these settings on a slow path (absent: the instance's config). */
+  adapt?: boolean;
   /** sd_fetch {recording, from_frame} instead of stream_start (camera_sd_fetch). */
   fetch?: { recording: number; fromFrame: number };
   /** camera_snap: the flash LED to light for the shot. */
@@ -216,17 +218,20 @@ export type CameraStreamResult = CameraStream & {
 };
 
 /**
- * Starts a camera stream job: refuses DEVICE_BUSY while a stream runs on the instance, issues its id, registers it with
- * the live registry (subscribers waiting on the instance hear stream.started now), then runs the job.
+ * Starts a camera stream job: issues its id, registers it with the live registry (subscribers waiting on the instance
+ * hear stream.started now), then runs the job. One stream runs per instance: while an app watches it, a photo or a
+ * recording to the hub is taken from that stream (sharedJob); anything else is refused DEVICE_BUSY.
  */
 export function beginCameraStream(hub: HubContext, req: CameraStreamRequest): BegunCameraStream {
   const live = liveStreams(hub);
   const { dev, inst } = req;
   const running = live.get(dev.device_id, inst.name);
   if (running) {
-    throw new FrError('DEVICE_BUSY', `${dev.alias} ${inst.name} is streaming already (stream ${running.info.stream_id}${running.jobId ? `, job ${running.jobId}` : ''}${viaText(running)}): one stream per instance`, {
-      ...(running.jobId ? { remediation: [{ tool: 'job_cancel', args: { job_id: running.jobId }, cli: `fr jobs cancel ${running.jobId}` }] } : {}),
-    });
+    if (!shareable(running, req)) {
+      throw streamBusy(running);
+    }
+    const job = hub.jobs.start('camera', [dev.device_id], [], (ctx) => sharedJob(hub, ctx, req, running), req.origin);
+    return { jobId: job.job_id, stream: running };
   }
   const routes = routesOf(hub, 'camera streams');
   let firstBlock = () => {};
@@ -263,6 +268,7 @@ export function beginCameraStream(hub: HubContext, req: CameraStreamRequest): Be
     ...(req.fetch ? { recording: req.fetch.recording } : {}),
     live: req.live,
     stop: () => stopper.abort(),
+    cut: () => (req.to === 'sd' ? stopper.abort() : ticket.stop('net_lost')), // to its card alone: no POST to cut
     pastGaps: 0,
   };
   live.register(stream);
@@ -302,6 +308,9 @@ interface EndFrame {
   records: number;
   dropped: number;
   bytes: number;
+  /** Why it never ran (its stream_start was refused). */
+  code?: string;
+  message?: string;
 }
 
 /** The flash LED on or off (fr.led set, a fast command: written to the link, no RESULT awaited). */
@@ -382,14 +391,16 @@ async function streamJob(hub: HubContext, ctx: JobCtx, req: CameraStreamRequest,
           to: req.to,
           ...(req.frameSize !== undefined ? { frame_size: req.frameSize } : {}),
           ...(req.quality !== undefined ? { quality: req.quality } : {}),
+          ...(req.adapt !== undefined ? { adapt: req.adapt } : {}),
         };
     const sentAt = Date.now();
     const o = await sendCommandTo(hub, dev, inst.name, command, args, { ack: 'result', timeoutMs: CAMERA_CMD_TIMEOUT_MS });
     if (o.status !== 'ok') {
-      throw commandFailed(dev, command, o);
+      throw startFailed(hub, dev, inst, command, o);
     }
     started = true;
-    ctx.stage('streaming');
+    // `live`: an app's view, whose end is that page's to say (the dashboard toasts none).
+    ctx.stage(req.appOwned ? 'live' : 'streaming');
     ctx.log(
       `${what}: ${req.seconds ? `${req.seconds} s` : req.maxFrames ? `${req.maxFrames} frame${req.maxFrames === 1 ? '' : 's'}` : 'until stopped'}, to ${req.to}, every ${req.intervalMs} ms${req.frameSize ? `, ${req.frameSize}` : ''}${req.quality !== undefined ? ` q${req.quality}` : ''}${stream.path ? ` -> ${stream.path}` : ''}${req.live ? ', live' : ''}`,
     );
@@ -421,7 +432,9 @@ async function streamJob(hub: HubContext, ctx: JobCtx, req: CameraStreamRequest,
       }
     } else {
       // Out of time, cancelled, or the app's last starter left: the board is told to stop, and what came is kept.
-      ctx.stage('stopping');
+      if (!req.appOwned) {
+        ctx.stage('stopping');
+      }
       await stopAnywhere(hub, dev, inst.name, id, CAMERA_CMD_TIMEOUT_MS);
       event = await within(ended.event, EVENT_GRACE_MS);
       if (!expectPost || (await within(ticket.ended, event ? POST_GRACE_MS : 0)) === undefined) {
@@ -494,6 +507,7 @@ async function streamJob(hub: HubContext, ctx: JobCtx, req: CameraStreamRequest,
       ...(req.flash ? { flash: lit } : {}),
     };
   } catch (e) {
+    endFrame = { ...endFrame, ...(e instanceof FrError ? { code: e.code } : {}), message: (e as Error).message };
     if (announced) {
       publishEnd(hub, dev, base, endFrame, sink.counts.blocks, 0, undefined); // started, then failed: its end is told too
     }
@@ -510,10 +524,128 @@ async function streamJob(hub: HubContext, ctx: JobCtx, req: CameraStreamRequest,
   }
 }
 
-/** The FrameSize whose pixels these are, else the nearest larger one (uxga for anything past it). */
-function sizeOf(d: { width: number; height: number }): CameraFrameSizeName {
-  const dims: Record<CameraFrameSizeName, number> = { qvga: 320, vga: 640, svga: 800, xga: 1024, sxga: 1280, uxga: 1600 };
-  return CAMERA_FRAME_SIZES.find((s) => dims[s] >= Math.max(d.width, (d.height * 4) / 3)) ?? 'uxga';
+/** The sizes by their pixels, smallest first. */
+const BY_PIXELS = [...CAMERA_FRAME_SIZES].sort((a, b) => JPEG_FRAME_DIMS[a][0] * JPEG_FRAME_DIMS[a][1] - JPEG_FRAME_DIMS[b][0] * JPEG_FRAME_DIMS[b][1]);
+
+/** The FrameSize whose pixels these are, as they lie or turned (720x1280 is hd), else the smallest that holds as many (fhd for anything past it). */
+export function sizeOf(d: { width: number; height: number }): CameraFrameSizeName {
+  const [long, short] = [Math.max(d.width, d.height), Math.min(d.width, d.height)];
+  const same = BY_PIXELS.find((s) => JPEG_FRAME_DIMS[s][0] === long && JPEG_FRAME_DIMS[s][1] === short);
+  return same ?? BY_PIXELS.find((s) => JPEG_FRAME_DIMS[s][0] * JPEG_FRAME_DIMS[s][1] >= long * short) ?? BY_PIXELS.at(-1)!;
+}
+
+// ---- a photo or a recording of a stream an app watches ----
+
+/** Whether what `req` asks for can be taken from the running stream: an app's live view, frames to the hub, no settings of its own. */
+function shareable(running: LiveStream, req: CameraStreamRequest): boolean {
+  return (
+    running.appOwned &&
+    running.live &&
+    !running.stopping &&
+    req.appOwned !== true &&
+    req.to === 'hub' &&
+    !req.fetch &&
+    !req.flash &&
+    (req.frameSize === undefined || req.frameSize === running.info.frame_size) &&
+    (req.quality === undefined || req.quality === running.info.quality)
+  );
+}
+
+/**
+ * camera_snap or camera_stream while an app watches the camera (design phone-p1 D12: any number of uses share one
+ * stream): a watcher that writes frames, and holds the stream open until it has what it was asked for. The device hears
+ * nothing of it, and no stream.* events go out: the stream began before it and may go on after it.
+ */
+async function sharedJob(hub: HubContext, ctx: JobCtx, req: CameraStreamRequest, s: LiveStream): Promise<CameraStreamResult> {
+  const { dev, inst } = req;
+  const id = s.info.stream_id;
+  const out = req.out;
+  const sink = new JpegSink({ ...(out && 'dir' in out ? { dir: out.dir } : {}), ...(out && 'file' in out ? { file: out.file } : {}) });
+  let failed: unknown;
+  let nextAt = 0;
+  let finish!: (reason: CameraEndReason) => void;
+  const over = new Promise<CameraEndReason>((res) => (finish = res));
+  const startedAt = Date.now();
+  ctx.stage('streaming');
+  ctx.log(`stream ${id}, which is being watched: ${req.seconds ? `${req.seconds} s` : req.maxFrames ? `${req.maxFrames} frame${req.maxFrames === 1 ? '' : 's'}` : 'until stopped'} of it${out ? ` -> ${'dir' in out ? out.dir : out.file}` : ''}`);
+  let end: CameraEndReason = 'error';
+  try {
+    sink.begin();
+    const off = liveStreams(hub).subscribe(
+      dev.device_id,
+      inst.name,
+      {
+        gaps: 0,
+        started: () => finish('net_lost'), // another stream: the one recorded is over
+        ended: (f) => finish(f.reason),
+        block: (bytes) => {
+          const now = Date.now();
+          if (failed || now < nextAt || (req.maxFrames > 0 && sink.counts.records >= req.maxFrames)) {
+            return;
+          }
+          nextAt = req.intervalMs > 0 ? Math.max(nextAt + req.intervalMs, now) : 0;
+          try {
+            sink.chunk(bytes);
+          } catch (e) {
+            failed = e; // the disk full, say: the recording's failure, not the watchers'
+            finish('error');
+            return;
+          }
+          if (req.maxFrames > 0 && sink.counts.records >= req.maxFrames) {
+            finish('done');
+          }
+        },
+      },
+      true,
+    );
+    try {
+      const deadline = req.deadlineMs ?? (req.seconds > 0 ? req.seconds * 1000 : 0);
+      end = await Promise.race([
+        over,
+        ...(deadline > 0 ? [sleep(deadline, ctx.signal).then((): CameraEndReason => (req.deadlineMs !== undefined ? 'timeout' : 'done'))] : []),
+        new Promise<CameraEndReason>((res) => ctx.signal.addEventListener('abort', () => res('stopped'), { once: true })),
+      ]);
+      end = ctx.signal.aborted ? 'stopped' : end;
+    } finally {
+      off();
+    }
+    if (failed) {
+      throw failed;
+    }
+    const c = sink.counts;
+    if (!sink.first) {
+      throw noData(dev, id, undefined, end === 'timeout' ? undefined : end);
+    }
+    sink.finish(end === 'stopped' || end === 'timeout' ? end : 'done');
+    const f = sink.first;
+    const dims = jpegDimensions(f.jpeg) ?? { width: f.width, height: f.height };
+    const seconds = round3(((c.lastAt ?? 0) - (c.firstAt ?? 0)) / 1000);
+    const result: CameraStreamResult = {
+      device: dev.device_id,
+      alias: dev.alias,
+      instance: inst.name,
+      stream_id: id,
+      to: req.to,
+      ...(sink.path ? { path: sink.path } : {}),
+      live: true,
+      seconds,
+      interval_ms: req.intervalMs,
+      frames: c.records,
+      // With an interval most jumps of the index are frames left out on purpose.
+      dropped: req.intervalMs > 0 ? 0 : c.dropped,
+      bytes: c.bytes,
+      fps: seconds > 0 ? round3(c.records / seconds) : 0,
+      reason: end,
+      first_frame: { ...dims, frame_size: f.frameSize ?? sizeOf(dims), quality: f.quality, ms: Math.max(0, (c.firstAt ?? startedAt) - startedAt) },
+      ...(sink.path && sink.lastIndex !== null && out && 'dir' in out ? { first_index: f.index, last_index: sink.lastIndex } : {}),
+      /** Taken from a stream an app watches: the device has no figures of its own for it. */
+      shared: true,
+    };
+    return result;
+  } catch (e) {
+    sink.finish('revoked'); // a failed job leaves no file (a no-op once finished)
+    throw e;
+  }
 }
 
 /** stream.ended, once per stream and only after its stream.started (a failure after a published end publishes none). */

@@ -18,6 +18,8 @@ const char *to_name(AudioInStreamEndReason v)
         return "overflow";
     case AudioInStreamEndReason::error:
         return "error";
+    case AudioInStreamEndReason::interrupted:
+        return "interrupted";
     }
     return nullptr;
 }
@@ -42,6 +44,10 @@ bool from_name(std::string_view s, AudioInStreamEndReason &out)
     }
     if (s == "error") {
         out = AudioInStreamEndReason::error;
+        return true;
+    }
+    if (s == "interrupted") {
+        out = AudioInStreamEndReason::interrupted;
         return true;
     }
     return false;
@@ -78,6 +84,36 @@ bool from_name(std::string_view s, AudioInMonitorEndReason &out)
     }
     if (s == "error") {
         out = AudioInMonitorEndReason::error;
+        return true;
+    }
+    return false;
+}
+
+const char *to_name(AudioInAccess v)
+{
+    switch (v) {
+    case AudioInAccess::open:
+        return "open";
+    case AudioInAccess::off:
+        return "off";
+    case AudioInAccess::taken:
+        return "taken";
+    }
+    return nullptr;
+}
+
+bool from_name(std::string_view s, AudioInAccess &out)
+{
+    if (s == "open") {
+        out = AudioInAccess::open;
+        return true;
+    }
+    if (s == "off") {
+        out = AudioInAccess::off;
+        return true;
+    }
+    if (s == "taken") {
+        out = AudioInAccess::taken;
         return true;
     }
     return false;
@@ -560,6 +596,35 @@ std::expected<bool, fr::wire::DecodeErr> decode_audio_in_monitoring_state(std::s
     return v;
 }
 
+size_t encode_audio_in_access_state(AudioInAccess v, fr::wire::Writer &w)
+{
+    const size_t start = w.size();
+    if (v != AudioInAccess{}) {
+        w.field_uint(1, std::to_underlying(v));
+    }
+    return w.size() - start;
+}
+
+std::expected<AudioInAccess, fr::wire::DecodeErr> decode_audio_in_access_state(std::span<const uint8_t> in)
+{
+    AudioInAccess v = AudioInAccess::open;
+    fr::wire::Reader r(in);
+    while (r.next()) {
+        switch (r.field()) {
+        case 1:
+            v = static_cast<AudioInAccess>(r.read_uint(0xFF));
+            break;
+        default:
+            r.skip();
+            break;
+        }
+    }
+    if (!r.ok()) {
+        return std::unexpected(r.error());
+    }
+    return v;
+}
+
 Status AudioIn::dispatch(uint8_t cmd_id, std::span<const uint8_t> args, Reply &reply)
 {
     switch (cmd_id) {
@@ -626,6 +691,7 @@ void AudioIn::report_all()
     report_level(level());
     report_streaming(streaming());
     report_monitoring(monitoring());
+    report_access(access());
 }
 
 void AudioIn::encode_traits(fr::wire::Writer &w) const
@@ -686,6 +752,17 @@ void AudioIn::report_monitoring(bool v, TimeUs at)
     fr::wire::Writer w(buf, sizeof(buf));
     encode_audio_in_monitoring_state(v, w);
     sink_->property(port_, kPropMonitoring, w.bytes(), at);
+}
+
+void AudioIn::report_access(AudioInAccess v, TimeUs at)
+{
+    if (sink_ == nullptr) {
+        return;
+    }
+    uint8_t buf[kAudioInAccessStateMaxSize];
+    fr::wire::Writer w(buf, sizeof(buf));
+    encode_audio_in_access_state(v, w);
+    sink_->property(port_, kPropAccess, w.bytes(), at);
 }
 
 }  // namespace fr::cap

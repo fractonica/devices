@@ -12,7 +12,7 @@
 //   - every `event` message against the network key, the Wi-Fi password and the Wi-Fi's name;
 //   - streams: `/app/stream` at one hub for a board another holds, the bytes compared; the client leaving; the link
 //     dropping and the board coming to this hub; the board moving to a third hub; a slow link and a slow client (blocks
-//     dropped, counted and said, nothing buffered); a hub that relays no streams.
+//     dropped, counted and said, nothing buffered); a hub that relays no streams; a client that keeps its stream.
 // peers-live-queue.test.ts has the queue alone; interop-live.test.ts runs hub processes and the C++ node (streams).
 
 import { randomBytes } from 'node:crypto';
@@ -37,11 +37,12 @@ import { newNetworkKey, writeNetworkKey } from '../src/peers/key.ts';
 import type { PeerLinkTiming } from '../src/peers/link.ts';
 import { replaceMembers } from '../src/peers/members.ts';
 import { installPassing } from '../src/peers/passing.ts';
+import { createOta } from '../src/ota/index.ts';
 import { createPrompts } from '../src/prompts.ts';
 import { nowUs } from '../src/ring.ts';
 import { createWsServer, type WsHub, type WsSocket } from '../src/web/ws.ts';
 import { liveStreams, type LiveStream } from '../src/streams/live.ts';
-import { type FakeNode, type NetRig, netRig, until } from './fake-node.ts';
+import { type FakeNode, type NetRig, netRig, STATUS, until } from './fake-node.ts';
 
 const NET = 0x5252;
 const SSID = 'cellar-wifi-name';
@@ -910,6 +911,7 @@ function fakeStream(h: LiveHub, dev: { mac: string; alias: string }, id: number,
     stop: () => {
       stopped = true;
     },
+    cut: () => {},
     pastGaps: 0,
   };
   live.register(stream);
@@ -1028,6 +1030,64 @@ describe("live streams across the hubs' link (design multi-hub-m2 step 2.4)", ()
     await until(() => none.closed() !== null, 5000, 'the refusal');
     expect(none.of('error')).toEqual([expect.objectContaining({ code: 'NOT_FOUND' })]);
     expect(a.peers.status().counters.streams_open).toBe(0);
+  }, 60_000);
+
+  it('`keep` (design phone-p1 D7) at hub B for a board hub A holds: asked again there after an end, by the board\'s switch, and held open', async () => {
+    const a = await liveHub('hub-a', 0);
+    const b = await liveHub('hub-b', 1);
+    await joined([a, b]);
+    // Hub A can take a camera's POSTs: a start gets as far as the board.
+    const ota = createOta({ db: a.r.db, router: a.r.router, registry: a.r.registry, events: a.r.events, jobs: a.hub.jobs, http: { host: '127.0.0.1', port: 0 }, onActive: () => undefined });
+    await ota.start();
+    cleanups.push(() => ota.stop());
+    a.hub.ota = ota;
+    const cam = await camAt(a);
+    const CAMERA = findCap('fr.camera')!;
+    let asked = 0;
+    cam.handlers.set(`3/${CAMERA.commands.find((c) => c.name === 'stream_start')!.id}`, () => {
+      asked++;
+      return { status: STATUS.BUSY };
+    });
+    const access = (v: string) => cam.state(3, CAMERA.properties.find((p) => p.name === 'access')!.id, body('fr.camera', 'state', 'access', { access: v }));
+    await until(() => b.peers.holder(CAM.mac)?.name === 'hub-a', 5000, 'the board at hub A');
+    const s = fakeStream(a, CAM, 7151, true);
+    const client = await streamClient(b, { device: CAM.alias, instance: 'cam', start: {}, keep: true });
+    const waits = () => client.of('stream.waiting').map((f) => f.reason);
+    await until(() => client.of('stream.welcome').length === 1, 5000, 'the welcome');
+    expect(client.of('stream.welcome')[0]).toMatchObject({ stream: { stream_id: 7151 } });
+    // It ends without a word from the board: asked for again at hub A, which finds the board busy.
+    s.end('net_lost');
+    await until(() => asked === 1, 5000, 'the start asked again');
+    await until(() => waits().includes('busy'), 5000, 'the wait');
+    expect(waits()).toEqual(['again', 'busy']);
+    await until(() => asked === 2, 8000, 'and once more');
+    // Switched off at the board: hub B knows it from the relayed state, and asks nothing more.
+    access('off');
+    await until(() => waits().at(-1) === 'off', 5000, 'off');
+    const n = asked;
+    await sleep(1500);
+    expect(asked).toBe(n);
+    access('open');
+    await until(() => asked > n, 5000, 'asked at once when it is on again');
+    // Somebody at hub A begins one: the client hears it, and holds it open from hub B.
+    const next = fakeStream(a, CAM, 7152, true);
+    await until(() => client.of('stream.started').some((f) => (f.stream as { stream_id: number }).stream_id === 7152), 5000, 'the next stream');
+    await sleep(100);
+    next.push(block(1, 3000));
+    await until(() => client.blocks.length === 1, 5000, 'its block');
+    expect(liveStreams(a.hub).subscribers(CAM.mac, 'cam')).toBe(1);
+    // Stopped on purpose: not begun again.
+    next.end('stopped');
+    await until(() => waits().at(-1) === 'stopped', 5000, 'stopped');
+    const m = asked;
+    await sleep(1500);
+    expect(asked).toBe(m);
+    // Another stream lifts that; the client's leaving stops it at hub A, since it holds it.
+    const last = fakeStream(a, CAM, 7153, true);
+    await until(() => client.of('stream.started').some((f) => (f.stream as { stream_id: number }).stream_id === 7153), 5000, 'the last stream');
+    await sleep(200);
+    client.ws.close();
+    await until(() => last.stopped(), 5000, 'stopped at hub A');
   }, 60_000);
 
   it('the link drops mid-stream: the client is told, and when the board comes to this hub the socket follows it there', async () => {

@@ -2,13 +2,14 @@
 // centre, 1 px strokes in currentColor with round caps, no fill but beads, no background, bar or badge.
 //   Hub       ring with a planet (the present: the instrument lives here)
 //   Devices   three beads on a carrier arc (the fleet)
+//   Wall      four small windows, one with something in it
 //   Provision the stage ring: four arcs with gaps, one lit
 //   Live      a wave ending in the point of now
 //   Bench     two rails with three rungs (a breadboard)
 //   Settings  a bezel: a ring with six ticks outside it
 // and the PURE / EARTH mark: an empty ring, which gains its cross (the Earth sign) in Earth mode.
 
-export type SigilName = 'hub' | 'devices' | 'provision' | 'live' | 'bench' | 'settings';
+export type SigilName = 'hub' | 'devices' | 'wall' | 'provision' | 'live' | 'bench' | 'settings';
 
 const ink = { fill: 'none', stroke: 'currentColor', strokeWidth: 1, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 const dot = { fill: 'currentColor', stroke: 'none' } as const;
@@ -42,6 +43,14 @@ export function Sigil({ name }: { name: SigilName }) {
             const [x, y] = polar(10, t);
             return <circle key={t} cx={x} cy={f(y + 8.2)} r={1.7} {...dot} />;
           })}
+        </>
+      );
+      break;
+    case 'wall':
+      body = (
+        <>
+          <path d="M-8.5 -8.5H-1.5V-1.5H-8.5ZM1.5 -8.5H8.5V-1.5H1.5ZM-8.5 1.5H-1.5V8.5H-8.5ZM1.5 1.5H8.5V8.5H1.5Z" {...ink} />
+          <circle cx={-5} cy={-5} r={1.6} {...dot} />
         </>
       );
       break;
