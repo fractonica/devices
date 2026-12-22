@@ -1,8 +1,10 @@
 # UNIFY-1: one network for devices, apps and records
 
-> **As built (2026-12-21): stage 1 is built; stages 2 to 6 are not.** The owner approved stage 1 on 2026-12-21.
-> Nothing is committed. No running hub was touched: the lab hub and uriel still run the registry before this one, and
-> the journal hub still serves port 8787 with its data. §11's questions keep their *assumed* answers.
+> **As built: stage 1 (2026-12-21, commit `53a0668`), stage 2 (the same day, in `ios`), and the hub's side of stage 3
+> (2026-12-22, [unify-u1-stage3.md](unify-u1-stage3.md)). Stages 4 to 6 are not.** The rest of this block is stage 1's.
+> The owner approved it on 2026-12-21. The lab hub runs it since that day (and stage 3 since 2026-12-22); uriel still
+> runs the registry before it, and the journal hub still serves port 8787 with its data. §11's questions keep their
+> *assumed* answers.
 >
 > **What stage 1 added (devices only).**
 > - `packages/hub/src/records/`: the store (`store.ts`, `record.ts`), files (`blobs.ts`), `fx` from the temporal core
@@ -128,7 +130,7 @@
 >     two implementations must share; adding them means a second validator in the emitter and another round in
 >     `ios`. A candidate for a later round.
 >
-> **Round 2 results (2026-12-21, this Mac; private test hubs only; nothing committed).**
+> **Round 2 results (2026-12-21, this Mac; private test hubs only).**
 > - Typecheck: clean (root and dashboard). `fr gen --check`: 246 files, 0 stale (the new one is
 >   `schema/vectors/records.json`: 23 JSON values, 298 numbers, 57 records, 23 pairs).
 > - vitest, one area at a time: hub 1,970 of 1,970 (153 files), protocol 544, cli 210, dashboard 352, time 45, sdk

@@ -262,8 +262,9 @@ function addOp(op: OpDef): void {
     if (key === 'wait_s' && op.kind === 'job') {
       desc = `seconds to wait for the job (CLI default ${MAX_WAIT_S}, max ${MAX_WAIT_S})`;
     }
+    const commas = op.cli.commas?.includes(key) ?? false;
     if (base instanceof z.ZodArray) {
-      desc += `${desc ? ' ' : ''}(repeat for more)`;
+      desc += `${desc ? ' ' : ''}(${commas ? 'separate several with commas, or repeat' : 'repeat for more'})`;
     }
     const o =
       base instanceof z.ZodBoolean
@@ -273,8 +274,8 @@ function addOp(op: OpDef): void {
       o.argParser(parseNumber);
     }
     if (base instanceof z.ZodArray) {
-      // A list field (logs_assert --expect A --expect B): each use adds one item, in order.
-      o.argParser((v: string, prev: string[] | undefined) => [...(prev ?? []), v]);
+      // A list field (logs_assert --expect A --expect B): each use adds one item, in order, and with `commas` as many as it has.
+      o.argParser((v: string, prev: string[] | undefined) => [...(prev ?? []), ...(commas ? v.split(',').map((x) => x.trim()) : [v])]);
     }
     if (base instanceof z.ZodEnum) {
       o.choices(base.options as string[]);

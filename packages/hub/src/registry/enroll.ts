@@ -61,14 +61,19 @@ export function checkDeviceId(text: string): string {
   return id;
 }
 
-type EnrollHub = Pick<HubContext, 'db' | 'events'> & Partial<Pick<HubContext, 'registry' | 'router' | 'broadcast' | 'peers'>>;
+/** An app that a client of the client port is (records/node.ts): the row names the client and is tagged `app`, not `new`. */
+export interface AppEnrolment {
+  client: string;
+}
+
+export type EnrollHub = Pick<HubContext, 'db' | 'events'> & Partial<Pick<HubContext, 'registry' | 'router' | 'broadcast' | 'peers'>>;
 
 /**
  * device_enroll: with addr or net the explicit identity (enrollShared), else a new enrollment (enroll). A member of a
  * network first gets the board's address from the registrar over the hubs' link (design multi-hub-m2 §5; alloc.ts),
  * then enrolls it as the registrar itself would; with the registrar away it refuses and says so.
  */
-export async function enrollOp(hub: EnrollHub, input: EnrollInput): Promise<Enrolled> {
+export async function enrollOp(hub: EnrollHub, input: EnrollInput, app?: AppEnrolment): Promise<Enrolled> {
   if (input.addr !== undefined || input.net !== undefined) {
     return enrollShared(hub, input);
   }
@@ -90,7 +95,7 @@ export async function enrollOp(hub: EnrollHub, input: EnrollInput): Promise<Enro
       });
     }
   }
-  return enroll(hub, input);
+  return enroll(hub, input, app);
 }
 
 /**
@@ -200,7 +205,7 @@ export async function enrollShared(hub: EnrollHub, input: EnrollInput): Promise<
   };
 }
 
-export function enroll(hub: EnrollHub, input: EnrollInput): Enrolled {
+export function enroll(hub: EnrollHub, input: EnrollInput, app?: AppEnrolment): Enrolled {
   const deviceId = checkDeviceId(input.device_id);
   const alias = input.alias === undefined ? undefined : checkAlias(input.alias);
   // A board being flashed has a chip and a profile. A node without an ESP32 chip (a Linux node that is to get its
@@ -267,15 +272,16 @@ export function enroll(hub: EnrollHub, input: EnrollInput): Enrolled {
       network: net.name,
       prov_ts: Math.floor(Date.now() / 1000),
       enrolled: true,
+      ...(app ? { client: app.client } : {}),
     },
-    { tagNew: true },
+    app ? { tagApp: true } : { tagNew: true },
   );
   hub.events.publish({
     type: 'device.provisioned',
     device: deviceId,
     alias: done.alias,
     t_hub_us: nowUs(),
-    fields: { addr: done.addr, net: done.net, alias_rev: done.alias_rev, build_id: input.build_id ?? null, fw_id: input.fw_id ?? null, enrolled: true },
+    fields: { addr: done.addr, net: done.net, alias_rev: done.alias_rev, build_id: input.build_id ?? null, fw_id: input.fw_id ?? null, enrolled: true, ...(app ? { client: app.client } : {}) },
   });
   return {
     device_id: deviceId,

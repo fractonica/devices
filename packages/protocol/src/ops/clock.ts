@@ -94,6 +94,7 @@ export const CLOCK_OPS = [
     target: 'device',
     kind: 'query',
     tier: 'read',
+    lan: 'devices',
     summary:
       "A board's real-time clock now (fr.rtc read): unix and ISO time, valid (set and never lost power), osf, temperature (°C), the aging trim, and error_ms: when the RTC's current second began against the Mac's clock, measured through the link's clock sync (negative: the RTC is ahead). Changes nothing.",
     input: z.object({ device: deviceSel, instance }),
@@ -105,6 +106,7 @@ export const CLOCK_OPS = [
     target: 'device',
     kind: 'command',
     tier: 'mutate',
+    lan: 'devices',
     summary:
       "Set a board's real-time clock from the Mac's clock to the second boundary (fr.rtc set): the hub picks the next whole second at least 0.6 s ahead and, through the link's clock sync, the node time it begins at; the board waits and writes it in one burst, which restarts the DS3231's 1 Hz chain and clears its oscillator-stop flag. DEVICE_BUSY while the link's clock is not synced yet (try again a few seconds after the board comes online).",
     input: z.object({ device: deviceSel, instance }),
@@ -116,6 +118,7 @@ export const CLOCK_OPS = [
     target: 'device',
     kind: 'command',
     tier: 'mutate',
+    lan: 'devices',
     mcp: { idempotent: true },
     summary:
       "Set a board's real-time clock to a given time (fr.rtc set, now): `iso` is an ISO 8601 time with a zone (2026-11-05T14:00:00Z, or +03:00); seconds only, a fraction is dropped. Use rtc_sync to set it from the Mac's clock instead.",
@@ -132,6 +135,7 @@ export const CLOCK_OPS = [
     target: 'device',
     kind: 'command',
     tier: 'mutate',
+    lan: 'admin',
     summary:
       "Set a board's DS3231 aging trim (fr.rtc set_aging): −128..127, about 0.1 ppm per step at 25 °C, positive slows the clock. rtc_drift suggests a value.",
     input: z.object({

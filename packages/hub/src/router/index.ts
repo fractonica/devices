@@ -1033,6 +1033,16 @@ export class HubRouter implements Router, HubBroadcast, Lifecycle, LinkSink {
     return true;
   }
 
+  /** Ends every session of a device this hub no longer has (an unpaired app, design unify-u1-stage3 D5). */
+  endSessions(deviceId: string, reason: string): boolean {
+    const peer = this.#peers.get(deviceId);
+    if (!peer || !this.#sessionsOf(peer).length) {
+      return false;
+    }
+    this.#offline(peer, reason, { byeSerial: true });
+    return true;
+  }
+
   /**
    * Ends the device's serial session for a reason of the hub's own (a serial lease, design c6 D4): a hub
    * BYE on the USB line (the node then greets again at once, 05 §5.11), then the session ends as an

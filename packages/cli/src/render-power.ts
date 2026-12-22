@@ -39,7 +39,8 @@ export function renderBatteryStatus(r: Row): string {
       const e = (b.estimate ?? {}) as Row;
       const cell = b.cell as Row | null;
       const parts = [
-        `${who(b)}${b.online === false ? ' (offline)' : ''}: ${formatVolts(b.mv)}`,
+        // A battery that tells its share and no volts (a phone's) is said by its share alone.
+        isNum(b.mv) || !isNum(b.percent) ? formatVolts(b.mv) : null,
         isNum(e.percent_learned) ? `${e.percent_learned} % (learned)` : isNum(b.percent) ? `${b.percent} %` : null,
         b.charger ? String(b.charger) : null,
         b.level && b.level !== 'ok' ? `level ${String(b.level)}` : null,
@@ -50,7 +51,7 @@ export function renderBatteryStatus(r: Row): string {
         cell ? `cell ${String(cell.name)} (${String(cell.chemistry)})` : b.chemistry ? `${String(b.chemistry)}, no cell registered` : 'no cell registered',
         b.test_job ? `capacity test ${String(b.test_job)}` : null,
       ];
-      return parts.filter(Boolean).join(', ');
+      return `${who(b)}${b.online === false ? ' (offline)' : ''}: ${parts.filter(Boolean).join(', ')}`;
     })
     .join('\n');
 }

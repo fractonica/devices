@@ -138,18 +138,18 @@ describe('fr records output', () => {
 
   it('prints clients and a pairing code, never a token', () => {
     const now = Date.now() / 1000;
-    const phone = { id: 'c_phone', name: 'iPhone', kind: 'device', platform: 'iOS 26.1', scopes: ['read', 'write', 'search'], kinds: ['*'], created: 1, lastSeen: now - 120, records: 600 };
+    const phone = { id: 'c_phone', name: 'iPhone', kind: 'device', platform: 'iOS 26.1', scopes: ['read', 'write', 'search'], kinds: ['*'], created: 1, lastSeen: now - 120, records: 600, node: { device_id: '02a0b1c2d3e4', alias: 'iphone', addr: 4 } };
     const old = { id: 'c_old', name: 'Old Mac', kind: 'device', platform: null, scopes: ['read'], kinds: ['journal.*'], created: 1, lastSeen: 5, revoked: 1791460800, records: 3 };
     const local = { id: 'c_local', name: 'This hub', kind: 'service', platform: null, scopes: ['read', 'write', 'search', 'worker', 'admin'], kinds: ['*'], created: 1, lastSeen: null, records: 0 };
     expect(out('client_list', { clients: [phone, old, local] })).toBe(
       [
-        'ID       NAME      KIND     SCOPES                          KINDS      RECORDS  SEEN',
-        'c_phone  iPhone    device   read,write,search               *          600      2 min ago',
-        'c_old    Old Mac   device   read                            journal.*  3        revoked 2026-10-08 12:00:00Z',
-        'c_local  This hub  service  read,write,search,worker,admin  *          0        never',
+        'ID       NAME      KIND     SCOPES                          KINDS      RECORDS  DEVICE  SEEN',
+        'c_phone  iPhone    device   read,write,search               *          600      iphone  2 min ago',
+        'c_old    Old Mac   device   read                            journal.*  3        -       revoked 2026-10-08 12:00:00Z',
+        'c_local  This hub  service  read,write,search,worker,admin  *          0        -       never',
       ].join('\n'),
     );
-    expect(out('client_update', { ...phone, scopes: ['read'] })).toBe('c_phone iPhone (device): read; kinds *');
+    expect(out('client_update', { ...phone, scopes: ['read'] })).toBe('c_phone iPhone (device): read; kinds *; device iphone');
     expect(out('client_revoke', old)).toBe('revoked: c_old Old Mac (device): read; kinds journal.*; revoked 2026-10-08 12:00:00Z');
     const link = 'fractonica://pair?hub=http%3A%2F%2F192.0.2.10%3A7424&code=ABCD-EFGH';
     expect(out('pairing_make', { code: 'ABCD-EFGH', expires: now + 600, url: 'http://192.0.2.10:7424', link })).toBe(

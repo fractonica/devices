@@ -246,6 +246,7 @@ export const PAPER_OPS = [
     target: 'device',
     kind: 'command',
     tier: 'mutate',
+    lan: 'devices',
     summary:
       "Show text on a board's 1-bit panel in any font the hub machine's Chrome has (design epaper-e1 D9): black on white, centred, wrapped to the panel, at `size_px`; then as display_html. CAPABILITY_UNSUPPORTED without Chrome (fr.display's own `text` command draws the panel's built-in 5x7 font instead).",
     input: z.object({
@@ -265,6 +266,7 @@ export const PAPER_OPS = [
     target: 'device',
     kind: 'command',
     tier: 'mutate',
+    lan: 'devices',
     summary:
       "Refresh a board's e-paper panel now (fr.display refresh, design epaper-e1 D3) and wait for its refreshed event: auto (partial, or full when the glass is not known or the ghost budget is spent), partial (past the budget too), fast or full (the whole screen flashes; ghosts are cleared, even with nothing new). Answers the node's RESULT (the mode, whether anything changed) and, when a refresh followed, how long it took and the partials since the last clean one. CAPABILITY_UNSUPPORTED on a panel that is not e-paper.",
     input: z.object({

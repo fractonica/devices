@@ -200,14 +200,18 @@ set(FR_SCALE_INCLUDES ${REPO_DIR}/hardware/drivers/hx711_gpio/include)
 # host test.
 set(FR_STEPPER_INCLUDES ${REPO_DIR}/hardware/drivers/drv8833_stepper/include)
 
-# fr_posix's core, links and store (design multi-hub-m1): the POSIX runtime's hub list, failover and failback run in
-# tests/posix_links_test.cpp against TCP servers on loopback, on the wall clock. Its device.cpp and runner.cpp are a
-# Linux node's (the Runner's signal handling does not build on macOS) and stay out; fr_net_node keeps its own links.
+# fr_posix (design multi-hub-m1, unify-u1-stage3 D8): the POSIX runtime's hub list, failover and failback run in
+# tests/posix_links_test.cpp against TCP servers on loopback, on the wall clock, and its loop and Device in
+# tests/posix_runner_test.cpp; fr_embed, the node inside an app, in tests/embed_node_test.cpp. node_link.cpp stays out:
+# tests/fixture_link.cpp answers link_info() here. fr_net_node keeps its own links.
 add_library(fr_posix_sim STATIC
     ${COMPONENTS_DIR}/fr_posix/src/core.cpp
+    ${COMPONENTS_DIR}/fr_posix/src/device.cpp
     ${COMPONENTS_DIR}/fr_posix/src/links.cpp
-    ${COMPONENTS_DIR}/fr_posix/src/store.cpp)
-target_include_directories(fr_posix_sim PUBLIC ${COMPONENTS_DIR}/fr_posix/include)
+    ${COMPONENTS_DIR}/fr_posix/src/runner.cpp
+    ${COMPONENTS_DIR}/fr_posix/src/store.cpp
+    ${COMPONENTS_DIR}/fr_embed/src/fr_node.cpp)
+target_include_directories(fr_posix_sim PUBLIC ${COMPONENTS_DIR}/fr_posix/include ${COMPONENTS_DIR}/fr_embed/include)
 target_link_libraries(fr_posix_sim PUBLIC fr_host_lib)
 target_compile_options(fr_posix_sim PRIVATE ${FR_CXX_WARNINGS})
 

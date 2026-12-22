@@ -273,3 +273,19 @@ Expected timings, to be measured in spike S0: a clean build in tens of seconds t
 Each third-party dependency is wrapped by exactly one driver component, and warning relaxations stay `PRIVATE` to it.
 
 `espressif/esp_board_manager` (0.7.x, pre-1.0) is prior art. Our board manifest mirrors its split between peripherals and devices, and its devices may later be wrapped as full drivers for audio and display boards.
+
+## 3.10 The node runtime outside a chip
+
+The core of a node (`fr_net`, `fr_core`'s services, `fr_caps`, `fr_proto`) is C++ without ESP-IDF, so it runs in two more places. Both have the same envelope, capabilities, bindings and presence as a board, on TCP and UDP to the hub; neither has ESP-NOW, OTA or a serial link. HELLO says chip 255.
+
+| | A Linux node | A node inside an app |
+|---|---|---|
+| Component | `fr_posix`: links, clock, identity file, the `Runner` (signals, exit codes for a service manager) | `fr_embed` over `fr_posix`: one thread behind a C header, `fr_node.h` |
+| Built by | `hosts/` images, CMake (`fractonica-posix.cmake` names the source set) | SwiftPM: `Package.swift` at the repository's root, product `FractonicaNodeCore`, for iOS and macOS |
+| Instances | what its program gives it | `battery` (`fr.battery`) beside `node`, fixed in this version |
+| Identity | `device_enroll` by hand, or `device_adopt` | the app's pairing ([13 §13.10](13-clients.md)) |
+| Stops | on SIGTERM | on `fr_node_stop`: a BYE (`sleep` when the app leaves the screen, `shutdown` when it quits), then the thread ends |
+
+`firmware/components/fr_embed/README.md` is the guide, with a complete Swift example that `node tools/host-test.mjs` builds and runs against a private hub on a Mac.
+
+**A battery without volts.** A phone tells its battery's share and charger state and no voltage. Its `fr.battery` reports `percent`, `charger` and `level` (low at 20 %, critical at 10 %) and `mv` 0; `calibrate`, `load` and `gate` answer `UNSUPPORTED`. The hub, the CLI and the dashboard show a voltage of 0 without a registered cell as not measured.

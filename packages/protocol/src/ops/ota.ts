@@ -19,6 +19,7 @@ export const OTA_OPS = [
     across: 'one',
     kind: 'job',
     tier: 'mutate',
+    lan: 'admin',
     destructive: true,
     summary:
       "Update the selected devices' firmware: an HTTP pull over Wi-Fi from the hub (or serial, via), one child job per device with OFFER -> download -> reboot -> health check. The artifact is `build`, else the newest debug artifact of each device's registry profile (or `profile`); a fault build only by naming it, and only over Wi-Fi (auto picks Wi-Fi for it; via serial is INVALID_ARGS). A device already running it reports already_current (unless force). Events: ota.job.state.",
@@ -41,6 +42,7 @@ export const OTA_OPS = [
     target: 'hub',
     kind: 'query',
     tier: 'read',
+    lan: 'devices',
     summary: 'OTA jobs: per-device state (QUEUED .. SUCCEEDED, FAILED, ROLLED_BACK, TIMED_OUT, CANCELLED), bytes and timings, by job or by selector.',
     input: z.object({
       selector: selector.optional(),

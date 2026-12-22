@@ -27,6 +27,7 @@ export const TIME_OPS = [
     target: 'hub',
     kind: 'query',
     tier: 'read',
+    lan: 'devices',
     summary:
       'Fractonica time now (or at `at`), as the core reads it: the stamp (α#6 β#4 γ#4 δ#2 ε#7 34η 29ι 8λ 8ν), the date in words, the Pentad, the four majors with their quarter, the Helion and θ countdowns (place in the parent, next quarter boundary, span to it), the solar sync (number, drift, next quarter) and the next thresholds of the coarser levels. Instants are Unix µs as decimal strings; next_change_us says when the reading next changes. Readings exist only inside the Saros 141 catalogue (1613 to 2857): an instant outside it is INVALID_ARGS. earth adds the civil translation.',
     input: z.object({ at, earth }),
@@ -38,6 +39,7 @@ export const TIME_OPS = [
     target: 'hub',
     kind: 'query',
     tier: 'read',
+    lan: 'devices',
     summary:
       'Convert one instant between Fractonica and Earth time: from a stamp (full, partial in the date of `context`, or ASCII) to Unix µs and ISO 8601, or from an ISO date, Unix time or now to the stamp and the date in words. finest names the smallest unit a stamp gave (its first microsecond is the instant). Only instants inside the catalogue (1613 to 2857) convert.',
     input: z.object({
@@ -52,6 +54,7 @@ export const TIME_OPS = [
     target: 'hub',
     kind: 'query',
     tier: 'read',
+    lan: 'devices',
     summary:
       'The Fractonica ladder at an instant (default now): one rung per level from α down to `to` (default ν, the Blink; at most χ), each with depth, symbol, word, kind, the running cycle (its place in the parent and global index), the quarter it is in (the core\'s statement of the phase; the exact phase is a 0.32 fixed-point integer), and the next quarter boundary with the span to it. earth adds civil times and durations.',
     input: z.object({ at, to: level.optional().describe('the deepest level listed (default ν); a symbol, word, unit name or depth'), earth }),
@@ -63,6 +66,7 @@ export const TIME_OPS = [
     target: 'hub',
     kind: 'query',
     tier: 'read',
+    lan: 'devices',
     summary:
       'The next thresholds of one level after an instant (default now): each quarter boundary (peak, node, valley, end) with the cycle it ends a quarter of, its instant, its stamp and the span to it; `quarter` keeps only one kind (end: each cycle\'s end). Stops where the catalogue ends (ends: true). Use it to plan for a coming threshold; time.threshold events report them as they pass.',
     input: z.object({

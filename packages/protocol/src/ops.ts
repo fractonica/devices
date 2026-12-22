@@ -211,7 +211,7 @@ export {
   type CsiStream,
 } from './ops/csi.ts';
 export { DEFAULT_NETWORK, NETWORK_BAND_IDENT, NETWORK_BANDS, NetworkSchema, networkName, type Network, type NetworkBand } from './ops/network.ts';
-export { cliFlag, MAX_WAIT_S, OP_ACROSS, OP_TARGETS, opBoardFields, opRepeatable, type OpAcross, type OpBoardField, type OpDef, type OpKind, type OpTarget, type OpTier } from './ops/common.ts';
+export { cliFlag, MAX_WAIT_S, OP_ACROSS, OP_LAN, OP_TARGETS, opBoardFields, opRepeatable, type OpAcross, type OpBoardField, type OpDef, type OpKind, type OpLan, type OpTarget, type OpTier } from './ops/common.ts';
 export { PAPER_OPS } from './ops/display.ts';
 export {
   DISPLAY_DITHERS,
@@ -417,6 +417,7 @@ export const OPS = [
     across: 'one',
     kind: 'query',
     tier: 'read',
+    lan: 'devices',
     // The selector's field description predates registry selectors; it is part of REGISTRY_HASH (a CLI
     // and a hub that differ refuse each other), so the summary carries the full form until the next
     // protocol change. logDevices (hub ops.ts) takes ports first, then registry selectors.
@@ -438,6 +439,7 @@ export const OPS = [
     across: 'live',
     kind: 'wait',
     tier: 'read',
+    lan: 'devices',
     summary:
       'Wait until a log line after `since` matches pattern. Pass the cursor returned by the action you are verifying. selector as in logs_read: a port or registered devices (alias, id:, tag:, chip:, online, ...). With several hubs it runs at the hub whose cursor `since` is and reads that hub\'s log store (log lines do not cross between hubs): for a board another hub holds, pass the cursor of an op on that board (answered by its hub, `at`); a cursor of a hub that has none of its lines is refused, naming the hub.',
     input: z.object({
@@ -473,6 +475,7 @@ export const OPS = [
     target: 'hub',
     kind: 'query',
     tier: 'read',
+    lan: 'devices',
     summary: 'One job by id.',
     input: z.object({ job_id: z.string() }),
     output: JobSchema,
@@ -483,6 +486,7 @@ export const OPS = [
     target: 'hub',
     kind: 'wait',
     tier: 'read',
+    lan: 'devices',
     summary: 'Wait for a job to finish. Running out of time returns ok with status "working".',
     input: z.object({ job_id: z.string(), timeout_s: z.number().int().min(1).max(MAX_WAIT_S).default(60) }),
     output: JobSchema,
@@ -493,6 +497,7 @@ export const OPS = [
     target: 'hub',
     kind: 'query',
     tier: 'read',
+    lan: 'devices',
     summary: 'Output of a job (build, flash), paged by line number.',
     input: z.object({
       job_id: z.string(),
@@ -521,6 +526,7 @@ export const OPS = [
     target: 'hub',
     kind: 'command',
     tier: 'mutate',
+    lan: 'devices',
     summary: 'Cancel a queued or running job (a flash in progress finishes its current block first).',
     input: z.object({ job_id: z.string() }),
     cli: { path: ['jobs', 'cancel'], positional: ['job_id'] },

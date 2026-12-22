@@ -135,7 +135,7 @@ type EndRest = { kind: 'member'; instance: string; member: string } | { kind: 'm
  * Splits "<device>.<instance>.<member>" or "<device>.msg:<topic>" at its first dot: aliases, `id:` and
  * `mac:` terms have none, a topic may (it is the rest of the text).
  */
-function splitEnd(text: string, role: 'from' | 'to'): { device: string; rest: EndRest } {
+export function splitEnd(text: string, role: 'from' | 'to'): { device: string; rest: EndRest } {
   const shape = role === 'from' ? '"<alias>.<instance>.<event>" or "<alias>.msg:<topic>"' : '"<alias>.<instance>.<command>", "<alias>.msg:<topic>" or "broadcast.msg:<topic>"';
   const dot = text.indexOf('.');
   if (dot <= 0) {

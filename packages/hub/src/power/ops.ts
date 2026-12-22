@@ -49,6 +49,12 @@ function runningOf(hub: HubContext): Map<number, string> {
 
 const lookup = (hub: HubContext): PlaceLookup => ({ alias: (id) => hub.registry?.get(id)?.alias ?? id });
 
+/**
+ * True for a voltage nobody measured: none yet, or the 0 of a battery that tells a share and no volts (a phone's, design
+ * unify-u1-stage3 D7). A place with a registered cell measures: its 0 is a reading.
+ */
+export const notMeasured = (mv: number | null, cell: boolean): boolean => mv === null || (mv === 0 && !cell);
+
 /** One fr.battery instance's row (battery_status). */
 export function batteryRow(hub: HubContext, dev: Device, inst: string): BatteryRow {
   const props = mirror(hub, dev.device_id);
@@ -74,7 +80,7 @@ export function batteryRow(hub: HubContext, dev: Device, inst: string): BatteryR
     alias: dev.alias,
     instance: inst,
     online: presence === 'online' || presence === 'suspect',
-    mv: mvRaw === null ? null : Math.round(mvRaw),
+    mv: notMeasured(mvRaw, cell !== null) ? null : Math.round(mvRaw!),
     percent: num(p('percent')),
     charger,
     level: levelName(p('level')),

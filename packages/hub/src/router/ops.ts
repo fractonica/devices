@@ -17,7 +17,7 @@ import type { Db } from '../db.ts';
 import { type EventQuery, EventStore, matchTypes, matchWhere, mintCursor, mintTimeUs, parseTypes, sinceSeqOf, subscribeFleet, tailEvents } from '../events/index.ts';
 import { checkArgsSize } from '../display/layout.ts';
 import { fenceCommand, fixtureIds } from '../fixture/fence.ts';
-import { requestClient } from '../jobs.ts';
+import { requestClient, requestClientId } from '../jobs.ts';
 import { hubName } from '../peers/identity.ts';
 import { netPresence, presenceView } from '../peers/index.ts';
 import { humanPrompt, type WaitPrompt } from '../prompts.ts';
@@ -421,12 +421,14 @@ export interface OpCalled {
 /**
  * op.called (design m2-c1-hil D9): one per device on every command_send, input_simulate and binding_set,
  * published on that device with the call's X-Fr-Client (null without one), so what an agent did is recorded
- * rather than proven by its effects (T-AGENT (a)).
+ * rather than proven by its effects (T-AGENT (a)). A call that came over the client port also names its client
+ * (`client_id`, design unify-u1-stage3 D2); one passed on to another hub is recorded there without it.
  */
 export function publishOpCalled(hub: Pick<HubContext, 'events'>, devices: readonly Pick<Device, 'device_id' | 'alias'>[], called: OpCalled): void {
   const client: JobOrigin | null = requestClient.getStore() ?? null;
+  const clientId = requestClientId.getStore();
   for (const d of devices) {
-    hub.events.publish({ type: 'op.called', device: d.device_id, alias: d.alias, t_hub_us: nowUs(), fields: { ...called, client } });
+    hub.events.publish({ type: 'op.called', device: d.device_id, alias: d.alias, t_hub_us: nowUs(), fields: { ...called, client, ...(clientId ? { client_id: clientId } : {}) } });
   }
 }
 
@@ -452,7 +454,7 @@ export function allRefused(results: Pick<CommandOutcome, 'alias' | 'status'>[]):
 }
 
 /** `<instance>.<command>` or separate fields. */
-function splitCommand(instance: string | undefined, command: string): { instance: string; command: string } {
+export function splitCommand(instance: string | undefined, command: string): { instance: string; command: string } {
   if (instance) {
     return { instance, command: command.startsWith(`${instance}.`) ? command.slice(instance.length + 1) : command };
   }

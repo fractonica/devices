@@ -25,6 +25,7 @@ import {
   type HelloFrame,
   type HubFrame,
   type ResultFrame,
+  type WelcomeFrame,
 } from '@fractonica/sdk/wire';
 
 import { sendMessage } from '../bindings/ops.ts';
@@ -52,12 +53,31 @@ export interface AppLimits {
   helloTimeoutMs: number;
 }
 
+/**
+ * What another door than the loopback API's `/app` decides for its sockets (the client port's `/v1/app`,
+ * records/fleet.ts): whose token a hello carries, and which commands and MSGs that client may send.
+ */
+export interface SocketGate {
+  /** Why a hello's token is refused (the socket closes with 4401), or null when it is good. */
+  refuse(token: string): string | null;
+  /** Why this command, or this MSG topic, is refused, or null. */
+  command(dev: Device, instance: string, command: string): string | null;
+  topic(topic: string): string | null;
+  /** What the client may send, for its welcome: asked after a hello whose token was good. */
+  may(): NonNullable<WelcomeFrame['may']>;
+  /** Runs one frame's work as the client it came from. */
+  run(fn: () => void): void;
+  gone(): void;
+}
+
 /** What a socket asks of its AppServer (server.ts). */
 export interface SocketHost {
   hub(): HubContext;
   /** The token hellos must carry; null when it could not be read (every hello is refused). */
   token(): string | null;
   limits: AppLimits;
+  /** Set for a socket of another door: it decides instead of `token`. */
+  gate?: SocketGate;
   /** A valid hello: the server sends the welcome (and catalog, drift, replay) and makes the socket live. */
   hello(sock: AppSocket, hello: HelloFrame): void;
   gone(sock: AppSocket): void;
@@ -307,10 +327,19 @@ export class AppSocket {
       this.close(4409, `this hub speaks fr-app/${APP_PROTOCOL_V}, not ${hello.v}`);
       return;
     }
-    const token = this.#host.token();
-    if (token === null || !tokenMatches(token, hello.token)) {
-      this.close(4401, token === null ? 'the hub has no /app token (secrets.json unreadable)' : 'bad token');
-      return;
+    const gate = this.#host.gate;
+    if (gate) {
+      const why = gate.refuse(hello.token);
+      if (why !== null) {
+        this.close(4401, why);
+        return;
+      }
+    } else {
+      const token = this.#host.token();
+      if (token === null || !tokenMatches(token, hello.token)) {
+        this.close(4401, token === null ? 'the hub has no /app token (secrets.json unreadable)' : 'bad token');
+        return;
+      }
     }
     if (this.#helloTimer) {
       clearTimeout(this.#helloTimer);
@@ -407,6 +436,11 @@ export class AppSocket {
       this.#result({ req: f.req, ok: false, status: 'not_found', t_hub_us: Math.round(nowUs()), error: `no provisioned device ${JSON.stringify(f.dev)}` });
       return;
     }
+    const refused = this.#host.gate?.command(dev, f.inst, f.cmd) ?? null;
+    if (refused !== null) {
+      this.#result({ req: f.req, ok: false, status: 'forbidden', t_hub_us: Math.round(nowUs()), error: refused });
+      return;
+    }
     if (f.ack === 'none') {
       const key = `${dev.device_id}/${f.inst}/${f.cmd}`;
       if (this.#fast.has(key)) {
@@ -455,6 +489,11 @@ export class AppSocket {
   #msg(f: AppMsgFrame): void {
     if (!Number.isInteger(f.req) || typeof f.to !== 'string' || typeof f.topic !== 'string') {
       this.control({ t: 'error', ...(Number.isInteger(f.req) ? { req: f.req } : {}), code: 'INVALID_ARGS', message: 'msg needs {req: integer, to, topic, data?}' });
+      return;
+    }
+    const refused = this.#host.gate?.topic(f.topic) ?? null;
+    if (refused !== null) {
+      this.#result({ req: f.req, ok: false, status: 'forbidden', t_hub_us: Math.round(nowUs()), error: refused });
       return;
     }
     if (this.#inFlight >= this.#host.limits.maxInFlight) {

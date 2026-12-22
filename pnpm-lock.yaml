@@ -165,12 +165,19 @@ importers:
       serialport:
         specifier: 13.0.0
         version: 13.0.0
+      ws:
+        specifier: 8.22.0
+        version: 8.22.0
       yaml:
         specifier: 2.9.1
         version: 2.9.1
       zod:
         specifier: 4.6.7
         version: 4.6.7
+    devDependencies:
+      '@types/ws':
+        specifier: 8.18.2
+        version: 8.18.2
 
   packages/protocol:
     dependencies:

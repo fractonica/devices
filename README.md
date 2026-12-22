@@ -17,6 +17,9 @@ clock firmware that is to become one of them.
   port** (7424) with a token each; `fr records` reads and writes them on the hub's own machine. An embedding worker
   can add search by meaning. It serves the API of the earlier Fractonica app's journal hub and can import that hub's
   data ([spec 12](docs/spec/12-records.md), [13](docs/spec/13-clients.md)).
+- **Apps on the network** use the same client port and token to see and drive the boards, and an app can itself be a
+  device of the fleet ([spec 13 §13.9–13.10](docs/spec/13-clients.md)): `Package.swift` is the node runtime for iOS
+  and macOS programs ([`firmware/components/fr_embed`](firmware/components/fr_embed/README.md)).
 - **Fractonica time** (`packages/time`): the temporal core's WebAssembly build, vendored from the web repository and
   locked, behind `fr time` (no hub needed), the hub's `time_*` operations and its `time.threshold` events.
 - **The clock** (`clock/`): the Fractonica clock firmware with its host simulator, a standalone ESP-IDF 5.5
@@ -36,7 +39,7 @@ packages/    TypeScript: protocol, codegen, sdk, host, hub, cli, dashboard (with
              parts), time (the temporal core's wasm build)
 apps/        example apps a hub runs (fr app new, fr app dev, fr app deploy)
 tests/       e2e and HIL gate scenarios (opt-in, need boards), the virtual-fleet sim
-tools/       host-test.mjs (host C++ suite), pytools (esptool sidecar)
+tools/       host-test.mjs (host C++ suite, and on a Mac the Swift package), pytools (esptool sidecar)
 plugin/      the Claude Code plugin (fr mcp, skills)
 docs/        spec/, design/ (decision records the code cites), user-manual.md
 clock/       the clock firmware (ESP-IDF 5.5) and its simulator, until stage 5
@@ -95,8 +98,10 @@ Checked at the merge, on the owner's Mac (a record of that day: `web/bench` has 
 
 - Node links (TCP and UDP 7421) and OTA images (HTTP 7422) are served on the local network without authentication.
 - The client port (HTTP 7424) asks each app, script and worker for its own token, which limits what that client may
-  read and write. It is plain HTTP: tokens, records and files are not encrypted, and anyone who can read the
-  network's traffic can take them ([spec 13 §13.7](docs/spec/13-clients.md)).
+  read, write and drive. A paired app may command the boards unless its code was made with fewer scopes. Nobody may
+  flash, build, or read or write a path of the hub's disk through it. It is plain HTTP: tokens, records and files are
+  not encrypted, and anyone who can read the network's traffic can take them
+  ([spec 13 §13.7](docs/spec/13-clients.md)).
 - OTA checks an image's integrity (SHA-256), not its authenticity: there is no signature.
 - Wi-Fi credentials are stored on each board unencrypted, in NVS (the `fr_ident` partition); on the Mac in
   `~/.fractonica/secrets.json` (mode 0600).
@@ -114,7 +119,7 @@ Checked at the merge, on the owner's Mac (a record of that day: `web/bench` has 
 
 ## Upgrading
 
-The operation registry changed (the record operations, the Fractonica time operations, and before them the port
+The operation registry changed (the clients' scopes, the record operations, the Fractonica time operations, and before them the port
 operations), so
 `REGISTRY_HASH` differs from a hub started from older code:
 after pulling, run `fr hub restart` and reconnect the MCP server (`/mcp` in Claude Code), and run `fr doctor --fix`

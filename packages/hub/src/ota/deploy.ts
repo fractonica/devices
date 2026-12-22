@@ -22,6 +22,7 @@ import { mintCursor } from '../events/index.ts';
 import type { JobCtx } from '../jobs.ts';
 import type { StoredLine } from '../logstore.ts';
 import { type LogSourceInfo, logSourceOf, routerLinks, TCP_LOG_LIMITS } from '../logs/source.ts';
+import { boardsOf, type LeftOut } from '../registry/boards.ts';
 import { routerInfo } from '../router/index.ts';
 import { OTA_JOB_STATE_EVENT, OTA_JOB_STATES, type OtaJobState } from './index.ts';
 
@@ -302,6 +303,8 @@ interface Plan {
   /** The transport asked of ota_deploy: a fault deploy's `auto` is wifi (see plan()). */
   via: DeployInput['via'];
   devices: Device[];
+  /** What the selector names besides boards: an app, a program on a computer (registry/boards.ts). */
+  leftOut: LeftOut[];
   /** The devices by registry profile; one whose row names none is in no group (it fails, nothing to build). */
   groups: Map<string, Device[]>;
   /** What expect_log's source rule reads (DeployOptions.linkInfo). */
@@ -322,10 +325,11 @@ function plan(input: DeployInput, hub: HubContext, info: LogSourceInfo = routerL
   }
   const via = input.fault ? 'wifi' : input.via;
   const src = checkSourceDir(input.source_dir);
-  const devices = hub.registry.resolve(input.selector, (id) => hub.router.presence(id));
-  if (!devices.length) {
+  const named = hub.registry.resolve(input.selector, (id) => hub.router.presence(id));
+  if (!named.length) {
     throw new FrError('NOT_FOUND', `no device matches ${input.selector}`, { remediation: [{ tool: 'device_list', cli: 'fr devices ls' }] });
   }
+  const { boards: devices, leftOut } = boardsOf(hub, named);
   const groups = new Map<string, Device[]>();
   for (const d of devices) {
     if (d.profile) {
@@ -341,7 +345,7 @@ function plan(input: DeployInput, hub: HubContext, info: LogSourceInfo = routerL
   if (input.expect_log !== undefined) {
     checkLogSource(input, hub, devices, info);
   }
-  return { src, via, devices, groups, linkInfo: info };
+  return { src, via, devices, leftOut, groups, linkInfo: info };
 }
 
 // The source rule lives with the log ingest (logs/source.ts); re-exported for the callers that know it from here.
@@ -414,6 +418,7 @@ function dryRun(input: DeployInput, hub: HubContext, p: Plan) {
     })),
     expect: expectation(input),
     expected_outcome: input.fault ? 'rolled_back' : 'updated',
+    ...(p.leftOut.length ? { left_out: p.leftOut } : {}),
   };
 }
 
@@ -798,6 +803,7 @@ class DeployRun {
       results,
       summary: { updated: count('updated'), already_current: count('already_current'), rolled_back: count('rolled_back'), failed: count('failed') },
       duration_ms: Date.now() - this.#t0,
+      ...(this.#plan.leftOut.length ? { left_out: this.#plan.leftOut } : {}),
     };
     const unexpected = this.#runs.filter((r) => !this.#expected(r));
     const missed = this.#runs.filter((r) => this.#expected(r) && r.expect === 'timeout');

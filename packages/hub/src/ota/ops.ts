@@ -7,6 +7,7 @@ import { FrError, MAX_WAIT_S, type OtaOpName } from '@fractonica/protocol';
 
 import type { Device, Handler, HubContext, OpInput } from '../context.ts';
 import { fenceOta } from '../fixture/fence.ts';
+import { boardsOf } from '../registry/boards.ts';
 import { presenceOf, registryOf } from '../registry/hub.ts';
 import { deploy } from './deploy.ts';
 import { type OtaDeployInput, otaOrchestrator } from './index.ts';
@@ -29,7 +30,9 @@ export const OTA_HANDLERS: Record<OtaOpName, Handler> = {
     const ota = otaOrchestrator(hub);
     fenceOta(hub, selected(hub, input.selector));
     if (input.dry_run) {
-      return { dry_run: true, max_parallel: input.max_parallel, on_failure: input.on_failure, devices: ota.plan(input, hub) };
+      const devices = ota.plan(input, hub);
+      const { leftOut } = boardsOf(hub, selected(hub, input.selector));
+      return { dry_run: true, max_parallel: input.max_parallel, on_failure: input.on_failure, devices, ...(leftOut.length ? { left_out: leftOut } : {}) };
     }
     const job = ota.startRollout(input, hub);
     return hub.jobs.wait(job.job_id, Math.min(input.wait_s ?? 0, MAX_WAIT_S));

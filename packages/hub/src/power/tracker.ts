@@ -302,7 +302,8 @@ export class CellTracker {
     // A late or replayed event (an older transition re-sent) and an injected one are announced, flagged, but change
     // nothing the tracker learns from: the STATEs (the router drops older ones) say where the place is.
     const learn = !injected && e.late !== true && e.replayed !== true;
-    const mv = typeof f.mv === 'number' ? f.mv : p.mv;
+    const told = typeof f.mv === 'number' ? f.mv : p.mv;
+    const mv = told === 0 && p.cell === null ? null : told; // a battery without volts (power/ops.ts notMeasured)
     if (learn && typeof f.mv === 'number') {
       p.mv = f.mv;
     }

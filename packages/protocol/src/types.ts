@@ -23,6 +23,8 @@ export const JobSchema = z.object({
   targets: z.array(z.string()),
   /** Absent for a job started without the header (an older client, or a job a job started). */
   origin: z.enum(JOB_ORIGINS).optional(),
+  /** The client of the client port that started it (`c_…`; its origin is then `app`; design unify-u1-stage3 D2). */
+  client: z.string().optional(),
   blocked_by: z.object({ lock: z.string(), holder_job: z.string() }).optional(),
   created_at: z.string(),
   started_at: z.string().optional(),

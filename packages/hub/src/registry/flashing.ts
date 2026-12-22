@@ -15,6 +15,7 @@ import { type FlashPlan, flashPlan, hardResetCapturing, type IdentRegion, identR
 import { checkBand, type NetworkRecord, requireNetwork } from '../network.ts';
 import { assertPortFree, nameBusyHolder } from '../ports/holders.ts';
 import { identNet, renderIdent, type RenderedIdent } from './ident.ts';
+import { requireBoard } from './boards.ts';
 import { attachedPort, isDeviceId, registryOf, resolveOne } from './hub.ts';
 import { ensureAddress } from './alloc.ts';
 import { CHIP_IDS, markIdentWritten, markImageFlashed, prepareIdentity, type ProvisionRecord, provisionOf } from './store.ts';
@@ -143,6 +144,7 @@ export async function startFlash(input: FlashStartInput, hub: HubContext): Promi
   let entry: { key: string; path: string };
   if (input.device !== undefined) {
     dev = resolveOne(hub, input.device);
+    requireBoard(hub, dev);
     entry = await attachedPort(hub, dev);
   } else {
     entry = await hub.serial.resolveWait(input.port!);

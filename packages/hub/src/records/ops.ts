@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import type { EventEmitter } from 'node:events';
 
-import { type ErrorCode, FrError, MAX_WAIT_S, type RecordOpName } from '@fractonica/protocol';
+import { type ErrorCode, FrError, MAX_WAIT_S, PAIRING_SCOPES, type RecordOpName } from '@fractonica/protocol';
 import { loadCore, TimeError, toInstant } from '@fractonica/time';
 
 import type { Handler, HubContext, OpInput } from '../context.ts';
@@ -225,6 +225,6 @@ export const RECORD_HANDLERS: Record<RecordOpName, Handler> = {
     if (!url) {
       throw new FrError('ENV_MISSING', 'the client port is not listening, so no client could redeem a code', { hint: 'fr hub status says why; or give hub_url' });
     }
-    return local(hub, (store) => ({ ...store.createPairing({ name: input.name, kind: input.kind, scopes: input.scopes, kinds: input.kinds, ttl: input.ttl_s }, url), url }));
+    return local(hub, (store) => ({ ...store.createPairing({ name: input.name, kind: input.kind, scopes: input.scopes ?? PAIRING_SCOPES, kinds: input.kinds, ttl: input.ttl_s }, url), url }));
   },
 };

@@ -45,6 +45,30 @@ Device::Device(Core &core, IdentityFile &ident, NodeInfo info, std::span<PortEnt
     desc_len_ = core::build_descriptor(src, ports_, desc_);
 }
 
+namespace {
+
+Device *g_current = nullptr;  // the node's thread sets and reads it
+
+}  // namespace
+
+Device::~Device()
+{
+    if (g_current == this) {
+        g_current = nullptr;
+    }
+}
+
+void Device::set_net(net::Net &net)
+{
+    net_ = &net;
+    g_current = this;
+}
+
+Device *Device::current()
+{
+    return g_current;
+}
+
 void Device::attach_hub_link(TcpLink &tcp)
 {
     tcp_ = &tcp;

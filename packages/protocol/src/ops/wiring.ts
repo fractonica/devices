@@ -363,6 +363,7 @@ export const DEVICE_PINS_OPS = [
     target: 'device',
     kind: 'query',
     tier: 'read',
+    lan: 'devices',
     summary:
       "Which GPIO each instance of a device uses (design wiring-w2): from the manifest of the firmware it runs (source build), else from its profile in the hub's checkout (source profile, with a note and the instances that differ), with each pin's role (the driver's field: sda, ain1, out), the board's header rows and the free pins left. Source none for firmware this hub knows no profile of (a Linux node). Example: fr devices pins cam-esp32-2.",
     input: z.object({ device: deviceSel }),

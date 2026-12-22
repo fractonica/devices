@@ -157,11 +157,13 @@ export const OP_CALLED_OPS = ['command_send', 'input_simulate', 'binding_set'] a
 /**
  * op.called (design m2-c1-hil D9): one per device on every command_send, input_simulate and binding_set,
  * published on that device, so an agent's actions are recorded rather than proven by their effects (T-AGENT).
- * `client` is the call's X-Fr-Client (null without one); the rest are the call's own, when it has them.
+ * `client` is the call's X-Fr-Client (null without one); `client_id` names the client of the client port a call came
+ * from (`c_…`, then `client` is `app`; design unify-u1-stage3 D2); the rest are the call's own, when it has them.
  */
 export const OpCalledFields = z.looseObject({
   op: z.enum(OP_CALLED_OPS),
   client: z.enum(JOB_ORIGINS).nullable(),
+  client_id: z.string().optional(),
   instance: z.string().optional(),
   command: z.string().optional(),
   gesture: z.string().optional(),

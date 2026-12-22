@@ -58,6 +58,9 @@ export function MemberValue({ cap, member, value }: { cap: string; member: { nam
   );
 }
 
+/** A phone's battery tells its share and no volts: its 0 mV is no reading (03 §3.10). */
+const notMeasured = (cap: CatalogCapability, prop: CatalogProperty, value: unknown): boolean => value === 0 && cap.name === 'fr.battery' && prop.name === 'mv';
+
 /** A property's value when nothing sets it: by its type, in words. */
 export function PropertyValue({ cap, prop, value }: { cap: CatalogCapability; prop: CatalogProperty; value: unknown }) {
   if (value === undefined || value === null) {
@@ -86,6 +89,9 @@ export function PropertyValue({ cap, prop, value }: { cap: CatalogCapability; pr
     }
     if (prop.name === 'unix' && prop.unit === 's') {
       return value > 0 ? <FTime at={value * 1_000_000} form="short" /> : <span className="ash">not set</span>;
+    }
+    if (notMeasured(cap, prop, value)) {
+      return <span className="ash">not measured</span>;
     }
     return <MemberValue cap={cap.name} member={prop} value={value} />;
   }
@@ -135,7 +141,7 @@ function PropertyRow({ deviceId, inst, cap, prop, link, mirror, disabled }: { de
   const history = useLive((s) => s.history[deviceId]?.[key]);
   const value = mirror[prop.name];
   const nums = (history ?? []).map((p) => numericOf(p.value)).filter((v): v is number => v !== null);
-  const numeric = prop.type !== 'bool' && prop.type !== 'rgb' && !cap.types[prop.type] && typeof value === 'number';
+  const numeric = prop.type !== 'bool' && prop.type !== 'rgb' && !cap.types[prop.type] && typeof value === 'number' && !notMeasured(cap, prop, value);
   const words = memberWords(cap.name, prop).words;
   return (
     <div className="dev-prop" data-property={key}>
@@ -304,9 +310,9 @@ function GenericLens(props: CapPanelProps) {
   return <GenericBody {...props} />;
 }
 
-/** The Overview row's reading: the first property with a value, in words and its unit. */
+/** The Overview row's reading: the first property with a value that is a reading, in words and its unit. */
 function GenericHeadline({ cap, mirror }: CapPanelProps) {
-  const first = cap.properties.find((p) => mirror[p.name] !== undefined && mirror[p.name] !== null);
+  const first = cap.properties.find((p) => mirror[p.name] !== undefined && mirror[p.name] !== null && !notMeasured(cap, p, mirror[p.name]));
   if (!first) {
     return <span className="ash">—</span>;
   }

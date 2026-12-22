@@ -15,6 +15,7 @@ import {
   MAX_WAIT_S,
   type OpDef,
   OPS,
+  PAIRING_SCOPES,
   RECORD_OPS,
   RecordImportSchema,
   RecordSchema,
@@ -102,8 +103,9 @@ describe('UNIFY-1 ops: records and clients (design unify-u1)', () => {
     const before = (OPS as readonly OpDef[]).slice(0, -14);
     expect(registryInputsHashOf(before)).toBe('03204e7864ae');
     expect(registryHashOf(before)).toBe('e2741a9b831f');
-    expect(REGISTRY_INPUTS_HASH).toBe('55e325893660');
-    expect(REGISTRY_HASH).toBe('c60ed75aa906');
+    // Stage 3 (design unify-u1-stage3 D1) added the scopes `devices` and `node` to pairing_make and client_update.
+    expect(REGISTRY_INPUTS_HASH).toBe('caa5d41eb0b6');
+    expect(REGISTRY_HASH).toBe('0ff812bfa7ef');
   });
 
   it('no op takes or answers a token, and no input names a file of a record', () => {
@@ -155,7 +157,8 @@ describe('UNIFY-1 ops: records and clients (design unify-u1)', () => {
   });
 
   it('clients and pairing: scopes and kinds are checked, a code lasts 30 s to 30 days', () => {
-    expect(CLIENT_SCOPES).toEqual(['read', 'write', 'search', 'worker', 'admin']);
+    expect(CLIENT_SCOPES).toEqual(['read', 'write', 'search', 'worker', 'admin', 'devices', 'node']);
+    expect(PAIRING_SCOPES).toEqual(['read', 'write', 'search', 'devices', 'node']);
     expect(CLIENT_KINDS).toEqual(['device', 'service', 'worker', 'browser']);
     expect(input('pairing_make').parse({})).toEqual({ ttl_s: 600 });
     expect(input('pairing_make').parse({ name: 'GPU box', kind: 'worker', scopes: ['worker'], kinds: ['*'], ttl_s: 30, hub_url: 'http://192.0.2.10:7424' })).toMatchObject({ kind: 'worker', scopes: ['worker'], ttl_s: 30 });
@@ -182,6 +185,7 @@ describe('UNIFY-1 ops: records and clients (design unify-u1)', () => {
     const client = { id: 'c_local', name: 'This hub', kind: 'service', platform: null, scopes: ['read', 'write', 'search', 'worker', 'admin'], kinds: ['*'], created: 1, lastSeen: null, records: 2 };
     expect(ClientSchema.safeParse(client).success).toBe(true);
     expect(ClientSchema.safeParse({ ...client, revoked: 5 }).success).toBe(true);
+    expect(ClientSchema.safeParse({ ...client, scopes: ['devices', 'node'], node: { device_id: '02a0b1c2d3e4', alias: 'iphone', addr: 7 } }).success).toBe(true);
     expect(ClientSchema.safeParse({ ...client, scopes: ['root'] }).success).toBe(false);
     const status = { state: 'open', dir: '/h/records', port: 7424, url: 'http://192.0.2.10:7424', advert: { state: 'registered', name: 'Fractonica bench' }, store_id: 'h_01JZ', records: 2, tombstones: 0, rev: 2, clients: 1, blobs: 0, blob_bytes: 0, worker: { connected: false, model: 'm', queued: 0, parked: 0 } };
     expect(RecordsStatusSchema.safeParse(status).success).toBe(true);
@@ -190,5 +194,33 @@ describe('UNIFY-1 ops: records and clients (design unify-u1)', () => {
     // hub_status carries it, and a hub from before UNIFY-1 has none.
     expect(HubStatusSchema.shape.records.safeParse(status).success).toBe(true);
     expect(HubStatusSchema.shape.records.safeParse(undefined).success).toBe(true);
+  });
+});
+
+describe('list options that take commas (cli.commas)', () => {
+  const bare = (s: z.ZodType): z.ZodType => (s instanceof z.ZodOptional || s instanceof z.ZodDefault ? bare(s.unwrap() as z.ZodType) : s);
+  const items = (o: OpDef): [string, z.ZodType][] =>
+    Object.entries(o.input.shape as Record<string, z.ZodType>).flatMap(([k, v]) => {
+      const a = bare(v);
+      return a instanceof z.ZodArray ? [[k, bare(a.element as z.ZodType)] as [string, z.ZodType]] : [];
+    });
+
+  it('are lists whose items never hold a comma, and every list of fixed words is one', () => {
+    for (const o of OPS as unknown as readonly OpDef[]) {
+      const lists = new Map(items(o));
+      for (const f of o.cli.commas ?? []) {
+        const item = lists.get(f);
+        expect(item, `${o.name}.${f}`).toBeDefined();
+        for (const text of [',', 'a,b', 'read,write', 'journal.*,sensor.*', 'K=a,b']) {
+          expect(item!.safeParse(text).success, `${o.name}.${f} takes ${text}`).toBe(false);
+        }
+      }
+      for (const [f, item] of lists) {
+        if (item instanceof z.ZodEnum) {
+          expect(o.cli.commas ?? [], `${o.name}.${f}`).toContain(f);
+        }
+      }
+    }
+    expect(findOp('client_update')!.cli.commas).toEqual(['scopes', 'kinds']);
   });
 });

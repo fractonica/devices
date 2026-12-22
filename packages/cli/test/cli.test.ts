@@ -316,6 +316,17 @@ describe('fr (subprocess)', { timeout: 20_000 }, () => {
       op: 'logs_assert',
       body: { selector: 'pad-c3', since: 'c:7.120', expect: ['fr: ready', 'wifi: joined'], forbid: ['Guru Meditation'] },
     });
+    // One whose items can hold a comma keeps it; scopes and kinds cannot, so they also come several at once.
+    await run(['assert', 'logs', 'pad-c3', '--since', 'c:7.120', '--expect', 'x=1, y=2'], { op: 'logs_assert', body: { selector: 'pad-c3', since: 'c:7.120', expect: ['x=1, y=2'] } });
+    await run(['records', 'client', 'set', 'c_0123456789ab', '--scopes', 'read,write,search,devices,node'], {
+      op: 'client_update',
+      body: { id: 'c_0123456789ab', scopes: ['read', 'write', 'search', 'devices', 'node'] },
+    });
+    await run(['records', 'client', 'set', 'c_0123456789ab', '--scopes', 'read, write', '--scopes', 'node', '--kinds', 'journal.*,sensor.*'], {
+      op: 'client_update',
+      body: { id: 'c_0123456789ab', scopes: ['read', 'write', 'node'], kinds: ['journal.*', 'sensor.*'] },
+    });
+    await run(['records', 'ls', '--kind', 'journal.*,bench.note'], { op: 'record_list', body: { kind: ['journal.*', 'bench.note'] } });
     await run(['serial', 'renew', 'l_0123456789ab'], { op: 'serial_lease_renew', body: { lease_id: 'l_0123456789ab' } });
     await run(['serial', 'release', 'l_0123456789ab'], { op: 'serial_release', body: { lease_id: 'l_0123456789ab' } });
     await run(['latency', 'probe', 'pad-c6', 'pad-c3b', '--count', '100', '--rate-hz', '2', '--label', 'wifi'], {

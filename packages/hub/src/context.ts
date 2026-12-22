@@ -5,6 +5,9 @@
 // self-test and advert, /app, /ws, static serving, the latency probe) implement and use; main.ts builds
 // them with createRegistry, createRouter, createEvents, createOta, createBindings and the C6 create*.
 
+import type { Socket } from 'node:net';
+
+import type { WebSocket } from '@fastify/websocket';
 import type { FastifyInstance } from 'fastify';
 import type { z } from 'zod';
 
@@ -27,6 +30,7 @@ import type {
 } from '@fractonica/protocol';
 import type { OtaState, PresenceHeartbeat } from '@fractonica/protocol/gen';
 
+import type { SocketGate } from './apps/socket.ts';
 import type { StreamRoutes } from './streams/route.ts';
 import type { AudioStreams } from './audio/streams.ts';
 import type { Db } from './db.ts';
@@ -241,6 +245,12 @@ export interface Router {
    * the port stays open. Nothing happens while this hub has the board's TCP session itself. True when a session ended.
    */
   yieldSerial?(deviceId: string, reason: string): boolean;
+  /**
+   * Ends every session of a device that is none any more (an app that was unpaired, design unify-u1-stage3 D5) and
+   * publishes `device.offline`. A node that greets again is a device seen only, as any without a provisioned row.
+   * True when a session ended.
+   */
+  endSessions?(deviceId: string, reason: string): boolean;
 }
 
 // ---- node <-> node (design c5 §4) ----
@@ -521,7 +531,13 @@ export interface Advert extends HubPart {
  * start() makes the bridge the event bus's first listener (D7): main.ts starts it right after the event
  * store, before the router or anything else subscribes.
  */
-export interface AppServer extends HubPart, WebRoutes {}
+export interface AppServer extends HubPart, WebRoutes {
+  /**
+   * Serves one socket another door upgraded (the client port's `/v1/app`, records/fleet.ts) as `/app` serves its own,
+   * with that door's say over the hello's token and over each command and MSG.
+   */
+  attach(ws: WebSocket, raw: Socket | undefined, gate: SocketGate): { close(code: number, reason: string): void };
+}
 
 /** `/ws`, the dashboard's `fr-ws/1` socket (design c6 D6; stream S2, web/ws.ts): started right after the AppServer (D7). */
 export interface WsServer extends HubPart, WebRoutes {}

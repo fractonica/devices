@@ -71,8 +71,9 @@ The hub's data store ([spec 12](../docs/spec/12-records.md)): what apps, scripts
 - A write the store refuses is `INVALID_ARGS` with `details.reason`: `conflict` (a newer version is stored: it is in `details.current`), `unprocessable` (`details.missing`: files that were never uploaded), `forbidden`.
 - `INVALID_ARGS` with `details.reason: gone` from `record_changes`: the cursor is not from this store's history (the store was put back from an older copy). Read again from the beginning: `after` 0, no `epoch`.
 - `ENV_MISSING` from `record_search {mode: "semantic"}`: no embedding worker is connected; `mode: "keyword"` needs none.
+- A device with the tag `app` is an app, such as the owner's phone (`device_get` → `client`): it is offline whenever the app is not on the screen, has no USB port, and is left out of flashing and OTA (`left_out`; `CAPABILITY_UNSUPPORTED` when it is the only one named).
 - Files (photos, recordings) and tokens never pass through an op. Programs on the network use the client port, 7424 ([spec 13](../docs/spec/13-clients.md)).
-- A pairing code grants access to the store: show it only to the person who asked for it. `client_revoke`, `record_delete` and `record_import` change the owner's data: do them only when asked.
+- A pairing code grants access to the store and, unless `scopes` says otherwise, to the boards (`devices`) and to being a device of the fleet (`node`): show it only to the person who asked for it, and name the scopes for a script (`scopes: ["write"]`). `client_revoke`, `record_delete` and `record_import` change the owner's data: do them only when asked.
 
 ## Build and deploy
 

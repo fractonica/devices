@@ -36,6 +36,7 @@ import { profileApp } from '../build.ts';
 import type { Device, Events, HubContext, HubEvent, OtaFrame, OtaService, Presence, Registry, Router } from '../context.ts';
 import type { Db } from '../db.ts';
 import type { JobCtx, JobRunner } from '../jobs.ts';
+import { boardsOf, type LeftOut } from '../registry/boards.ts';
 import { startFlash } from '../registry/flashing.ts';
 import { presenceOf, registryOf } from '../registry/hub.ts';
 import { radioOff } from '../registry/provision.ts';
@@ -524,17 +525,19 @@ export class OtaOrchestrator implements OtaService {
   /**
    * What ota_deploy would do: the devices the selector names, each with its artifact, transport and action.
    * Throws for a selector that names nothing, an unknown `build`, or when no device can be updated at all
-   * (that device's error: NOT_FOUND pointing at build_start, TARGET_MISMATCH, ...).
+   * (that device's error: NOT_FOUND pointing at build_start, TARGET_MISMATCH, ...). An app or a program the selector
+   * names besides boards is not planned (registry/boards.ts boardsOf: the op says it as `left_out`).
    */
   plan(input: OtaDeployInput, hub: HubContext): OtaPlanDevice[] {
-    return this.#plan(input, hub).map(({ image: _image, error: _error, ...p }) => p);
+    return this.#plan(input, hub).planned.map(({ image: _image, error: _error, ...p }) => p);
   }
 
-  #plan(input: OtaDeployInput, hub: HubContext): Planned[] {
-    const devices = registryOf(hub).resolve(input.selector, presenceOf(hub));
-    if (!devices.length) {
+  #plan(input: OtaDeployInput, hub: HubContext): { planned: Planned[]; leftOut: LeftOut[] } {
+    const named = registryOf(hub).resolve(input.selector, presenceOf(hub));
+    if (!named.length) {
       throw new FrError('NOT_FOUND', `no device matches ${JSON.stringify(input.selector)}`, { remediation: [{ tool: 'device_list', cli: 'fr devices ls' }] });
     }
+    const { boards: devices, leftOut } = boardsOf(hub, named);
     const images = new Map<string, Image>();
     const image = (buildId: string) => {
       const known = images.get(buildId);
@@ -555,7 +558,7 @@ export class OtaOrchestrator implements OtaService {
     if (planned.every((p) => p.action === 'skip')) {
       throw planned[0].error!;
     }
-    return planned;
+    return { planned, leftOut };
   }
 
   #planDevice(d: Device, input: OtaDeployInput, hub: HubContext, image: (buildId: string) => Image): Planned {
@@ -679,7 +682,7 @@ export class OtaOrchestrator implements OtaService {
    * Children start at once, each takes its device lock, then waits for one of max_parallel slots.
    */
   startRollout(input: OtaDeployInput, hub: HubContext): Job {
-    const planned = this.#plan(input, hub);
+    const { planned, leftOut } = this.#plan(input, hub);
     const flags = (input.force ? OFFER_FLAGS.force : 0) | (input.allow_downgrade ? OFFER_FLAGS.allow_downgrade : 0);
     const rollout: Rollout = { slots: input.max_parallel, running: 0, waiters: [], halted: false, onFailure: input.on_failure };
     const children: Child[] = [];
@@ -691,7 +694,7 @@ export class OtaOrchestrator implements OtaService {
       [],
       async (ctx) => {
         await ready;
-        return this.#runParent(ctx, planned, children);
+        return this.#runParent(ctx, planned, children, leftOut);
       },
     );
     for (const p of planned) {
@@ -767,7 +770,7 @@ export class OtaOrchestrator implements OtaService {
 
   // ---- parent ----
 
-  async #runParent(ctx: JobCtx, planned: Planned[], children: Child[]): Promise<unknown> {
+  async #runParent(ctx: JobCtx, planned: Planned[], children: Child[], leftOut: LeftOut[]): Promise<unknown> {
     const jobs = this.#deps.jobs;
     const cancelAll = () => {
       for (const c of children) {
@@ -808,7 +811,7 @@ export class OtaOrchestrator implements OtaService {
       const key = d.already_current ? 'already_current' : String(d.state).toLowerCase();
       counts[key] = (counts[key] ?? 0) + 1;
     }
-    const result = { job: ctx.jobId, devices, counts };
+    const result = { job: ctx.jobId, devices, counts, ...(leftOut.length ? { left_out: leftOut } : {}) };
     const bad = devices.filter((d) => d.state !== 'SUCCEEDED');
     if (!bad.length) {
       return result;

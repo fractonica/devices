@@ -199,6 +199,9 @@ function renderStatus(r: Row): string {
   return lines.join('\n');
 }
 
+/** The device a client is, by its name in the fleet (`fr devices ls`), or `-`. */
+const deviceOf = (c: Row): string => (c.node ? String((c.node as Row).alias) : '-');
+
 function clientCells(c: Row): string[] {
   return [
     String(c.id),
@@ -207,17 +210,18 @@ function clientCells(c: Row): string[] {
     (c.scopes as string[] | undefined)?.join(',') ?? '-',
     (c.kinds as string[] | undefined)?.join(',') ?? '-',
     isNum(c.records) ? String(c.records) : '-',
+    deviceOf(c),
     isNum(c.revoked) ? `revoked ${utc(c.revoked)}` : ago(c.lastSeen),
   ];
 }
 
 function renderClients(r: Row): string {
   const list = rows(r.clients);
-  return list.length ? aligned(['ID', 'NAME', 'KIND', 'SCOPES', 'KINDS', 'RECORDS', 'SEEN'], list.map(clientCells)).join('\n') : 'no clients';
+  return list.length ? aligned(['ID', 'NAME', 'KIND', 'SCOPES', 'KINDS', 'RECORDS', 'DEVICE', 'SEEN'], list.map(clientCells)).join('\n') : 'no clients';
 }
 
 function renderClient(c: Row): string {
-  return `${String(c.id)} ${String(c.name)} (${String(c.kind)}): ${(c.scopes as string[]).join(', ') || 'no scope'}; kinds ${(c.kinds as string[]).join(', ')}${isNum(c.revoked) ? `; revoked ${utc(c.revoked)}` : ''}`;
+  return `${String(c.id)} ${String(c.name)} (${String(c.kind)}): ${(c.scopes as string[]).join(', ') || 'no scope'}; kinds ${(c.kinds as string[]).join(', ')}${c.node ? `; device ${deviceOf(c)}` : ''}${isNum(c.revoked) ? `; revoked ${utc(c.revoked)}` : ''}`;
 }
 
 function renderPairing(r: Row): string {

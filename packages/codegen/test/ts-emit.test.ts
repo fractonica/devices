@@ -21,6 +21,7 @@ import {
   emitVectors,
   fnv1a32,
   generateAll,
+  GENERATED_FILES,
   GENERATED_ROOTS,
   loadModel,
   readSchemaSources,
@@ -156,7 +157,7 @@ describe('generateAll', { timeout: 120_000 }, () => {
     const first = generateAll({ sourceDir: tmp });
     expect(first.written).toEqual(first.files);
     expect(first.files).toEqual(expect.arrayContaining([`${TS_GEN_DIR}/caps/led.ts`, `${VECTORS_DIR}/caps.json`, 'firmware/test/host/gen/vectors.inc']));
-    expect(first.files.every((p) => GENERATED_ROOTS.some((r) => p.startsWith(`${r}/`)))).toBe(true);
+    expect(first.files.filter((p) => !GENERATED_ROOTS.some((r) => p.startsWith(`${r}/`)))).toEqual(GENERATED_FILES);
     expect(generateAll({ sourceDir: tmp }).written).toEqual([]);
     expect(generateAll({ sourceDir: tmp, check: true }).stale).toEqual([]);
 

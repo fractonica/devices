@@ -22,7 +22,7 @@ import { mintCursor, subscribeFleet } from '../events/index.ts';
 import { nowUs } from '../ring.ts';
 import { appFrame, frameBytes } from './bridge.ts';
 import { appVisible, capsSignature, ManifestCache, provisionedDevices, registryRev, welcomeDevice } from './directory.ts';
-import { AppSocket, type AppLimits, resumeSeq } from './socket.ts';
+import { AppSocket, type AppLimits, resumeSeq, type SocketGate } from './socket.ts';
 import { StreamSocket } from './stream.ts';
 import { type AppTokenSource, loadAppToken } from './token.ts';
 import { guarded } from '../crash.ts';
@@ -194,7 +194,7 @@ export function createAppServer(hub: () => HubContext, _run: HubRunOptions, opts
     hub,
     limits,
     token: readToken,
-    hello(s: AppSocket, hello: HelloFrame) {
+    hello(s: AppSocket, hello: HelloFrame, may?: WelcomeFrame['may']) {
       const h = hub();
       const devices = provisionedDevices(h);
       for (const d of devices) {
@@ -210,6 +210,7 @@ export function createAppServer(hub: () => HubContext, _run: HubRunOptions, opts
         t_hub_us: Math.round(nowUs()),
         cursor: head,
         devices: devices.map((d) => entry(h, d)),
+        ...(may ? { may } : {}),
       };
       s.control(welcome);
       if (hello.catalog_hash !== CATALOG_HASH) {
@@ -230,7 +231,43 @@ export function createAppServer(hub: () => HubContext, _run: HubRunOptions, opts
     },
   };
 
+  /** One upgraded socket: its frames in, its end. */
+  const take = (socket: WebSocket, raw: Socket | undefined, gate?: SocketGate): AppSocket => {
+    const s = new AppSocket(
+      socket,
+      raw,
+      gate
+        ? {
+            ...host,
+            gate,
+            hello: (x: AppSocket, hello: HelloFrame) => host.hello(x, hello, gate.may()),
+            gone(x: AppSocket) {
+              host.gone(x);
+              gate.gone();
+            },
+          }
+        : host,
+    );
+    sockets.add(s);
+    socket.on('message', (data, isBinary) => {
+      if (isBinary) {
+        s.close(4400, 'fr-app/1 frames are JSON text');
+        return;
+      }
+      const text = (Buffer.isBuffer(data) ? data : Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data)).toString('utf8');
+      if (gate) {
+        gate.run(() => s.message(text));
+      } else {
+        s.message(text);
+      }
+    });
+    socket.on('close', () => s.closed());
+    socket.on('error', () => s.closed());
+    return s;
+  };
+
   return {
+    attach: (socket, raw, gate) => take(socket, raw, gate),
     start() {
       readToken();
       // D7: the first subscriber of the bus (main.ts starts this part before anything else subscribes).
@@ -295,17 +332,7 @@ export function createAppServer(hub: () => HubContext, _run: HubRunOptions, opts
     },
     routes(app: FastifyInstance) {
       app.get(APP_PATH, { websocket: true }, (socket: WebSocket, req) => {
-        const s = new AppSocket(socket, req.raw.socket as Socket | undefined, host);
-        sockets.add(s);
-        socket.on('message', (data, isBinary) => {
-          if (isBinary) {
-            s.close(4400, 'fr-app/1 frames are JSON text');
-            return;
-          }
-          s.message((Buffer.isBuffer(data) ? data : Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data)).toString('utf8'));
-        });
-        socket.on('close', () => s.closed());
-        socket.on('error', () => s.closed());
+        take(socket, req.raw.socket as Socket | undefined);
       });
       // Design csi-c1 D12: one stream's blocks to one app; text frames JSON, the hub's blocks binary.
       app.get(APP_STREAM_PATH, { websocket: true }, (socket: WebSocket, req) => {

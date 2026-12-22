@@ -677,7 +677,7 @@ hub.devices.on('added', (d) => { if (d.has('fr.button')) d.on('*.down', () => sp
 | Direction | Frame (`t`) |
 |---|---|
 | app → hub | `hello {v: 1, token, catalog_hash, registry_rev \| null, subscribe?: {devices?, types?}, resume?}`, the first frame, within 5 s |
-| hub → app | `welcome {v, catalog_hash, registry_rev, hub_run, t_hub_us, cursor, devices: [{id, alias, online, presence, profile, fw, caps: [{port, name, cap, v, traits \| null}], props: {<inst>: {<prop>: value}}}]}`, provisioned devices only; `cursor` is the hub's head |
+| hub → app | `welcome {v, catalog_hash, registry_rev, hub_run, t_hub_us, cursor, devices: [{id, alias, online, presence, profile, fw, caps: [{port, name, cap, v, traits \| null}], props: {<inst>: {<prop>: value}}}]}`, provisioned devices only; `cursor` is the hub's head. On the client port also `may: {commands}`, what this client may send ([13 §13.9](13-clients.md)) |
 | hub → app | `evt {dev, inst, evt, t_dev_us, t_hub_us, cursor, late, epoch?, replayed?, fields}` |
 | hub → app | `state {dev, inst, prop, value, t_hub_us}` |
 | hub → app | `presence {dev, state: online\|suspect\|offline, reason?, link?}` |
@@ -719,6 +719,7 @@ hub.devices.on('added', (d) => { if (d.has('fr.button')) d.on('*.down', () => sp
   - On a catalog-hash mismatch the hub sends `catalog`, and unknown members still reach `raw` and glob listeners.
   - **`registry_rev`** = FNV-1a 32 as 8 hex over the canonical JSON (keys sorted: `alias, caps, id, profile`) of the provisioned devices sorted by id, `caps: [[name, cap]…]` by port. Caps come from the router's live instances, else the registry firmware's manifest, else `[]`, so the rev changes once they are known. An empty registry gives `741638a5`. After the first welcome the SDK sends the latest rev it knows. A drift raises `registry.drift`, and new devices still work through `devices.on('added')`.
 - **Browser origins.** `/app` takes any loopback origin, or none ([08 §8.10](08-hub.md)), so games served by the hub (`/apps/<name>`) or by a localhost dev server work as-is. A game on a public `https://` origin hits mixed content and Chrome's Local Network Access prompts. Games on other devices would need `--listen-app` (deferred, [08 §8.10](08-hub.md)).
+- **The same protocol on the client port.** `GET /v1/app` on 7424 ([13 §13.9](13-clients.md)) serves `fr-app/1` to an app on the network: its hello carries that client's own token, and a `cmd` or `msg` the client may not send answers `status: forbidden`, which `/app` never does.
 
 **`fr codegen client`** (since C6) writes an app project's `fractonica/` from the op `client_generate {selector?, token = true}` ([09 §9.4](09-agent-api.md)):
 - **Result.** `{files: [{path, content, secret?}], registry_rev, catalog_hash, devices, warnings}` with:

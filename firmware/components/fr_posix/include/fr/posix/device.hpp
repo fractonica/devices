@@ -73,7 +73,14 @@ public:
     /** `ports` holds port 0 (its cap is set to this node's fr.node here) and the board's instances. */
     Device(Core &core, IdentityFile &ident, NodeInfo info, std::span<PortEntry> ports);
 
-    void set_net(net::Net &net) { net_ = &net; }
+    ~Device();
+    Device(const Device &) = delete;
+    Device &operator=(const Device &) = delete;
+
+    /** Also makes this device the one fr::core::link_info() and hub_session() speak of (src/node_link.cpp). */
+    void set_net(net::Net &net);
+    /** The process's node, or nullptr: one a process, as a chip has one. Its own thread only. */
+    static Device *current();
     net::Net &net() { return *net_; }
     NodeCap &node_cap() { return node_cap_; }
     std::span<const uint8_t> descriptor() const { return {desc_, desc_len_}; }

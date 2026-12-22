@@ -178,6 +178,7 @@ export const PEER_OPS = [
     target: 'hub',
     kind: 'query',
     tier: 'read',
+    lan: 'devices',
     summary:
       'The hubs of this hub\'s network and the link to each (design multi-hub-m2): name, id, whether it is this hub, whether it is reachable and since when, the registry hash and hub epoch it runs, how many boards it holds a session with, the address in use, how the device registry stands with it (`registry`: whether it replicates, whether the two hold the same rows, rows sent and taken, copies not taken), and the live data with it (`events`: events sent, received and dropped; `streams`: relayed streams open). ENV_MISSING while this hub is alone in its network (no hub joined it and it joined none: fr net join).',
     input: z.object({}),

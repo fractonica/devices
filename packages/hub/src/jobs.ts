@@ -24,6 +24,12 @@ type JobFn = (ctx: JobCtx) => Promise<unknown>;
  */
 export const requestClient = new AsyncLocalStorage<JobOrigin>();
 
+/**
+ * The client of the client port (`c_…`) an op or an app socket's command came from (design unify-u1-stage3 D2), beside
+ * its origin, which is then `app`: records/fleet.ts runs the op inside it. `op.called` and a job started here name it.
+ */
+export const requestClientId = new AsyncLocalStorage<string>();
+
 const TERMINAL = new Set(['completed', 'failed', 'cancelled']);
 
 /** What changed in a job (onChange): its status (queued, working, an end), its stage, or its progress. */
@@ -60,7 +66,8 @@ export class JobRunner {
 
   /** `origin`: who started it (default: the client of the API call this runs in, if it named one). */
   start(kind: Job['kind'], targets: string[], locks: string[], fn: JobFn, origin: JobOrigin | undefined = requestClient.getStore()): Job {
-    const job: Job = { job_id: 'j_' + randomBytes(6).toString('hex'), kind, status: 'queued', targets, ...(origin ? { origin } : {}), created_at: now() };
+    const client = requestClientId.getStore();
+    const job: Job = { job_id: 'j_' + randomBytes(6).toString('hex'), kind, status: 'queued', targets, ...(origin ? { origin } : {}), ...(client ? { client } : {}), created_at: now() };
     const abort = new AbortController();
     this.#jobs.set(job.job_id, job);
     this.#aborts.set(job.job_id, abort);

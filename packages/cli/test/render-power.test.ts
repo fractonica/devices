@@ -35,6 +35,9 @@ describe('fr battery, cell and haptic output', () => {
     expect(renderResult('battery_status', ok({ batteries: [{ ...base, mv: null, percent: null, charger: null, level: null, online: false, chemistry: null, load_on: true, test_job: 'j_9' }] })).out).toBe(
       'scale-c6 battery (offline): - V, test load on, no cell registered, capacity test j_9',
     );
+    expect(renderResult('battery_status', ok({ batteries: [{ ...base, alias: 'phone', mv: null, percent: 18, charger: 'unplugged', level: 'low', chemistry: null }] })).out).toBe(
+      'phone battery: 18 %, unplugged, level low, no cell registered', // a phone's: its share and no volts
+    );
     expect(renderResult('battery_status', ok({ batteries: [] })).out).toBe('no fr.battery instance on these devices');
   });
 

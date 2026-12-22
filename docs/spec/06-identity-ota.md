@@ -70,7 +70,7 @@ Rules:
 
 | Field | Definition | Stored |
 |---|---|---|
-| `device_id` | 12 lowercase hex of the factory MAC | derived (eFuse); also in `fr_ident` to detect a moved image |
+| `device_id` | 12 lowercase hex of the factory MAC. A node that is no board (an app, below) makes its own: random and locally administered (second digit 2, 6, a or e), so it is never a factory MAC | derived (eFuse); also in `fr_ident` to detect a moved image |
 | `short_id` | last 3 bytes; display only (`pad-000134`) | derived |
 | `addr` | u16 network address, allocated from `0x0001` at provisioning and never reused for another device (kv `registry.addr_hwm`, which a HELLO on this hub's net also raises) | `fr_ident` |
 | `alias` + `alias_rev` | RFC 1123 label + revision. Default `<profile>-<short_id>` (`c6-pad-000564`) | `fr_ident`; a runtime rename goes to RW `nvs:fr_ovr`. The **highest `alias_rev` wins** |
@@ -92,6 +92,13 @@ On-device rules:
 4. Bindings that name the alias are re-resolved (their text only: the bytes a node holds carry no alias, [07 §7.11](07-capabilities-sdk.md)), and SDK clients get `registry.drift`.
 
 **Devices seen only through HELLO.** A device that says HELLO without a registry row (foreign firmware, a board flashed by port) gets a row with `provisioned: false` and `addr: null`, and is WELCOMEd. Its alias is its HELLO alias when valid and free, else `<chip>-<short_id>`. Provisioning replaces that made-up alias, and the firmware's UNASSIGNED placeholder `new-<short_id>` while its `alias_rev` is 0, never one a person chose.
+
+**An app is enrolled by its pairing** (design unify-u1-stage3 D5, [13 §13.10](13-clients.md)). Nothing is flashed: a client of the client port with the scope `node` gives its `device_id`, `board` and `profile`, and gets `addr`, `net`, `alias`, `alias_rev`, `epoch_floor` and the hub's node port as its answer. The registry half is `device_enroll`'s, on a member hub through the registrar as well (§6.4), with these differences:
+- the row has the tag `app` instead of `new` (the pairing code was the owner's consent), and its provision record names the client;
+- the id must be locally administered, and a row that is a board's or was enrolled by hand is never given to a client (`409`);
+- when the client is revoked, unpairs or loses the scope, the node's session ends (`device.offline`, reason `unpaired`) and the row stays with `provisioned: false` and its `addr`. No other device gets that address; the same id paired again has it back.
+
+A device without a chip, an app or a program on a computer (HELLO chip 255), is no board: `flash_start`, `ota_deploy` and `deploy` refuse it in words (`CAPABILITY_UNSUPPORTED`) when a selector names nothing else, and otherwise leave it out and say so (`left_out`). A board whose chip nothing has said yet is still a board.
 
 **`fr_ident` content** (schema 1; key names ≤ 15 characters):
 

@@ -13,9 +13,15 @@ import { MAX_WAIT_S, op, waitS } from './common.ts';
 /** Where a hub's clients sign in (spec 13 §13.1): HTTP, `/v1/...`. A test hub takes any free port instead. */
 export const CLIENT_PORT = 7424;
 
-/** What a client may do (spec 13 §13.2). */
-export const CLIENT_SCOPES = ['read', 'write', 'search', 'worker', 'admin'] as const;
+/** What a client may do (spec 13 §13.2): its records, the embedding queue, the hub's clients, the fleet, a place in it. */
+export const CLIENT_SCOPES = ['read', 'write', 'search', 'worker', 'admin', 'devices', 'node'] as const;
 export type ClientScope = (typeof CLIENT_SCOPES)[number];
+/**
+ * What `pairing_make` gives a client when no scope is named (design unify-u1-stage3 D1): an app paired by hand is the
+ * owner's own, so it sees the boards, drives them and is a device itself. `POST /v1/pairings` keeps its own default
+ * (read, write, search): a client that makes codes names what it gives.
+ */
+export const PAIRING_SCOPES: readonly ClientScope[] = ['read', 'write', 'search', 'devices', 'node'];
 /** What a client is (spec 13 §13.2): a label, and the default of a pairing code. */
 export const CLIENT_KINDS = ['device', 'service', 'worker', 'browser'] as const;
 /** The kinds of a search. */
@@ -93,6 +99,8 @@ export const ClientSchema = z.looseObject({
   revoked: z.number().optional(),
   /** Live records it made. */
   records: z.number().optional(),
+  /** The device it is in the fleet (spec 13 §13.9), when it is one. */
+  node: z.looseObject({ device_id: z.string(), alias: z.string(), addr: z.number().nullable() }).optional(),
 });
 export type ClientView = z.infer<typeof ClientSchema>;
 
@@ -161,7 +169,7 @@ export const RECORD_OPS = [
       cursor: z.string().optional().describe('the `cursor` of the page before'),
     }),
     output: z.looseObject({ records: z.array(RecordSchema), cursor: z.string().nullable(), more: z.boolean() }),
-    cli: { path: ['records', 'ls'] },
+    cli: { path: ['records', 'ls'], commas: ['kind'] },
   }),
   op({
     name: 'record_get',
@@ -223,7 +231,7 @@ export const RECORD_OPS = [
       wait_s: z.number().int().min(0).max(MAX_WAIT_S).default(0).describe('seconds to wait for a change when there is none (cap 110)'),
     }),
     output: z.looseObject({ changes: z.array(RecordSchema), cursor: z.number(), more: z.boolean(), epoch: z.string() }),
-    cli: { path: ['records', 'changes'] },
+    cli: { path: ['records', 'changes'], commas: ['kind'] },
   }),
   op({
     name: 'record_kinds',
@@ -254,7 +262,7 @@ export const RECORD_OPS = [
       mode: z.enum(['semantic', 'keyword']),
       results: z.array(z.looseObject({ record: RecordSchema, score: z.number(), part: z.string().nullable() })),
     }),
-    cli: { path: ['records', 'search'], positional: ['query'], variadic: true },
+    cli: { path: ['records', 'search'], positional: ['query'], variadic: true, commas: ['kind'] },
   }),
   op({
     name: 'record_retry',
@@ -290,7 +298,7 @@ export const RECORD_OPS = [
     kind: 'query',
     tier: 'read',
     summary:
-      "The hub's clients: every app, script and worker that holds (or held) a token for the client port, with its scopes, the record kinds it reads and writes, when it was last seen, how many live records it made, and `revoked` when its token no longer works. `c_local` is the hub itself (these ops write as it). Never a token: the store keeps only their hashes.",
+      "The hub's clients: every app, script and worker that holds (or held) a token for the client port, with its scopes, the record kinds it reads and writes, when it was last seen, how many live records it made, and `revoked` when its token no longer works; `node` is the device an app is in the fleet (its id and alias). `c_local` is the hub itself (these ops write as it). Never a token: the store keeps only their hashes.",
     input: z.object({}),
     output: z.looseObject({ clients: z.array(ClientSchema) }),
     cli: { path: ['records', 'clients'] },
@@ -301,15 +309,15 @@ export const RECORD_OPS = [
     kind: 'command',
     tier: 'mutate',
     mcp: { idempotent: true },
-    summary: "Rename a client or change what it may do: its scopes (read, write, search, worker, admin) and the record kinds it reads and writes (globs). A field left out stays. Its token stays the same. NOT_FOUND for an unknown id.",
+    summary: "Rename a client or change what it may do: its scopes (read, write, search, worker, admin, devices, node) and the record kinds it reads and writes (globs). A field left out stays. Its token stays the same. `devices` sees and drives the boards; `node` makes the client a device of the fleet, and taking it away takes the device out of the fleet. NOT_FOUND for an unknown id.",
     input: z.object({
       id: clientId,
       name: z.string().min(1).max(120).optional(),
-      scopes: scopes.optional().describe('what it may do: read, write, search, worker, admin'),
+      scopes: scopes.optional().describe('what it may do: read, write, search, worker, admin, devices (see and drive the boards), node (be a device of the fleet)'),
       kinds: kindGlobs.optional().describe('the record kinds it reads and writes; globs (journal.*, *)'),
     }),
     output: ClientSchema,
-    cli: { path: ['records', 'client', 'set'], positional: ['id'] },
+    cli: { path: ['records', 'client', 'set'], positional: ['id'], commas: ['scopes', 'kinds'] },
   }),
   op({
     name: 'client_revoke',
@@ -328,17 +336,17 @@ export const RECORD_OPS = [
     kind: 'command',
     tier: 'mutate',
     summary:
-      "Make a one-time pairing code for a new client of the client port. Answers the code (XXXX-XXXX), when it expires, the hub's URL and the link fractonica://pair?hub=<url>&code=<code> (what a QR code carries). The app, script or worker turns the code into its token with POST <url>/v1/pair { code, name, kind, device }; the token is answered there once and never by an op. Defaults: scopes read, write, search; every kind; 10 minutes. A worker needs scope worker; a script that only logs needs write and its own kinds (sensor.*). The code grants access to the hub's records: show it only to who should pair.",
+      "Make a one-time pairing code for a new client of the client port. Answers the code (XXXX-XXXX), when it expires, the hub's URL and the link fractonica://pair?hub=<url>&code=<code> (what a QR code carries). The app, script or worker turns the code into its token with POST <url>/v1/pair { code, name, kind, device }; the token is answered there once and never by an op. Defaults: scopes read, write, search, devices, node (the owner's own app: it also drives the boards and is a device itself); every kind; 10 minutes. A worker needs scope worker; a script that only logs needs write and its own kinds (sensor.*). The code grants access to the hub's records and boards: show it only to who should pair.",
     input: z.object({
       name: z.string().min(1).max(120).optional().describe('the client\'s name unless it gives one when it pairs'),
       kind: z.enum(CLIENT_KINDS).optional().describe('what it is, unless it says when it pairs (default device)'),
-      scopes: scopes.optional().describe('what it may do (default read, write, search)'),
+      scopes: scopes.optional().describe('what it may do (default read, write, search, devices, node)'),
       kinds: kindGlobs.optional().describe('the record kinds it reads and writes; globs (default *)'),
       ttl_s: z.number().int().min(30).max(30 * 86400).default(600).describe('seconds the code lasts (30 s to 30 days)'),
       hub_url: z.string().min(1).max(512).optional().describe('the base URL to put in the link instead of this hub\'s own (when clients reach it another way)'),
     }),
     output: z.looseObject({ code: z.string(), expires: z.number(), link: z.string(), url: z.string() }),
-    cli: { path: ['records', 'pair'] },
+    cli: { path: ['records', 'pair'], commas: ['scopes', 'kinds'] },
   }),
 ] as const;
 

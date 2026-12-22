@@ -11,9 +11,11 @@ import { type AdvertOptions, createAdvert } from '../lan/advert.ts';
 import { fleetNetId } from '../network.ts';
 import { advertised, hubIdentity } from '../peers/identity.ts';
 import { type BlobFiles, openBlobs } from './blobs.ts';
+import { createFleet, type Fleet } from './fleet.ts';
 import { type FxReader, loadFx } from './fx.ts';
+import { clientNode } from './node.ts';
 import { type ClientPort, startClientPort } from './server.ts';
-import { openStore, type RecordStore, type StoreOptions } from './store.ts';
+import { type Client, openStore, type RecordStore, type StoreOptions } from './store.ts';
 
 /** The Bonjour service the client port answers to: what an app browses for (spec 13 §13.1). */
 export const CLIENT_ADVERT_SERVICE = '_fractonica-hub._tcp';
@@ -59,6 +61,8 @@ export interface Records extends HubPart {
   status(): RecordsStatus;
   /** The base URL clients reach this hub's client port at, or null while it is not listening. */
   url(): string | null;
+  /** The client a device is (an app, design unify-u1-stage3 D5), or null; null too while the store is not open. */
+  clientOf(deviceId: string): Client | null;
 }
 
 export interface RecordsOptions {
@@ -84,6 +88,8 @@ export function createRecords(hub: () => HubContext, run: HubRunOptions, opts: R
   let store: RecordStore | null = null;
   let blobs: BlobFiles | null = null;
   let port: ClientPort | null = null;
+  let fleet: Fleet | null = null;
+  const nodePort = (): number => opts.nodePort?.() ?? run.nodePort;
   let advert: (Advert & { readonly launches: number }) | null = null;
 
   const url = (): string | null => {
@@ -103,7 +109,7 @@ export function createRecords(hub: () => HubContext, run: HubRunOptions, opts: R
       name: id.name,
       net_id: fleetNetId(h.db),
       // The bound ports (a test hub asks for 0).
-      node_port: opts.nodePort?.() ?? run.nodePort,
+      node_port: nodePort(),
       node_http_port: h.ota?.httpPort?.() ?? run.nodeHttpPort,
     };
   };
@@ -116,6 +122,7 @@ export function createRecords(hub: () => HubContext, run: HubRunOptions, opts: R
         publicUrl: () => url() ?? `http://localhost:${clientPortOf(run)}`,
         hub: () => ({ name: hubIdentity(hub().db).name, version: HUB_VERSION }),
         network,
+        device: (id) => clientNode(hub(), id),
         ...opts.store,
       });
       blobs = openBlobs(dir);
@@ -126,10 +133,13 @@ export function createRecords(hub: () => HubContext, run: HubRunOptions, opts: R
       log('records_failed', { message: error });
       return;
     }
+    // Without the port too: a client revoked on this machine is no device from then on.
+    fleet = createFleet(hub, store, run, nodePort);
     try {
       port = await startClientPort(store, blobs, {
         host: run.nodeHost,
         port: clientPortOf(run),
+        fleet,
         onError: (e) => log('client_port_error', { message: (e as Error)?.message ?? String(e) }),
       });
     } catch (e) {
@@ -157,6 +167,7 @@ export function createRecords(hub: () => HubContext, run: HubRunOptions, opts: R
     const p = port;
     port = null;
     await p?.close().catch(() => undefined);
+    fleet = null;
     const s = store;
     store = null;
     blobs = null;
@@ -206,6 +217,7 @@ export function createRecords(hub: () => HubContext, run: HubRunOptions, opts: R
     },
     status,
     url,
+    clientOf: (id) => store?.clientOfNode(id) ?? null,
     warnings: () => [
       ...(state === 'failed' ? [`the record store could not be opened (${error}): records, clients and the client port are unavailable`] : []),
       ...(listenError ? [`the client port ${clientPortOf(run)} could not be bound (${listenError}): no app or worker can reach this hub's records`] : []),

@@ -4,13 +4,9 @@
 // the return to a hub above when it answers again, a list that names the current hub kept at once, a list on trial
 // reverted, a stale rev refused, and the identity file's three keys. The timings are shortened; the rules are
 // fr/net/hub_plan.hpp's (hub_plan_test.cpp), here with sockets and the wall clock.
-#include <arpa/inet.h>
-#include <fcntl.h>
-#include <netinet/in.h>
 #include <poll.h>
-#include <sys/socket.h>
-#include <unistd.h>
 
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -20,6 +16,7 @@
 #include "fr/posix/core.hpp"
 #include "fr/posix/links.hpp"
 #include "fr/posix/store.hpp"
+#include "tests/mini_hub.hpp"
 #include "tests/net_fakes.hpp"
 
 namespace {
@@ -27,116 +24,7 @@ namespace {
 using fr::TimeUs;
 using fr::net::HubList;
 using fr::net::LinkKind;
-namespace wire = fr::wire;
-namespace proto = fr::proto;
-
-/** A hub as far as a node's TCP link needs one: it accepts, WELCOMEs each HELLO and sends a HEARTBEAT every 200 ms. */
-class MiniHub
-{
-public:
-    MiniHub(uint16_t node_addr, uint16_t net, uint16_t epoch) : sim_(node_addr, net) { sim_.epoch = epoch; }
-    ~MiniHub() { stop(); }
-
-    bool start(uint16_t port = 0)
-    {
-        lfd_ = ::socket(AF_INET, SOCK_STREAM, 0);
-        const int one = 1;
-        ::setsockopt(lfd_, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-        sockaddr_in a{};
-        a.sin_family = AF_INET;
-        a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        a.sin_port = htons(port);
-        if (::bind(lfd_, reinterpret_cast<sockaddr *>(&a), sizeof(a)) != 0 || ::listen(lfd_, 8) != 0) {
-            ::close(lfd_);
-            lfd_ = -1;
-            return false;
-        }
-        socklen_t len = sizeof(a);
-        ::getsockname(lfd_, reinterpret_cast<sockaddr *>(&a), &len);
-        port_ = ntohs(a.sin_port);
-        ::fcntl(lfd_, F_SETFL, ::fcntl(lfd_, F_GETFL, 0) | O_NONBLOCK);
-        return true;
-    }
-    /** The hub goes away: its listener and every connection close. */
-    void stop()
-    {
-        for (const int fd : conns_) {
-            ::close(fd);
-        }
-        conns_.clear();
-        if (lfd_ >= 0) {
-            ::close(lfd_);
-            lfd_ = -1;
-        }
-    }
-    uint16_t port() const { return port_; }
-    std::string name() const { return "127.0.0.1:" + std::to_string(port_); }
-    /** Connections accepted so far, and HELLOs answered. */
-    int accepted = 0;
-    int welcomed = 0;
-    /** false: it accepts connections and says nothing (a hub that does not take the board). */
-    bool welcomes = true;
-
-    void poll(TimeUs now)
-    {
-        if (lfd_ < 0) {
-            return;
-        }
-        for (;;) {
-            const int fd = ::accept(lfd_, nullptr, nullptr);
-            if (fd < 0) {
-                break;
-            }
-            ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
-            conns_.push_back(fd);
-            ++accepted;
-        }
-        for (size_t i = 0; i < conns_.size();) {
-            uint8_t buf[2048];
-            const ssize_t n = ::recv(conns_[i], buf, sizeof(buf), 0);
-            if (n == 0) {
-                ::close(conns_[i]);
-                conns_.erase(conns_.begin() + static_cast<long>(i));
-                continue;
-            }
-            // One frame per read is enough here: the node's HELLO, then its heartbeats and events, which get no answer.
-            if (n > 2 && welcomes) {
-                const size_t len = buf[0] | static_cast<size_t>(buf[1]) << 8;
-                const auto h = wire::unpack_header({buf + 2, std::min<size_t>(len, static_cast<size_t>(n) - 2)});
-                if (h && h->cls == wire::kClsPresence && h->kind == proto::kKindPresenceHello) {
-                    send(conns_[i], sim_.welcome());
-                    ++welcomed;
-                }
-            }
-            ++i;
-        }
-        if (welcomes && now - beat_at_ >= 200'000) {
-            beat_at_ = now;
-            for (const int fd : conns_) {
-                send(fd, sim_.heartbeat());
-            }
-        }
-    }
-
-private:
-    static void send(int fd, const std::vector<uint8_t> &env)
-    {
-        std::vector<uint8_t> frame{static_cast<uint8_t>(env.size()), static_cast<uint8_t>(env.size() >> 8)};
-        frame.insert(frame.end(), env.begin(), env.end());
-#ifdef MSG_NOSIGNAL
-        const int flags = MSG_NOSIGNAL;
-#else
-        const int flags = 0;
-#endif
-        static_cast<void>(::send(fd, frame.data(), frame.size(), flags));
-    }
-
-    frt::HubSim sim_;
-    int lfd_ = -1;
-    uint16_t port_ = 0;
-    std::vector<int> conns_;
-    TimeUs beat_at_ = 0;
-};
+using frt::MiniHub;
 
 HubList list_of(uint32_t rev, std::initializer_list<std::string> hosts)
 {
@@ -151,7 +39,7 @@ HubList list_of(uint32_t rev, std::initializer_list<std::string> hosts)
 
 /** A node's links on PosixCore with the real Net, and the two hubs it may use. */
 struct Rig {
-    Rig() : a(0x0005, 0x00AB, 7), b(0x0005, 0x00AB, 7), net(core, host, frt::test_config())
+    explicit Rig(const std::string &host_name = "127.0.0.1") : a(0x0005, 0x00AB, 7), b(0x0005, 0x00AB, 7), net(core, host, frt::test_config())
     {
         signal(SIGPIPE, SIG_IGN);
         a.start();
@@ -161,13 +49,14 @@ struct Rig {
         t.backoff_max_us = 80'000;
         t.stable_us = 200'000;
         t.connect_timeout_us = 300'000;
+        t.resolve_timeout_us = 400'000;
         t.hubs.giveup_us = 400'000;
         t.hubs.welcome_wait_us = 250'000;
         t.hubs.probe_period_us = 400'000;
         t.hubs.probe_confirm_us = 150'000;
         t.hubs.probe_period_max_us = 800'000;
         t.hubs.trial_us = 1'200'000;
-        tcp = std::make_unique<fr::posix::TcpLink>(core, "127.0.0.1", a.port(), t);
+        tcp = std::make_unique<fr::posix::TcpLink>(core, host_name, a.port(), t);
         tcp->bind(net, &udp);
         tcp->rx = [this](std::span<const uint8_t> env) { net.receive(LinkKind::tcp, env); };
         tcp->log = [this](const std::string &line) { log.push_back(line); };
@@ -259,6 +148,51 @@ TEST(posix_links_without_a_list_keep_to_the_one_hub)
     REQUIRE(r.a.start(r.a.port()));
     REQUIRE(r.run(2000, [&r] { return r.session(); }));
     CHECK_EQ(r.b.accepted, 0);
+}
+
+TEST(posix_links_look_a_name_up_beside_the_loop)
+{
+    // Design unify-u1-stage3 D8: the lookup has a thread of its own, so a turn of the loop never waits for it.
+    Rig r("localhost");
+    const TimeUs t0 = r.core.now();
+    r.tcp->poll();
+    CHECK(r.core.now() - t0 < 100'000);
+    CHECK_EQ(r.tcp->fd(), -1);  // no socket until the answer is there
+    REQUIRE(r.run(3000, [&r] { return r.session(); }));
+    CHECK(r.said("hub: TCP up to localhost (127.0.0.1:"));
+    CHECK_EQ(r.a.accepted, 1);
+}
+
+TEST(posix_links_use_the_stored_address_when_the_name_has_no_answer)
+{
+    // A .local name (mDNS): some networks' DNS answers any other. It takes seconds to fail, longer than the 0.4 s here.
+    {
+        Rig r("no-such-hub.local");
+        r.tcp->set_fallback("127.0.0.1");
+        REQUIRE(r.run(3000, [&r] { return r.session(); }));
+        CHECK(r.said("cannot resolve no-such-hub.local; trying 127.0.0.1"));
+    }
+    {
+        // A list's entry has its own (fr.node.hubs_set's `ip`), and the port is the entry's.
+        Rig r;
+        HubList l = list_of(1, {"no-such-hub.local:" + std::to_string(r.b.port())});
+        std::snprintf(l.hubs[0].ip, sizeof(l.hubs[0].ip), "127.0.0.1");
+        r.tcp->set_hubs(l);
+        REQUIRE(r.run(3000, [&r] { return r.session(); }));
+        CHECK_EQ(r.b.welcomed, 1);
+        CHECK_EQ(r.a.accepted, 0);
+    }
+    {
+        // Neither: the attempts go on, and holding the link while a lookup runs leaves nothing behind.
+        Rig r("no-such-hub.local");
+        r.run(1000);
+        CHECK(!r.session());
+        CHECK(r.said("cannot resolve no-such-hub.local"));
+        r.tcp->hold(true);
+        r.run(300);
+        CHECK_EQ(r.tcp->fd(), -1);
+        CHECK_EQ(r.a.accepted, 0);
+    }
 }
 
 TEST(posix_links_fail_over_down_the_list_and_return)

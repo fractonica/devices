@@ -176,6 +176,7 @@ export const REGISTRY_OPS = [
     target: 'fleet',
     kind: 'query',
     tier: 'read',
+    lan: 'devices',
     mcp: { alwaysLoad: true },
     summary:
       'Registered devices (provisioned, and seen-only ones with provisioned=false and addr=null) with alias, addr, profile, chip, tags, presence and USB port, at most 100. Example: selector "tag:poc,online".',
@@ -190,10 +191,16 @@ export const REGISTRY_OPS = [
     target: 'device',
     kind: 'query',
     tier: 'read',
+    lan: 'devices',
     summary:
       'One device: its registry row, presence, USB port, what this hub run knows of its link (router: links, clock offset, last heartbeat, property mirror; null before its first HELLO) and the record of its last fr_ident write (never the Wi-Fi password).',
     input: z.object({ device: deviceSel }),
-    output: DeviceViewSchema.extend({ provision: z.record(z.string(), z.unknown()).nullable(), router: DeviceLinkInfoSchema.nullable() }),
+    output: DeviceViewSchema.extend({
+      provision: z.record(z.string(), z.unknown()).nullable(),
+      router: DeviceLinkInfoSchema.nullable(),
+      // An app that is a device (design unify-u1-stage3 D5): the client it is; null for a board. Absent from a hub before stage 3.
+      client: z.looseObject({ id: z.string(), name: z.string(), last_seen: z.number().nullable() }).nullable().optional(),
+    }),
     cli: { path: ['devices', 'get'], positional: ['device'] },
   }),
   op({
@@ -201,6 +208,7 @@ export const REGISTRY_OPS = [
     target: 'device',
     kind: 'command',
     tier: 'mutate',
+    lan: 'devices',
     mcp: { idempotent: true },
     summary:
       'Rename a device and/or edit its tags. A new alias (RFC 1123 label, at most 31 characters, unique) bumps alias_rev and is pushed to the device if it is online (otherwise on its next HELLO). Example: --alias pad-red-1 --tag +poc,-old.',
@@ -276,6 +284,7 @@ export const MULTI_HUB_OPS = [
     target: 'device',
     kind: 'command',
     tier: 'mutate',
+    lan: 'admin',
     mcp: { idempotent: true },
     summary:
       'Set the ordered list of hubs a board connects to (one network, several hubs): the first is its default hub; when the hub it is on goes away it moves down the list within about 10 to 15 s, and it returns by itself once a hub above answers again (it looks about once a minute). The list goes to the board over the air (fr.node.hubs_set with the next rev) and into the registry. A list that names the hub the board is on is kept at once; any other is on trial, and the board returns to the list it had unless one of its hubs takes it within 60 s. Every hub of the list needs the board\'s row: the hubs of one network hold it by themselves. --none takes the list away: the board uses the hub it was provisioned with. DEVICE_OFFLINE without a session; CAPABILITY_UNSUPPORTED for firmware without fr.node 1.1. Example: --hub lab-hub.local --hub home-hub.local/192.168.1.30.',
@@ -296,6 +305,7 @@ export const MULTI_HUB_OPS = [
     target: 'device',
     kind: 'query',
     tier: 'read',
+    lan: 'devices',
     summary:
       'Ask a board for its hub list (fr.node.hubs_get): the hubs in priority order, the list\'s rev, the index of the hub its session is with and whether the list is still on trial. The registry row is brought in line with what the board holds (another hub of its network may have set it). device_get shows the registry\'s copy without asking the board. DEVICE_OFFLINE without a session; CAPABILITY_UNSUPPORTED for firmware without fr.node 1.1.',
     input: z.object({ device: deviceSel }),
@@ -416,6 +426,7 @@ export const INVENTORY_OPS = [
     target: 'device',
     kind: 'query',
     tier: 'read',
+    lan: 'devices',
     summary:
       "The capability catalog the hub runs (catalog_hash, each capability's commands, events and properties); with device, also that device's instances (port, capability, version, traits, driver), as the router knows them this run, else from its build's manifest. Example: device pad-c6.",
     input: z.object({ device: deviceSel.optional() }),

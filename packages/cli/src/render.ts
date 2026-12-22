@@ -98,7 +98,7 @@ function renderOta(data: unknown): string | null {
   if (!rows) {
     return null;
   }
-  const d = data as { dry_run?: unknown; job?: unknown; builds?: unknown; summary?: unknown; counts?: unknown; expect?: unknown };
+  const d = data as { dry_run?: unknown; job?: unknown; builds?: unknown; summary?: unknown; counts?: unknown; expect?: unknown; left_out?: unknown };
   const lines: string[] = [];
   const e = d.expect as { log?: string; event?: string; timeout_s?: number } | null | undefined;
   const expectWhat = e && typeof e === 'object' ? `${e.log !== undefined ? `log ${JSON.stringify(e.log)}` : `event ${e.event}`} within ${e.timeout_s}s` : null;
@@ -130,6 +130,9 @@ function renderOta(data: unknown): string | null {
     if (counts.length) {
       lines.push(counts.map(([k, n]) => `${String(n)} ${k}`).join(', '));
     }
+  }
+  for (const l of Array.isArray(d.left_out) ? (d.left_out as Row[]) : []) {
+    lines.push(`left out: ${String(l.message)}`); // no board: an app, a program on a computer
   }
   if (d.dry_run !== true && expectWhat) {
     lines.push(`expected ${expectWhat}`); // what the EXPECT column answers (a deploy result)

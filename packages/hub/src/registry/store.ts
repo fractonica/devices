@@ -73,6 +73,8 @@ export interface ProvisionRecord {
   for_hub?: string;
   /** Set on the hub a board was enrolled on (device_enroll): another hub wrote the fr_ident this record describes. */
   enrolled?: true;
+  /** An app enrolled over the client port (design unify-u1-stage3 D5): its client's id (`c_…`) on this hub. */
+  client?: string;
   /**
    * Design multi-hub-m1: the other hubs of the network this hub gave the row to (device_share, or a `for_hub`
    * provisioning for a hub of the same network), by their API as called.
@@ -84,6 +86,11 @@ export interface ProvisionRecord {
 export const TAG_NEW = 'new';
 /** The tag a row keeps on the hub that flashed its board for another hub (markMovedAway), until it is provisioned here again. */
 export const TAG_MOVED = 'moved';
+/**
+ * The tag of a device that is an app (design unify-u1-stage3 D5). It crosses to the network's other hubs with the row,
+ * where the provision record does not: there it tells a phone paired with both hubs from a board.
+ */
+export const TAG_APP = 'app';
 
 interface Row {
   device_id: string;
@@ -481,12 +488,13 @@ function tagsWith(r: Row, edit: { add?: string; remove?: string }): string {
 /**
  * After fr_ident was written: the row is provisioned, and the record says what was written where. A row that was
  * marked moved to another hub (markMovedAway) is this hub's again, so its `moved` tag goes. `tagNew` (device_enroll)
- * adds the tag `new` when the row was not provisioned before.
+ * adds the tag `new` when the row was not provisioned before; `tagApp` (an app enrolled over the client port) the tag
+ * `app` instead: the pairing code was the owner's consent.
  */
-export function markIdentWritten(db: Db, deviceId: string, rec: ProvisionRecord, opts: { tagNew?: boolean; keepHubs?: boolean } = {}): Device {
+export function markIdentWritten(db: Db, deviceId: string, rec: ProvisionRecord, opts: { tagNew?: boolean; tagApp?: boolean; keepHubs?: boolean } = {}): Device {
   db.transaction(() => {
     const r = mustRow(db, deviceId);
-    const tags = tagsWith(r, { remove: TAG_MOVED, ...(opts.tagNew && r.provisioned === 0 ? { add: TAG_NEW } : {}) });
+    const tags = tagsWith(r, { remove: TAG_MOVED, ...(opts.tagApp ? { add: TAG_APP } : opts.tagNew && r.provisioned === 0 ? { add: TAG_NEW } : {}) });
     // A flash writes a new prov_ts, and the board then drops the hub list it held (06 §6.3): the registry's copy goes
     // with it. `keepHubs`: nothing was flashed (device_adopt, a row shared by another hub of the network).
     db.prepare(
@@ -588,6 +596,16 @@ export function markMovedAway(db: Db, deviceId: string, rec: ProvisionRecord & {
     ).run(JSON.stringify(rec), rec.fw_id, rec.profile, rec.board, tagsWith(r, { add: TAG_MOVED }), deviceId);
   })();
   return moved ? toDevice(mustRow(db, deviceId)) : null;
+}
+
+/**
+ * The device an app was is none any more (its client was revoked or lost the scope `node`; design unify-u1-stage3 D5):
+ * the row stays with its address and alias, not provisioned, like a board's whose fr_ident write never finished, so no
+ * app, selector of presence or DIRECTORY counts it, and the same app paired again is the same device. False when it was
+ * not provisioned.
+ */
+export function markAppLeft(db: Db, deviceId: string): boolean {
+  return db.prepare('UPDATE devices SET provisioned = 0 WHERE device_id = ? AND provisioned = 1').run(deviceId).changes > 0;
 }
 
 /**

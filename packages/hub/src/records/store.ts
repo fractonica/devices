@@ -8,6 +8,7 @@ import { EventEmitter } from 'node:events';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { CLIENT_SCOPES, type ClientScope } from '@fractonica/protocol';
 import Database from 'better-sqlite3';
 
 import type { FxReader } from './fx.ts';
@@ -42,8 +43,8 @@ import {
   vectorOf,
 } from './util.ts';
 
-export const SCOPES = ['read', 'write', 'search', 'worker', 'admin'] as const;
-export type Scope = (typeof SCOPES)[number];
+export const SCOPES = CLIENT_SCOPES;
+export type Scope = ClientScope;
 export const CLIENT_KINDS = ['device', 'service', 'worker', 'browser'] as const;
 export type ClientKind = (typeof CLIENT_KINDS)[number];
 /** The sizes a vector is served at (Matryoshka truncations of the model's 768). */
@@ -62,7 +63,7 @@ CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS clients (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, platform TEXT, device TEXT,
   scopes TEXT NOT NULL, kinds TEXT NOT NULL, token_hash TEXT UNIQUE, created REAL NOT NULL, last_seen REAL,
-  revoked REAL);
+  revoked REAL, node TEXT);
 CREATE TABLE IF NOT EXISTS pairings (
   code_hash TEXT PRIMARY KEY, name TEXT, kind TEXT, scopes TEXT NOT NULL, kinds TEXT NOT NULL,
   created REAL NOT NULL, expires REAL NOT NULL, setup INTEGER NOT NULL DEFAULT 0);
@@ -100,6 +101,15 @@ export interface Client {
   lastSeen: number | null;
   /** When it was revoked; absent while it is not. */
   revoked?: number;
+  /** The device it is in the fleet (spec 13 §13.10); absent while it is none. */
+  node?: ClientNode;
+}
+
+/** A client's device as its hub's registry has it now. */
+export interface ClientNode {
+  device_id: string;
+  alias: string;
+  addr: number | null;
 }
 
 /** The identity of this store: made once, kept through an import of the journal hub's data (design unify-u1 D13). */
@@ -130,6 +140,8 @@ export interface StoreOptions {
   publicUrl?: () => string;
   /** The hub's name and version, for `GET /v1`. */
   hub?: () => { name: string; version: string };
+  /** The fleet's row of a client's device (`clients.node`), or null when it is no device of the fleet now. */
+  device?: (deviceId: string) => ClientNode | null;
   /** What `GET /v1` says about the device network this store's hub is in (spec 13 §13.1). */
   network?: () => Record<string, unknown>;
 }
@@ -168,6 +180,7 @@ interface ClientRow {
   created: number;
   last_seen: number | null;
   revoked: number | null;
+  node: string | null;
 }
 
 interface RecordRow {
@@ -235,6 +248,10 @@ export function openStore(dir: string, opts: StoreOptions) {
   db.pragma('journal_mode = WAL');
   db.pragma('busy_timeout = 5000');
   db.exec(SCHEMA);
+  // A store from before stage 3 of UNIFY-1 has no `clients.node`.
+  if (!(db.prepare('PRAGMA table_info(clients)').all() as { name: string }[]).some((c) => c.name === 'node')) {
+    db.exec('ALTER TABLE clients ADD COLUMN node TEXT');
+  }
   /**
    * 'change', 'vector', 'worker', 'model', 'clients', 'job'; 'revoked' and 'rights' with a client's id (its token
    * stopped working, its scopes or kinds changed); and 'closing' when the store shuts.
@@ -346,17 +363,21 @@ export function openStore(dir: string, opts: StoreOptions) {
   };
 
   // ---- clients ------------------------------------------------------------------------------------------------------
-  const clientOut = (row: ClientRow): Client => ({
-    id: row.id,
-    name: row.name,
-    kind: row.kind,
-    platform: row.platform ?? null,
-    scopes: J<Scope[]>(row.scopes, []),
-    kinds: J<string[]>(row.kinds, ['*']),
-    created: row.created,
-    lastSeen: row.last_seen ?? null,
-    ...(row.revoked ? { revoked: row.revoked } : {}),
-  });
+  const clientOut = (row: ClientRow): Client => {
+    const node = row.node ? (opts.device?.(row.node) ?? null) : null;
+    return {
+      id: row.id,
+      name: row.name,
+      kind: row.kind,
+      platform: row.platform ?? null,
+      scopes: J<Scope[]>(row.scopes, []),
+      kinds: J<string[]>(row.kinds, ['*']),
+      created: row.created,
+      lastSeen: row.last_seen ?? null,
+      ...(row.revoked ? { revoked: row.revoked } : {}),
+      ...(node ? { node } : {}),
+    };
+  };
   const clientRow = (id: string) => q('SELECT * FROM clients WHERE id = ?').get(id) as ClientRow | undefined;
   /** id -> when last_seen was last written. */
   const seen = new Map<string, number>();
@@ -431,6 +452,8 @@ export function openStore(dir: string, opts: StoreOptions) {
     return clientOut(row);
   }
   local();
+  // Every scope there is: a store from before a scope was added lists the ones of its time.
+  q('UPDATE clients SET scopes = ? WHERE id = ?').run(JSON.stringify(SCOPES), LOCAL_CLIENT_ID);
 
   function listClients(): (Client & { records: number })[] {
     const counts = new Map((q('SELECT source, count(*) n FROM records WHERE deleted = 0 GROUP BY source').all() as { source: string; n: number }[]).map((r) => [r.source, r.n]));
@@ -471,6 +494,19 @@ export function openStore(dir: string, opts: StoreOptions) {
     events.emit('clients');
     events.emit('revoked', id);
     return getClient(id)!;
+  }
+  /** The device a client is (its id), whatever the fleet says of it; null when it is none. */
+  const nodeOf = (id: string): string | null => clientRow(id)?.node ?? null;
+  /** The client with a working token that is this device, or null. */
+  function clientOfNode(deviceId: string): Client | null {
+    const row = q('SELECT * FROM clients WHERE node = ? AND revoked IS NULL').get(deviceId) as ClientRow | undefined;
+    return row ? clientOut(row) : null;
+  }
+  /** Notes which device a client is; null: none any more. Only records/node.ts, which enrols and releases it. */
+  function setNode(id: string, deviceId: string | null): void {
+    if (q('UPDATE clients SET node = ? WHERE id = ? AND node IS NOT ?').run(deviceId, id, deviceId).changes) {
+      events.emit('clients');
+    }
   }
   /** Makes a client and its token at once (tests; a script that cannot redeem a code). The token is answered once. */
   function createClient(c: { name?: string; kind?: ClientKind; platform?: string | null; device?: string | null; scopes?: readonly Scope[]; kinds?: readonly string[] }): { client: Client; token: string } {
@@ -1607,6 +1643,9 @@ export function openStore(dir: string, opts: StoreOptions) {
     getClient,
     patchClient,
     revokeClient,
+    nodeOf,
+    clientOfNode,
+    setNode,
     createClient,
     createPairing,
     createDelegatedPairing,

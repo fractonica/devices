@@ -11,7 +11,7 @@ namespace fr::posix {
 
 namespace {
 
-std::atomic<bool> g_stop{false};
+std::atomic<bool> g_stop{false};  // a signal's (run() alone installs the handlers)
 
 extern "C" void on_signal(int)
 {
@@ -51,16 +51,31 @@ void Runner::turn(int timeout_ms)
     }
 }
 
+void Runner::leave(uint8_t bye_reason)
+{
+    const bool said = net_.hub_link();
+    net_.bye(bye_reason);
+    const TimeUs until = core_.now() + (said ? 200'000 : 0);
+    while (core_.now() < until) {
+        core_.run_ready();
+        turn(10);
+    }
+}
+
 int Runner::run()
 {
     struct sigaction sa {};
     sa.sa_handler = on_signal;
-    ::sigemptyset(&sa.sa_mask);
+    sigemptyset(&sa.sa_mask);  // a macro on Darwin: no `::`
     ::sigaction(SIGTERM, &sa, nullptr);
     ::sigaction(SIGINT, &sa, nullptr);
     ::signal(SIGPIPE, SIG_IGN);
+    return loop();
+}
 
-    while (!g_stop.load()) {
+int Runner::loop()
+{
+    while (!g_stop.load() && !stop_.load()) {
         tcp_.poll();
         core_.run_ready();
         while (worker_.run_one()) {
@@ -71,26 +86,14 @@ int Runner::run()
             core_.run_ready();
         }
         if (device_.restart_requested()) {
-            // The BYE first (reboot, or what asked for the restart), given a moment to leave.
-            net_.bye(device_.restart_bye());
-            const TimeUs until = core_.now() + 200'000;
-            while (core_.now() < until) {
-                core_.run_ready();
-                turn(10);
-            }
+            leave(device_.restart_bye());  // reboot, or what asked for the restart
             return kExitRestart;
         }
         const TimeUs now = core_.now();
         const TimeUs next = std::min({core_.next_deadline(), tcp_.next_deadline(), now + max_wait_us});
         turn(static_cast<int>(std::max<TimeUs>(0, (next - now + 999) / 1000)));
     }
-    // A clean stop: BYE shutdown on every session, given a moment to leave.
-    net_.bye(net::kByeShutdown);
-    const TimeUs until = core_.now() + 200'000;
-    while (core_.now() < until) {
-        core_.run_ready();
-        turn(10);
-    }
+    leave(bye_.load());  // shutdown unless request_stop() said another
     return 0;
 }
 

@@ -45,6 +45,12 @@ read [plugin/AGENTS.md](plugin/AGENTS.md).
    An op reaches a hub through one point, `POST /api/v1/op/<name>` (`packages/hub/src/http.ts`), which asks
    `peers/passing.ts` where it runs: do not call a handler past it for a client. Do not change an existing op's input
    to add a feature: `REGISTRY_INPUTS_HASH` and the protocol tests' checkpoints pin them.
+   **It also says who on the network may call it** (`lan`, design unify-u1-stage3 D3): `devices`, `admin`, or nothing,
+   which is nobody and the default. Leave it out for an op whose input or answer names a path of the hub's disk, a USB
+   port, the build tools, the network or a record. Add the op to its list in `packages/protocol/test/protocol-lan.test.ts`;
+   `fr gen` writes the table (`docs/spec/13a-lan-ops.md`). What a client may send *inside* `command_send` and
+   `message_send` is a second table, `packages/protocol/src/lan.ts`: a new command that erases, reboots or rewires a
+   board belongs in it.
 
 9. **The registry is one across the hubs of a network** (design multi-hub-m2 §5, §16; `packages/hub/src/registry/sync.ts`).
    A write to `devices` replicates by itself: nothing has to call anything, the scan finds it. A new column of
@@ -71,7 +77,10 @@ read [plugin/AGENTS.md](plugin/AGENTS.md).
    kinds, whose record it is) are checked in `store.ts`: a new route or op calls the store's functions with a client
    (the ops with `store.local()`), never its tables. A token is answered once, to the client that redeems a pairing
    code: never store one (the store keeps its hash), log one, answer one from an op or put one in an event; record
-   text stays out of events and logs too. The client port serves `/v1` and nothing else. `record_import` only reads
+   text stays out of events and logs too. The client port serves `/v1` and nothing else.
+   What a client may do to the fleet is decided in one place, `records/fleet.ts`, which then calls `runOp` like the
+   loopback API: never open a second way from the client port to a handler. A client that is a device
+   (`records/node.ts`) never gets a board's row. `record_import` only reads
    its source; never point a test at a real journal folder (the suites build their own).
    A record's canonical JSON, its hash and the last-writer rule are pinned by `schema/vectors/records.json`, which
    `fr gen` writes from `packages/codegen/src/emit/records.ts`: that reference and `records/record.ts` share no code
@@ -178,6 +187,7 @@ node tools/dash-shoot.mjs --url "$(cat /tmp/hub.url)" --out <dir> /=hub /devices
 |---|---|
 | `schema/` | `protocol.yaml`, `registry.yaml`, `capabilities/*.cap.yaml`; `vectors/` generated |
 | `hardware/` | `boards/`, `drivers/`, `parts/`, `wiring/`; `bench/bench.example.yaml` |
+| `Package.swift` | the node runtime for iOS and macOS programs, over `firmware/components/fr_embed` and `fr_posix` (design unify-u1-stage3 D8): its source list follows `fractonica-posix.cmake` |
 | `firmware/` | `apps/` (node, gateway, hwprobe), `components/fr_*`, `profiles/`, `partitions/`, `config/`, `test/host/` |
 | `packages/protocol` | ops registry, frames, generated types; `packages/codegen`: the YAML → C++/TS/vectors generator |
 | `packages/hub` | the daemon (serial, links, registry, jobs, OTA, bench modules: camera, audio, CSI, scale, power, fixture; `src/app-host`: the apps a hub runs, through a runner, systemd's units or the hub's own child processes, design apps-a2; `src/peers`: the link between the hubs of one network, the ops, jobs, files and firmware it passes on, the registry it replicates, and the events and live streams it relays, design multi-hub-m2; `src/records`: the record store, the client port (7424) with its tokens and pairing, the embedding worker's queue, search, and the import of the journal hub's data, design unify-u1, spec 12 and 13) |

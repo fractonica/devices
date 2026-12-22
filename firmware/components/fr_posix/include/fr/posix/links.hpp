@@ -1,7 +1,9 @@
 // The hub links of a POSIX node (spec 05 §5.12.1-2, design uno-q-host §2.5 step 2): TCP `len u16 LE | envelope`,
 // node-initiated, and one UDP datagram per envelope to the same host and port. The hub's name is resolved with
 // getaddrinfo (on the UNO Q systemd-resolved answers `<mac>.local` names over mDNS), at every connect attempt, so a
-// hub that moved is found again. Connects are non-blocking with hub_link.cpp's timing: a 3 s connect timeout, a
+// hub that moved is found again. That lookup runs on a thread of its own: a name nobody answers for would hold the
+// node's one thread for seconds, its timers and a stop with it (design unify-u1-stage3 D8). A name that has no answer
+// in resolve_timeout_us falls back to the hub's stored IPv4, as on an ESP32. Connects are non-blocking with hub_link.cpp's timing: a 3 s connect timeout, a
 // backoff from 0.25 s doubling to 5 s, back to 0.25 s after a connection that lasted 10 s. Sends never block the core:
 // what the socket does not take waits in an 8 KB buffer (hub_link.cpp's TX ring) and goes when it is writable; a frame
 // that does not fit is dropped (busy), as on target.
@@ -41,6 +43,8 @@ public:
         TimeUs backoff_max_us = 5'000'000;
         TimeUs stable_us = 10'000'000;
         TimeUs connect_timeout_us = 3'000'000;
+        /** How long a name may take to resolve before the stored IPv4 is used, or the attempt has failed. */
+        TimeUs resolve_timeout_us = 4'000'000;
         /** The hub list's timing (failover, failback, trial). */
         net::HubTiming hubs{};
     };
@@ -59,6 +63,9 @@ public:
     void hold(bool on) override;
     size_t queued() const override { return tx_.size(); }
     uint32_t far_end() const override { return far_; }
+
+    /** Where the node's own `hub` is when its name does not resolve (a dotted IPv4; empty: nowhere). */
+    void set_fallback(std::string ip) { fallback_ip_ = std::move(ip); }
 
     // ---- the hub list (design multi-hub-m1) ----
 
@@ -93,7 +100,7 @@ public:
     TimeUs next_deadline() const;
 
 private:
-    enum class State : uint8_t { idle, connecting, up };
+    enum class State : uint8_t { idle, resolving, connecting, up };
     /** Why a connection ends, for the plan: the hub's doing, or the node's own move to another hub. */
     enum class End : uint8_t { hub, moving };
     /** A probe's thread and this link share it: the thread only writes `result`. */
@@ -101,13 +108,22 @@ private:
         std::atomic<int> result{0};  // 0: running, 1: the hub accepted a connection, 2: it did not
     };
 
+    /** A lookup's thread and this link share it: the thread writes `to`, then `result`, and nothing after. */
+    struct Lookup {
+        std::atomic<int> result{0};  // 0: running, 1: `to` is the hub, 2: the name does not resolve
+        sockaddr_in to{};
+    };
+
     void start_connect();
+    /** The lookup's answer, or its time is up: connects, or counts the attempt as failed. */
+    void looked_up();
+    void connect_to(const sockaddr_in &to);
     void connected();
     void close(const char *why, End end = End::hub);
     /** An attempt at the plan's target got no session; true when the plan moved on (the next hub is tried at once). */
     void attempt_failed();
-    /** The host and port of the hub the plan names; false for the advert step (no lookup here). */
-    bool target(std::string &host, uint16_t &port) const;
+    /** The host, port and fallback IPv4 of the hub the plan names; false for the advert step (no lookup here). */
+    bool target(std::string &host, uint16_t &port, std::string &ip) const;
     void split(const char *entry, std::string &host, uint16_t &port) const;
     void welcomed();
     void take_list();
@@ -127,6 +143,7 @@ private:
     PosixCore &core_;
     std::string host_;
     uint16_t port_;
+    std::string fallback_ip_;
     Timing timing_;
     net::Net *net_ = nullptr;
     UdpLink *udp_ = nullptr;
@@ -136,6 +153,8 @@ private:
     TimeUs retry_at_ = 0;
     TimeUs backoff_us_;
     TimeUs connect_deadline_ = kNever;
+    std::shared_ptr<Lookup> lookup_;  // state resolving
+    TimeUs lookup_deadline_ = kNever;
     TimeUs up_since_ = 0;
     std::vector<uint8_t> tx_;
     std::vector<uint8_t> rx_;
@@ -148,6 +167,8 @@ private:
     TimeUs next_list_at_ = kNever;
     bool session_ = false;      // this connection got a WELCOME
     std::string connecting_to_; // the host of the connection (attempt), for the log
+    uint16_t connecting_port_ = 0;
+    std::string connecting_ip_; // its fallback
     std::string far_host_;      // where the last connection went ...
     uint32_t far_ = 0;          // ... counted up when the next one goes elsewhere
     std::shared_ptr<Probe> probe_;

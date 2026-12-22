@@ -301,7 +301,7 @@ describe('clients: an op makes the code, the client port gives the token', () =>
     expect(row).toMatchObject({ name: 'Bench logger', kind: 'service', scopes: ['read', 'write'], kinds: ['sensor.*'], records: 1 });
     expect(row.revoked).toBeUndefined();
     expect(row.lastSeen).toBeGreaterThan(0);
-    expect(list.clients.find((c: { id: string }) => c.id === 'c_local')).toMatchObject({ kind: 'service', scopes: ['read', 'write', 'search', 'worker', 'admin'], records: 2 });
+    expect(list.clients.find((c: { id: string }) => c.id === 'c_local')).toMatchObject({ kind: 'service', scopes: ['read', 'write', 'search', 'worker', 'admin', 'devices', 'node'], records: 2 });
 
     const narrowed = await t.call('client_update', { id: row.id, name: 'Thermometer', scopes: ['write'] });
     expect(narrowed).toMatchObject({ name: 'Thermometer', scopes: ['write'], kinds: ['sensor.*'] });

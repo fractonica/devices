@@ -166,8 +166,11 @@ export function fleetBinOf(sourceDir: string, env: NodeJS.ProcessEnv = process.e
 
 /** The sources fr_fleet is built from (firmware/test/host/CMakeLists.txt): a newer file means a stale binary. */
 const FLEET_SOURCES = ['firmware/components', 'firmware/test/host/sim', 'firmware/test/host/shim', 'hardware/drivers'];
-/** Components under FLEET_SOURCES that fr_fleet does not build: fr_posix (Linux nodes, design uno-q-host) is its own library. */
-const NOT_FLEET = new Set(['fr_posix']);
+/**
+ * Components under FLEET_SOURCES that fr_fleet does not build: fr_posix (Linux nodes, design uno-q-host) is its own
+ * library, and fr_embed (a node inside an app, design unify-u1-stage3) the Swift package's.
+ */
+const NOT_FLEET = new Set(['fr_posix', 'fr_embed']);
 
 /**
  * Why the checkout's own build/host-fleet/fr_fleet is older than its sources, else null (M2-C3: the first T2-ANALOG-30

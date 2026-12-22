@@ -5,22 +5,28 @@
 // Plain node:http, not the API's Fastify: it binds the LAN interface, streams blobs both ways with Range, holds long
 // polls and Server-Sent Events, and shares nothing with the loopback API (7420), which stays unauthenticated and local.
 // Every route but `GET /v1` and `POST /v1/pair` needs a token; a client reads and writes only its own record kinds.
+// The fleet (design unify-u1-stage3, spec 13 §13.9-13.10): `POST /v1/op/<name>`, the app socket `GET /v1/app` and
+// `/v1/me/node` are fleet.ts's; this file routes to it.
 
 import { once } from 'node:events';
 import type { EventEmitter } from 'node:events';
 import { createReadStream, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { AddressInfo, Socket } from 'node:net';
+
+import { AT_HEADER } from '@fractonica/protocol';
+import { WebSocketServer } from 'ws';
 
 import type { BlobFiles } from './blobs.ts';
+import type { Fleet } from './fleet.ts';
 import { HASH_RE } from './record.ts';
 import type { Client, RecordStore } from './store.ts';
-import { ApiError, bad, matchesAny, notFound, tooLarge, unauthorized, unavailable } from './util.ts';
+import { ApiError, bad, isObj, matchesAny, notFound, tooLarge, unauthorized, unavailable } from './util.ts';
 
 /** The headers every answer carries: a browser page on another origin may call the port with its token. */
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'Authorization, Content-Type, Range, If-None-Match',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type, Range, If-None-Match, X-Fr-At',
   'Access-Control-Allow-Methods': 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS',
   'Access-Control-Expose-Headers': 'ETag, Content-Range, Content-Length, Retry-After',
   'Access-Control-Max-Age': '600',
@@ -32,6 +38,13 @@ const QUERY = 1024 * 1024;
 const RECORD = 8 * 1024 * 1024;
 const BATCH = 256 * 1024 * 1024;
 const JOB_RESULT = 64 * 1024 * 1024;
+/** An op's input, as on the loopback API. */
+const OP = 1024 * 1024;
+
+/** The app socket's options: the loopback API's (http.ts WS_OPTIONS). */
+const APP_SOCKET = { maxPayload: 16 * 1024, perMessageDeflate: false } as const;
+/** How long closing the port waits for the app sockets' close frames. */
+const SOCKETS_CLOSE_MS = 500;
 
 export interface ClientPortOptions {
   host: string;
@@ -39,6 +52,8 @@ export interface ClientPortOptions {
   port: number;
   /** Seconds between passes that delete blobs no live record names (3600). */
   blobGcInterval?: number;
+  /** The fleet for the port's clients; without it (a store on its own, in tests) the port has no such routes. */
+  fleet?: Fleet;
   /** An error no route expected (the answer is 500 `internal`). */
   onError?: (e: unknown) => void;
 }
@@ -49,6 +64,8 @@ export interface ClientPortCounters {
   unauthorized: number;
   /** Open Server-Sent Events streams. */
   streams: number;
+  /** Operations called (`POST /v1/op/<name>`). */
+  ops: number;
 }
 
 export interface ClientPort {
@@ -94,8 +111,9 @@ async function readJSON(req: IncomingMessage, limit: number): Promise<unknown> {
 
 /** Starts the client port over an open store. Rejects when the port cannot be bound. */
 export async function startClientPort(store: RecordStore, blobs: BlobFiles, opts: ClientPortOptions): Promise<ClientPort> {
-  const counters: ClientPortCounters = { requests: 0, unauthorized: 0, streams: 0 };
+  const counters: ClientPortCounters = { requests: 0, unauthorized: 0, streams: 0, ops: 0 };
   const sse = new Set<{ client: Client; res: ServerResponse }>();
+  const fleet = opts.fleet;
   let closing = false;
 
   /** Waits until `ready()` is true, one of the events fires, the time runs out or the client goes away. */
@@ -150,7 +168,29 @@ export async function startClientPort(store: RecordStore, blobs: BlobFiles, opts
     }
     if (seg[0] === 'pair' && seg.length === 1 && method === 'POST') {
       const body = await readJSON(req, SMALL);
-      return send(res, 201, store.redeem(body, req.socket.remoteAddress ?? '?'));
+      const wants = isObj(body) && body.node !== undefined && body.node !== null;
+      // A malformed block is refused before the code is used up; from then on the client has its token whatever comes
+      // of the device, and asks again with PUT /v1/me/node.
+      const block = wants && fleet ? fleet.block((body as { node: unknown }).node) : null;
+      const paired = store.redeem(body, req.socket.remoteAddress ?? '?');
+      if (!wants) {
+        return send(res, 201, paired);
+      }
+      try {
+        if (!block) {
+          throw unavailable('this hub has no fleet');
+        }
+        return send(res, 201, { ...paired, node: await fleet!.enrol(store.getClient(paired.client.id)!, block) });
+      } catch (e) {
+        if (!(e instanceof ApiError)) {
+          opts.onError?.(e);
+        }
+        const why = e instanceof ApiError ? { code: e.code, message: e.message, ...(e.details ? { details: e.details } : {}) } : { code: 'internal', message: 'the hub failed to make this client a device' };
+        return send(res, 201, { ...paired, node: null, node_error: why });
+      }
+    }
+    if (seg[0] === 'app' && seg.length === 1 && method === 'GET' && fleet) {
+      throw bad('/v1/app is a WebSocket (fr-app/1): connect with an upgrade');
     }
 
     // Everything else needs a token. EventSource, <img> and <video> cannot set headers, so those two take ?token=.
@@ -188,6 +228,22 @@ export async function startClientPort(store: RecordStore, blobs: BlobFiles, opts
         // A client leaves on its own (unpair): its token stops working, whatever its scopes (spec 13 §13.4).
         if (method === 'DELETE' && seg.length === 1) {
           return send(res, 200, store.revokeClient(client.id));
+        }
+        // The client as a device of the fleet (spec 13 §13.10).
+        if (fleet && seg[1] === 'node' && seg.length === 2) {
+          if (method === 'PUT') {
+            store.need(client, 'node');
+            return send(res, 200, await fleet.enrol(client, fleet.block(await readJSON(req, SMALL))));
+          }
+          if (method === 'DELETE') {
+            fleet.release(client.id);
+            return send(res, 200, store.getClient(client.id));
+          }
+        }
+        break;
+      case 'op':
+        if (fleet && seg.length === 2 && method === 'POST') {
+          return op(req, res, client, seg[1]);
         }
         break;
       case 'clients':
@@ -332,6 +388,24 @@ export async function startClientPort(store: RecordStore, blobs: BlobFiles, opts
         break;
     }
     throw notFound(`no route for ${method} ${path}`);
+  }
+
+  /** One operation of the hub, for this client (spec 13 §13.9): the Result envelope the loopback API answers. */
+  async function op(req: IncomingMessage, res: ServerResponse, client: Client, name: string): Promise<void> {
+    const body = await readJSON(req, OP);
+    const at = req.headers[AT_HEADER];
+    // A client that goes away ends its wait, as on the loopback API (http.ts).
+    const gone = new AbortController();
+    res.once('close', () => {
+      if (!res.writableFinished) {
+        gone.abort();
+      }
+    });
+    counters.ops += 1;
+    const out = await fleet!.op(client, name, body, { ...(typeof at === 'string' && at.trim() ? { at: at.trim().toLowerCase() } : {}), signal: gone.signal });
+    if (!res.destroyed) {
+      send(res, 200, out);
+    }
   }
 
   async function putBlob(req: IncomingMessage, res: ServerResponse, client: Client, hash: string): Promise<void> {
@@ -484,6 +558,16 @@ export async function startClientPort(store: RecordStore, blobs: BlobFiles, opts
       send(res, 500, { error: { code: 'internal', message: 'the hub failed to answer this request' } });
     });
   });
+  const wss = new WebSocketServer({ noServer: true, ...APP_SOCKET });
+  server.on('upgrade', (req, socket, head) => {
+    socket.on('error', () => socket.destroy());
+    if (closing || !fleet || (req.url ?? '').split('?')[0] !== '/v1/app') {
+      socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+      return;
+    }
+    counters.requests += 1;
+    wss.handleUpgrade(req, socket, head, (ws) => fleet.socket(ws, socket as Socket));
+  });
   // Big uploads over Wi-Fi take as long as they take.
   server.requestTimeout = 0;
   server.keepAliveTimeout = 65_000;
@@ -522,8 +606,17 @@ export async function startClientPort(store: RecordStore, blobs: BlobFiles, opts
     for (const s of sse) {
       s.res.end();
     }
+    const closed = new Promise<void>((r) => server.close(() => r()));
     server.closeAllConnections();
-    await new Promise<void>((r) => server.close(() => r()));
+    // The app sockets are the port's too: 1001, then cut whoever does not answer it.
+    fleet?.close();
+    const cut = setTimeout(() => {
+      for (const ws of wss.clients) {
+        ws.terminate();
+      }
+    }, SOCKETS_CLOSE_MS);
+    await closed;
+    clearTimeout(cut);
   }
 
   return { server, port, counters, gc, close };

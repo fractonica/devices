@@ -268,7 +268,7 @@ describe('the hub\'s own client', () => {
     const h = await testHub();
     const me = h.store.local();
     expect(me.id).toBe(LOCAL_CLIENT_ID);
-    expect(me.scopes).toEqual(['read', 'write', 'search', 'worker', 'admin']);
+    expect(me.scopes).toEqual(['read', 'write', 'search', 'worker', 'admin', 'devices', 'node']);
     const row = h.store.db.prepare('SELECT token_hash FROM clients WHERE id = ?').get(LOCAL_CLIENT_ID) as { token_hash: string | null };
     expect(row.token_hash).toBeNull();
     expect((await h.admin.del(`/v1/clients/${LOCAL_CLIENT_ID}`)).status).toBe(403);

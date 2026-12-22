@@ -434,7 +434,7 @@ another's. They act as the hub's own client, `c_local`, which holds every scope.
 | `client_list` | `fr records clients` | |
 | `client_update` | `fr records client set <id>` | `--name`, `--scopes`, `--kinds`. |
 | `client_revoke` | `fr records client revoke <id>` | |
-| `pairing_make` | `fr records pair` | `--name`, `--kind`, `--scopes`, `--kinds`, `--ttl` (seconds, 30 s to 30 days), `--hub-url`. Answers a code and a link, never a token ([13 §13.3](13-clients.md)). |
+| `pairing_make` | `fr records pair` | `--name`, `--kind`, `--scopes`, `--kinds`, `--ttl` (seconds, 30 s to 30 days), `--hub-url`. `--scopes` defaults to `read`, `write`, `search`, `devices`, `node`. Answers a code and a link, never a token ([13 §13.3](13-clients.md)). |
 
 An instant in an input (`time`, `end`, `since`, `until`) is a number of Unix seconds, or text the temporal core reads:
 `now`, a Fractonica stamp, an ISO date ([09](09-agent-api.md), `time_convert`).

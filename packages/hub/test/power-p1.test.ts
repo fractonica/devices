@@ -267,6 +267,24 @@ describe('battery and haptic ops against a fake c6w-scale board (D11)', { timeou
     expect((HANDLERS.battery_status({}, b.hub) as BatteryStatus).batteries).toHaveLength(2);
   });
 
+  it('a battery that tells its share and no volts (a phone, design unify-u1-stage3 D7): 0 mV is not measured, until a cell is there', async () => {
+    const b = await board();
+    b.state('battery', 'mv', 0);
+    b.state('battery', 'percent', 18);
+    b.state('battery', 'level', 'low');
+    await until(() => row(b, 'battery').level === 'low', 3000, 'the mirror');
+    expect(row(b, 'battery')).toMatchObject({ mv: null, percent: 18, level: 'low', cell: null });
+    const said: Record<string, unknown>[] = [];
+    const off = b.hub.events.subscribe((e) => (e.type === 'power.low' ? void said.push(e.fields ?? {}) : undefined));
+    nodeEvent(b, 'battery.level_change', 'level_change', 'event', { level: 'low', mv: 0 });
+    await until(() => said.length > 0, 3000, 'power.low');
+    off();
+    expect(said).toEqual([expect.objectContaining({ instance: 'battery', cell: null, mv: null, level: 'low' })]);
+    await call(b, 'cell_add', { name: 'dead', chemistry: 'liion' });
+    await call(b, 'cell_install', { cell: 'dead', device: 'scale-c6', instance: 'battery' });
+    expect(row(b, 'battery').mv).toBe(0);
+  });
+
   it('calibrate, reset and load send their arguments and answer with the board figures; refusals in the capability words', async () => {
     const b = await board();
     expect(await call(b, 'battery_calibrate', { device: 'scale-c6', instance: 'battery', meter_mv: 3980 })).toEqual({ device: DEV, alias: 'scale-c6', instance: 'battery', meter_mv: 3980, divider_milli: 2000, adc_mv: 1990 });

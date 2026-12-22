@@ -38,6 +38,14 @@ export type OpTarget = (typeof OP_TARGETS)[number];
 export const OP_ACROSS = ['split', 'one', 'live', 'here'] as const;
 export type OpAcross = (typeof OP_ACROSS)[number];
 
+/**
+ * Who on the LAN may call an op, through the client port's `POST /v1/op/<name>` (design unify-u1-stage3 D3): a client
+ * with the scope `devices`, or one with `admin` as well. An op without `lan` is this machine's own and answers 403
+ * there whatever the token, so a new op is closed until someone opens it. The loopback API is not affected.
+ */
+export const OP_LAN = ['devices', 'admin'] as const;
+export type OpLan = (typeof OP_LAN)[number];
+
 /** An input field that names a board: a selector, or `<alias>.<rest>` when `dotted` (a binding's ends). */
 export type OpBoardField = string | { field: string; dotted: true };
 
@@ -62,6 +70,12 @@ export interface OpDef<I extends z.ZodObject = z.ZodObject, O extends z.ZodType 
    */
   files?: { out?: readonly string[]; in?: readonly string[] };
   /**
+   * Who on the LAN may call it (design unify-u1-stage3 D3); absent: nobody, only this machine. Never on an op whose
+   * input names a file or folder of the hub's machine, that handles its USB ports, builds or flashes, that takes or
+   * answers a secret, or that acts on records or clients (those have routes of their own, under the client's rights).
+   */
+  lan?: OpLan;
+  /**
    * Deletes, overwrites, flashes, erases, provisions, updates over the air or reboots: what it changes cannot be put
    * back by another op. MCP destructiveHint; a client asks a person before calling it.
    */
@@ -79,12 +93,17 @@ export interface OpDef<I extends z.ZodObject = z.ZodObject, O extends z.ZodType 
   input: I;
   /**
    * The `data` of an ok Result, for OpenAPI and typed clients (design c6 D17). Objects are loose, so a
-   * field a handler adds does not break a client. Neither tier, destructive, mcp nor output is in REGISTRY_HASH
-   * (target, boards, across and files are: two hubs that pass ops to each other must agree on them).
+   * field a handler adds does not break a client. Neither tier, lan, destructive, mcp nor output is in REGISTRY_HASH
+   * (target, boards, across and files are: two hubs that pass ops to each other must agree on them; `lan` is the
+   * rule of the hub a client called, which has checked it before an op is passed on).
    */
   output?: O;
-  /** `variadic`: the last positional takes the remaining words, joined with single spaces. */
-  cli: { path: string[]; positional?: string[]; variadic?: boolean };
+  /**
+   * `variadic`: the last positional takes the remaining words, joined with single spaces. `commas`: the list fields
+   * whose option also takes several items at once (`--scopes read,write`), only where no item can hold a comma; a list
+   * field without it takes one item each time its option is given.
+   */
+  cli: { path: string[]; positional?: string[]; variadic?: boolean; commas?: string[] };
 }
 
 /**

@@ -19,7 +19,9 @@ export type CommandStatus =
   | 'sent'
   | 'offline'
   | 'timeout'
-  | 'injection_disabled';
+  | 'injection_disabled'
+  /** The client port only (spec 13 §13.9): this client may not send that command or MSG. */
+  | 'forbidden';
 
 /** Registry presence (05 §5.10); `unknown` before this hub run has heard of the device. */
 export type AppPresence = 'online' | 'suspect' | 'offline' | 'unknown';
@@ -132,6 +134,11 @@ export interface WelcomeFrame {
   /** The hub's head cursor as it sent the welcome: where a later `hello.resume` starts when no event came since. */
   cursor?: string;
   devices: WelcomeDevice[];
+  /**
+   * The client port only (spec 13 §13.9): what this client may send. `commands`: by capability, the commands open to it;
+   * a capability or a command that is not there is answered with `forbidden`. Absent on `/app`, where nothing is closed.
+   */
+  may?: { commands: Record<string, string[]> };
 }
 
 /** A capability EVENT (`<inst>.<evt>`). */

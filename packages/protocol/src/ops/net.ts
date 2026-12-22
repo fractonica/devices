@@ -49,6 +49,7 @@ export const NET_OPS = [
     across: 'one',
     kind: 'job',
     tier: 'mutate',
+    lan: 'devices',
     summary:
       'Send a MSG {topic, data} to every node (to: broadcast; one hub broadcast that nodes also flood over ESP-NOW, never ACKed) or to each selected device (one reliable unicast each). Nodes react through MSG bindings and fr::msg::on; apps see node MSGs as `msg` events. count > 1 repeats it every interval_ms as a job (kind msg, progress = sent), for test bursts; count 1 answers at once.',
     input: z.object({
@@ -67,6 +68,7 @@ export const NET_OPS = [
     boards: [{ field: 'from', dotted: true }, { field: 'to', dotted: true }],
     kind: 'command',
     tier: 'mutate',
+    lan: 'devices',
     summary:
       'Bind a node event or received MSG topic to a command or MSG on another node (or itself, or every node): `fr bind pad-c6.boot.down pad-c3.status.blink \'{"count":1}\'`. The hub resolves both ends, validates args against the command schema, pre-encodes them (<= 64 B) into the lowest free slot of the source device and pushes fr.node.bind_set; the binding then runs on the nodes over ESP-NOW, with the hub stopped too. A node keeps 16, at most 1400 B encoded (what fr.node.bind_list returns); fr.node\'s own events (boot, binding_fired) cannot trigger one. Each firing emits node.binding_fired {slot, target_status, rtt_us, path}.',
     input: z.object({
@@ -81,6 +83,7 @@ export const NET_OPS = [
     target: 'hub',
     kind: 'query',
     tier: 'read',
+    lan: 'devices',
     summary: "Bindings by source device, as the registry keeps them (slot, from, to, args, pushed_at); live asks each selected online device's fr.node.bind_list instead.",
     input: z.object({
       selector: selector.optional(),
@@ -93,6 +96,7 @@ export const NET_OPS = [
     target: 'device',
     kind: 'command',
     tier: 'mutate',
+    lan: 'admin',
     destructive: true,
     summary: "Remove a device's binding in one slot, or all of them: the registry rows go, and fr.node.bind_clear is pushed now if the device is online, else at its next HELLO.",
     input: z.object({
@@ -107,6 +111,7 @@ export const NET_OPS = [
     across: 'one',
     kind: 'query',
     tier: 'read',
+    lan: 'devices',
     summary:
       'Latency per device over the last window_s: PING RTT p50/p99 per link, input -> hub p50/p99 (EVENT t_dev -> t_hub), binding trigger -> target RESULT p50/p99 per path (espnow, hub, flood; from node.binding_fired rtt_us) and the hub event-loop delay p99.',
     input: z.object({

@@ -41,6 +41,15 @@ void set_nonblocking(int fd)
     ::fcntl(fd, F_SETFD, FD_CLOEXEC);
 }
 
+/** `s` as a dotted IPv4 (no lookup). */
+bool parse_ipv4(const std::string &s, uint16_t port, sockaddr_in &out)
+{
+    out = {};
+    out.sin_family = AF_INET;
+    out.sin_port = htons(port);
+    return !s.empty() && ::inet_pton(AF_INET, s.c_str(), &out.sin_addr) == 1;
+}
+
 /** Whether `host:port` accepts a TCP connection within `timeout_us` (a failback probe; its own thread). */
 bool probe_connect(const std::string &host, uint16_t port, TimeUs timeout_us)
 {
@@ -130,11 +139,12 @@ void TcpLink::split(const char *entry, std::string &host, uint16_t &port) const
     }
 }
 
-bool TcpLink::target(std::string &host, uint16_t &port) const
+bool TcpLink::target(std::string &host, uint16_t &port, std::string &ip) const
 {
     if (plan_.count() == 0) {
         host = host_;
         port = port_;
+        ip = fallback_ip_;
         return true;
     }
     const uint8_t t = plan_.target();
@@ -142,6 +152,7 @@ bool TcpLink::target(std::string &host, uint16_t &port) const
         return false;  // the advert step: a POSIX node has no such lookup
     }
     split(list_.hubs[t].host, host, port);
+    ip = list_.hubs[t].ip;
     return true;
 }
 
@@ -281,6 +292,7 @@ short TcpLink::events() const
         return POLLOUT;
     case State::up:
         return static_cast<short>(POLLIN | (tx_.empty() ? 0 : POLLOUT));
+    case State::resolving:
     case State::idle:
         break;
     }
@@ -292,6 +304,9 @@ TimeUs TcpLink::next_deadline() const
     TimeUs at = std::min({next_list_at_, plan_.probe_at(), plan_.trial_deadline()});
     if (state_ == State::connecting) {
         return std::min(at, connect_deadline_);
+    }
+    if (state_ == State::resolving) {
+        return std::min({at, lookup_deadline_, core_.now() + 10'000});  // the lookup's thread wakes nobody: look often
     }
     if (state_ == State::idle && !held_) {
         return std::min(at, retry_at_);
@@ -310,6 +325,10 @@ void TcpLink::poll()
         close("connect timed out");
         return;
     }
+    if (state_ == State::resolving && (lookup_->result.load() != 0 || now >= lookup_deadline_)) {
+        looked_up();
+        return;
+    }
     if (state_ == State::idle && !held_ && now >= retry_at_) {
         start_connect();
     }
@@ -318,37 +337,76 @@ void TcpLink::poll()
 void TcpLink::start_connect()
 {
     // The hub the plan names (design multi-hub-m1): the node's own `hub` without a list.
-    std::string host;
-    uint16_t port = 0;
-    const bool named = target(host, port);
+    const bool named = target(connecting_to_, connecting_port_, connecting_ip_);
     plan_.attempt(core_.now());
-    sockaddr_in to{};
-    if (!named || !resolve_ipv4(host, port, to)) {
-        if (named) {
-            say("hub: cannot resolve " + host);
-        }
+    if (!named) {
         retry_at_ = core_.now() + backoff_us_;
         backoff_us_ = std::min(backoff_us_ * 2, timing_.backoff_max_us);
         attempt_failed();
         return;
     }
+    if (sockaddr_in to{}; parse_ipv4(connecting_to_, connecting_port_, to)) {
+        connect_to(to);
+        return;
+    }
+    lookup_ = std::make_shared<Lookup>();
+    lookup_deadline_ = core_.now() + timing_.resolve_timeout_us;
+    state_ = State::resolving;
+    std::thread([lookup = lookup_, host = connecting_to_, port = connecting_port_] {
+        lookup->result.store(resolve_ipv4(host, port, lookup->to) ? 1 : 2);
+    }).detach();
+}
+
+void TcpLink::looked_up()
+{
+    sockaddr_in to{};
+    bool found = lookup_->result.load() == 1;
+    if (found) {
+        to = lookup_->to;
+    } else if (parse_ipv4(connecting_ip_, connecting_port_, to)) {
+        say("hub: cannot resolve " + connecting_to_ + "; trying " + connecting_ip_);
+        found = true;
+    }
+    lookup_.reset();  // a thread still in getaddrinfo keeps its own hold and ends by itself
+    lookup_deadline_ = kNever;
+    state_ = State::idle;
+    if (found) {
+        connect_to(to);
+        return;
+    }
+    say("hub: cannot resolve " + connecting_to_);
+    retry_at_ = core_.now() + backoff_us_;
+    backoff_us_ = std::min(backoff_us_ * 2, timing_.backoff_max_us);
+    attempt_failed();
+}
+
+void TcpLink::connect_to(const sockaddr_in &to)
+{
     const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) {
         retry_at_ = core_.now() + backoff_us_;
         return;
     }
-    const std::string far = host + ":" + std::to_string(port);
+    const std::string far = connecting_to_ + ":" + std::to_string(connecting_port_);
     if (far != far_host_) {
         far_host_ = far;  // another hub than the last connection went to: Net's WELCOME is a new hub run
         ++far_;
     }
-    connecting_to_ = host;
     set_nonblocking(fd);
     const int one = 1;
     ::setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
     ::setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &one, sizeof(one));
+#ifdef SO_NOSIGPIPE
+    // Darwin: a hub that is gone must not end the app this node lives in (an older system may not know send()'s MSG_NOSIGNAL).
+    ::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+#endif
     if (udp_ != nullptr) {
+        const bool was_up = udp_->up();
         udp_->set_target(to);  // UDP goes to the address TCP reaches (the hub binds both on one port)
+        if (net::Net *net = net_; net != nullptr && udp_->up() != was_up) {
+            // Net took the link as down when it was attached, before any address: without this it never uses it.
+            core_.post([net] { net->link_changed(net::LinkKind::udp); });
+        }
     }
     fd_ = fd;
     const int r = ::connect(fd, reinterpret_cast<const sockaddr *>(&to), sizeof(to));
@@ -465,6 +523,12 @@ void TcpLink::read()
 
 void TcpLink::close(const char *why, End end)
 {
+    if (state_ == State::resolving) {
+        lookup_.reset();  // nothing was open yet: the attempt is dropped, and its thread's answer with it
+        lookup_deadline_ = kNever;
+        state_ = State::idle;
+        return;
+    }
     if (fd_ < 0) {
         return;
     }

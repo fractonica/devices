@@ -1,6 +1,7 @@
 export * from './bench.ts';
 export * from './cursor.ts';
 export * from './events.ts';
+export * from './lan.ts';
 export * from './names.ts';
 export * from './ops.ts';
 export * from './registry-hash.ts';

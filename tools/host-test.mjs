@@ -15,6 +15,10 @@
 // --t2-seeds N hands the test binary FR_T2_SEEDS=N, the seeds per T2-SCALE case (default 1):
 //   node tools/host-test.mjs --fleet
 //   node tools/host-test.mjs t2_scale --t2-seeds 5
+// UNIFY-1 stage 3 (design unify-u1-stage3 D8): on a Mac a run without arguments also builds the Swift package
+// (Package.swift: the node inside an app) into build/swift-embed and runs its example against a private hub
+// (packages/hub/test/embed-node.test.ts). --embed does only that, and compiles the package for iOS as well:
+//   node tools/host-test.mjs --embed
 
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -78,6 +82,16 @@ if (fleet) {
     process.exit(64);
   }
 }
+const embedAt = args.indexOf('--embed');
+if (embedAt >= 0) {
+  args.splice(embedAt, 1);
+  if (args.length > 0 || fuzz !== null || t2Seeds !== null) {
+    console.error('host-test: --embed only checks the Swift package; it takes no other arguments');
+    process.exit(64);
+  }
+  embedded({ ios: true });
+  process.exit(0);
+}
 let expect = null;
 const expectAt = args.indexOf('--expect');
 if (expectAt >= 0) {
@@ -87,6 +101,25 @@ if (expectAt >= 0) {
     process.exit(64);
   }
   args.splice(expectAt, 2);
+}
+
+/** The Swift package: built for this Mac, its example run against a private hub, and compiled for iOS when asked. */
+function embedded({ ios = false } = {}) {
+  if (process.platform !== 'darwin') {
+    console.log('host-test: the Swift package was not checked (it needs a Mac)');
+    return;
+  }
+  if (spawnSync('xcrun', ['--find', 'swift'], { stdio: 'ignore' }).status !== 0) {
+    console.log('host-test: the Swift package was not checked (no Swift toolchain: install Xcode or its command line tools)');
+    return;
+  }
+  // Xcode's default warnings include -Wshorten-64-to-32, which the framework's other builds do not ask for.
+  run('swift', ['build', '--quiet', '--scratch-path', join('build', 'swift-embed'), '-Xcxx', '-Wno-shorten-64-to-32'], { cwd: root });
+  run(process.execPath, [join(root, 'node_modules', 'vitest', 'vitest.mjs'), 'run', 'packages/hub/test/embed-node.test.ts'], { cwd: root });
+  if (ios) {
+    run('xcodebuild', ['-quiet', '-scheme', 'FractonicaNodeCore', '-destination', 'generic/platform=iOS', '-derivedDataPath', join('build', 'swift-embed-ios'), 'CODE_SIGNING_ALLOWED=NO', 'build'], { cwd: root });
+    console.log('host-test: the Swift package builds for iOS');
+  }
 }
 
 const DIGEST_LINE = /^(\S+)\s+(\d+) cases\s+digest ([0-9a-f]{8})/;
@@ -161,4 +194,7 @@ if (fuzz !== null && expect !== null) {
   run(join(build, 'fr_host_fuzz'), [fuzz, ...args], { env });
 } else {
   run(join(build, 'fr_host_tests'), args, { env });
+  if (args.length === 0 && t2Seeds === null) {
+    embedded();
+  }
 }

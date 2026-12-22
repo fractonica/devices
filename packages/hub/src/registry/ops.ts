@@ -33,6 +33,12 @@ function view(hub: HubContext, d: Device, ports: PortInfo[] = hub.serial.list())
   return { ...d, ...presenceView(hub, d.device_id), ...(port ? { port: port.path, port_state: port.state } : {}) };
 }
 
+/** The client a device is, as device_get says it: its id, its name and when it last called (`fr records clients`). */
+function appClient(hub: HubContext, deviceId: string): { id: string; name: string; last_seen: number | null } | null {
+  const c = hub.records?.clientOf(deviceId);
+  return c ? { id: c.id, name: c.name, last_seen: c.lastSeen } : null;
+}
+
 export const REGISTRY_HANDLERS: Record<RegistryOpName | MultiHubOpName, Handler> = {
   device_list: (input: { selector?: string }, hub: HubContext) => {
     // `online` and `offline` in the selector mean what the rows show: the network's presence.
@@ -61,6 +67,8 @@ export const REGISTRY_HANDLERS: Record<RegistryOpName | MultiHubOpName, Handler>
       router: routerInfo(hub.router, d.device_id),
       hub_now: hubNow(hub, d),
       replication: stamps && !stamps.gone ? { row_rev: stamps.row_rev, row_hub: stamps.row_hub } : null,
+      // The client of the client port this device is (an app; design unify-u1-stage3 D5), null for any other device.
+      client: appClient(hub, d.device_id),
     };
   },
 

@@ -1,8 +1,8 @@
 // REGISTRY_HASH: the CLI, `fr mcp` and the hub compare it (GET /api/v1/health), so a client never
 // calls a hub whose ops differ, and two hubs of one network compare it before one passes an op to the other (design
 // multi-hub-m2 §3.3). It covers op names, input schemas (field descriptions included) and where each op runs among
-// several hubs (target, boards, across, files), not summaries, tier, mcp or output. Kept out of ops.ts so node:crypto never reaches the browser entry
-// (design c6 §3.2).
+// several hubs (target, boards, across, files), not summaries, tier, lan, mcp or output: who on the LAN may call an op is
+// the called hub's own rule. Kept out of ops.ts so node:crypto never reaches the browser entry (design c6 §3.2).
 
 import { createHash } from 'node:crypto';
 

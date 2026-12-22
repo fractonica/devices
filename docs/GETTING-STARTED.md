@@ -225,8 +225,10 @@ This is a lab tool for a network you trust, with boards you own:
 
 - Node links (TCP and UDP 7421) and OTA images (HTTP 7422) are served on the local network **without
   authentication**: anything on the LAN can talk to the hub's node ports and to the boards.
-- The client port (HTTP 7424, the hub's records) asks each app, script and worker for its own **token**. It is plain
-  HTTP: tokens, records and files cross the network **unencrypted** ([spec 13 §13.7](spec/13-clients.md)).
+- The client port (HTTP 7424: the hub's records, and the boards for a paired app) asks each app, script and worker for
+  its own **token**. It is plain HTTP: tokens, records and files cross the network **unencrypted**
+  ([spec 13 §13.7](spec/13-clients.md)). Whoever takes a token can do what its client may: `fr records clients` lists
+  them, `fr records client revoke <id>` ends one.
 - OTA checks an image's **integrity** (SHA-256), not its **authenticity**: there is no signature, so it proves the
   image arrived intact, not who made it.
 - Wi-Fi credentials are stored on each board **unencrypted**, in NVS (the read-only `fr_ident` partition the hub

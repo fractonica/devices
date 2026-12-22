@@ -1,0 +1,263 @@
+// The fleet for the hub's clients (design unify-u1-stage3 D2-D5, spec 13 §13.9): the hub's operations over the client
+// port (`POST /v1/op/<name>`), the app socket (`GET /v1/app`, fr-app/1 as apps/server.ts serves it on the loopback API),
+// and a client as a device (node.ts). The client port (server.ts) authenticates and calls this; everything here goes
+// through the hub's one dispatch point (peers/passing.ts runOp), so boards held by another hub, jobs and cursors work as
+// they do for the CLI.
+//
+// What a client may do is decided here and nowhere else: the op's `lan` (nobody unless the registry says so), and for
+// the ops and frames that carry a command or a MSG, the command's own row in protocol lan.ts. On the loopback API none
+// of this applies: there the caller is a person or a program on the hub's own machine.
+
+import type { Socket } from 'node:net';
+import { performance } from 'node:perf_hooks';
+
+import { errorResult, findOp, FrError, type Job, lanCommand, lanCommands, lanTopic, type OpLan, type Result } from '@fractonica/protocol';
+import { CATALOG } from '@fractonica/protocol/gen';
+import type { WebSocket } from 'ws';
+import { z } from 'zod';
+
+import type { SocketGate } from '../apps/socket.ts';
+import { splitEnd } from '../bindings/index.ts';
+import type { Device, HubContext, HubRunOptions, Presence } from '../context.ts';
+import { mintCursor } from '../events/index.ts';
+import { requestClientId } from '../jobs.ts';
+import { HANDLERS } from '../ops.ts';
+import { netPresence } from '../peers/index.ts';
+import { runOp } from '../peers/passing.ts';
+import { instanceNamed } from '../router/caps.ts';
+import { instancesOf, splitCommand } from '../router/ops.ts';
+import { restStats } from '../router/scale.ts';
+import { type AppNodes, checkNodeBlock, createAppNodes, type NodeBlock } from './node.ts';
+import type { Client, RecordStore } from './store.ts';
+import { forbidden, notFound } from './util.ts';
+
+/** The ops that name a job: a client without `admin` reaches the jobs its own calls started. */
+const JOB_OPS: ReadonlySet<string> = new Set(['job_get', 'job_wait', 'job_logs', 'job_cancel']);
+/** Jobs remembered as a client's own (the ones another hub runs: this hub's say it themselves, Job.client). */
+const JOBS_KEPT = 1000;
+
+export interface Fleet extends AppNodes {
+  /** The `node` block of a request, checked before anything is changed. */
+  block(v: unknown): NodeBlock;
+  /**
+   * One op for a client. The answer is the op's Result envelope, a refusal of the op itself included; what the client
+   * may not do at all is an ApiError: 404 for no such op, 403 for one the LAN may not call or a scope it lacks.
+   */
+  op(client: Client, name: string, body: unknown, o: { at?: string; signal: AbortSignal }): Promise<Result>;
+  /** One app socket, upgraded already: its hello carries the client's token. */
+  socket(ws: WebSocket, raw: Socket): void;
+  /** App sockets of clients open now. */
+  sockets(): number;
+  /** Ends every app socket (1001: the client connects again). */
+  close(): void;
+}
+
+export function createFleet(hub: () => HubContext, store: RecordStore, run: HubRunOptions, nodePort: () => number): Fleet {
+  const nodes = createAppNodes(hub, store, run, nodePort);
+  const open = new Map<{ close(code: number, reason: string): void }, { client: string | null }>();
+  const jobs = new Map<string, string>();
+
+  // ---- what a client may send a board ----
+
+  const need = (client: Client, scope: OpLan | null, what: string): void => {
+    if (scope === null) {
+      throw forbidden(`${what} is not open to clients on the LAN`);
+    }
+    store.need(client, 'devices');
+    if (scope === 'admin') {
+      store.need(client, 'admin');
+    }
+  };
+
+  /** Every device a selector could name, whatever their presence is by the time the op picks them. */
+  function candidates(h: HubContext, selector: string): Device[] {
+    const found = new Map<string, Device>();
+    const presences: ((id: string) => Presence)[] = [netPresence(h), () => 'online', () => 'offline'];
+    for (const p of presences) {
+      try {
+        for (const d of h.registry.resolve(selector, p)) {
+          found.set(d.device_id, d);
+        }
+      } catch {
+        // the op itself says what is wrong with the selector
+      }
+    }
+    return [...found.values()];
+  }
+
+  /** The capability of a device's instance as this hub knows its firmware, or null. */
+  const capOf = (h: HubContext, dev: Device, instance: string): string | null => instanceNamed(instancesOf(h, dev), instance)?.cap ?? null;
+
+  function checkCommand(client: Client, devices: readonly Device[], instance: string, command: string): void {
+    const h = hub();
+    for (const dev of devices) {
+      need(client, lanCommand(capOf(h, dev, instance), command, CATALOG.capabilities), `command ${instance}.${command}`);
+    }
+  }
+
+  function checkTopic(topic: string): void {
+    if (!lanTopic(topic)) {
+      throw forbidden(`MSG topic ${JSON.stringify(topic)} is the hub's own`);
+    }
+  }
+
+  /** The ops that carry a command or a MSG: what they carry is checked as the op reads it. */
+  function checkInput(client: Client, name: string, input: Record<string, unknown>): void {
+    const text = (k: string): string => (typeof input[k] === 'string' ? (input[k] as string) : '');
+    if (name === 'message_send') {
+      checkTopic(text('topic'));
+      return;
+    }
+    let to: { selector: string; instance: string; command: string } | null = null;
+    try {
+      if (name === 'command_send') {
+        to = { selector: text('selector'), ...splitCommand(input.instance as string | undefined, text('command')) };
+      } else if (name === 'binding_set') {
+        const end = splitEnd(text('to').trim(), 'to');
+        if (end.rest.kind === 'msg') {
+          checkTopic(end.rest.topic);
+        } else {
+          to = { selector: end.device, instance: end.rest.instance, command: end.rest.member };
+        }
+      }
+    } catch (e) {
+      if (!(e instanceof FrError)) {
+        throw e;
+      }
+      return; // not a command at all: the op says why
+    }
+    if (to) {
+      checkCommand(client, candidates(hub(), to.selector), to.instance, to.command);
+    }
+  }
+
+  function checkJob(client: Client, jobId: unknown): void {
+    if (store.has(client, 'admin')) {
+      return;
+    }
+    const id = typeof jobId === 'string' ? jobId : '';
+    let owner = jobs.get(id);
+    if (owner === undefined) {
+      try {
+        owner = hub().jobs.get(id).client;
+      } catch {
+        // no job of this hub
+      }
+    }
+    if (owner !== client.id) {
+      throw forbidden('a client without the admin scope reaches only the jobs it started', { scope: 'admin' });
+    }
+  }
+
+  const isJob = (d: unknown): d is Job => typeof d === 'object' && d !== null && typeof (d as Job).job_id === 'string' && typeof (d as Job).status === 'string';
+
+  // ---- operations ----
+
+  async function op(client: Client, name: string, body: unknown, o: { at?: string; signal: AbortSignal }): Promise<Result> {
+    const h = hub();
+    const def = findOp(name);
+    if (!def || !HANDLERS[def.name as keyof typeof HANDLERS]) {
+      throw notFound(`unknown op ${name}`);
+    }
+    need(client, def.lan ?? null, `op ${name}`);
+    const cursor = mintCursor(h); // before any side effect, as on the loopback API
+    const parsed = def.input.safeParse(body ?? {});
+    if (!parsed.success) {
+      return errorResult(new FrError('INVALID_ARGS', z.prettifyError(parsed.error), { details: { issues: parsed.error.issues } }), cursor);
+    }
+    const input = parsed.data as Record<string, unknown>;
+    if (JOB_OPS.has(name)) {
+      checkJob(client, input.job_id);
+    }
+    checkInput(client, name, input);
+    const t0 = performance.now();
+    try {
+      const out = await requestClientId.run(client.id, () => runOp(h, def, input, { client: 'app', ...(o.at ? { at: o.at } : {}), signal: o.signal, cursor }));
+      if (out.ok && !JOB_OPS.has(name) && isJob(out.data)) {
+        jobs.set(out.data.job_id, client.id);
+        if (jobs.size > JOBS_KEPT) {
+          jobs.delete(jobs.keys().next().value!);
+        }
+      }
+      return out;
+    } catch (e) {
+      return errorResult(e, cursor);
+    } finally {
+      restStats(h).add(def.name, performance.now() - t0);
+    }
+  }
+
+  // ---- the app socket ----
+
+  function socket(ws: WebSocket, raw: Socket): void {
+    const who: { client: string | null } = { client: null };
+    /** The client as the store has it now, for what a frame asks. */
+    const now = (): Client => store.getClient(who.client ?? '')!;
+    const why = (check: () => void): string | null => {
+      try {
+        check();
+        return null;
+      } catch (e) {
+        return (e as Error).message;
+      }
+    };
+    const gate: SocketGate = {
+      refuse(token) {
+        const c = store.authenticate(token);
+        if (!c) {
+          return 'missing or invalid token';
+        }
+        if (!store.has(c, 'devices')) {
+          return 'this client lacks the devices scope';
+        }
+        who.client = c.id;
+        return null;
+      },
+      command: (dev, instance, command) => why(() => checkCommand(now(), [dev], instance, command)),
+      topic: (topic) => why(() => checkTopic(topic)),
+      may: () => ({ commands: lanCommands(store.has(now(), 'admin')) }),
+      run: (fn) => (who.client ? requestClientId.run(who.client, fn) : fn()),
+      gone: () => open.delete(s),
+    };
+    const s = hub().appServer.attach(ws, raw, gate);
+    open.set(s, who);
+  }
+
+  const end = (clientId: string, code: number, reason: string): void => {
+    for (const [s, who] of [...open]) {
+      if (who.client === clientId) {
+        s.close(code, reason);
+      }
+    }
+  };
+  // A revoked client is no device and has no socket from then on (4401: it does not come back). One whose rights changed
+  // connects again under the new ones (1001), and is no device any more when `node` is not among them.
+  store.events.on('revoked', (id: string) => {
+    end(id, 4401, 'this client was revoked');
+    nodes.release(id);
+  });
+  store.events.on('rights', (id: string) => {
+    end(id, 1001, 'the rights of this client changed: connect again');
+    const c = store.getClient(id);
+    if (c && !store.has(c, 'node')) {
+      nodes.release(id);
+    }
+  });
+
+  return {
+    ...nodes,
+    enrol: async (client, block) => {
+      store.need(client, 'node');
+      return nodes.enrol(client, block);
+    },
+    block: checkNodeBlock,
+    op,
+    socket,
+    sockets: () => open.size,
+    close() {
+      for (const s of [...open.keys()]) {
+        s.close(1001, 'hub stopping');
+      }
+    },
+  };
+}

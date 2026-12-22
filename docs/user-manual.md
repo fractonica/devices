@@ -1884,13 +1884,43 @@ data: `fr records pair --name "Studio thermometer" --kind service --scopes write
 redeems the code with one request ([spec 13 §13.6](spec/13-clients.md)). An embedding worker pairs with
 `--kind worker --scopes worker`.
 
+Without `--scopes` the app may read, write and search records, see and drive the boards (`devices`), and be a device
+itself (`node`): the next section. For an app that should only keep a journal: `--scopes read,write,search`.
+
 ```sh
 fr records clients                                  # who holds a token, their rights, when they were last seen
-fr records client set <id> --scopes read            # change a client's rights
+fr records client set <id> --scopes read,search     # change a client's rights: these, and no others
 fr records client revoke <id>                       # its token stops working; its records stay
 ```
 
 `c_local` in that list is the hub itself: `fr records put` writes as it.
+
+### Your phone in the fleet
+
+An app paired with the scopes `devices` and `node` does two more things.
+
+**It shows and drives the boards**, with the hub's own list, presence and values. It can send commands, change
+bindings and rename a device. It cannot flash, build, use a USB port, or reach a file on the hub's disk; those stay
+with `fr` and the dashboard on the hub's machine. Deleting files on a board's card, updating firmware over the air and
+the like also need the scope `admin`, which a code never gives by itself. [Spec 13a](spec/13a-lan-ops.md) lists every
+operation.
+
+**It is a device of the fleet**, once it has given the hub its id:
+
+```sh
+fr devices ls                                       # the phone is there, with the tag app
+fr devices get iphone                               # its row, its battery, and which client it is
+fr send iphone node.identify                        # the phone shows itself
+fr records clients                                  # the column DEVICE names it
+```
+
+- It is online while the app is on the screen, and goes offline when the app leaves it. That is normal.
+- Its battery has a percentage and no voltage, so the volts are left out.
+- `fr ota all` and `fr deploy all` leave it out and say so: an app updates through its store.
+- Rename it as any device: `fr devices set iphone --alias pocket`. The name stays when the app pairs again.
+- An app paired before this existed has neither right. Look its id up in `fr records clients`, then give it both:
+  `fr records client set <id> --scopes read,write,search,devices,node`.
+- `fr records client revoke <id>` takes the phone out of the fleet at once. Its address is kept for it.
 
 ### Bring the journal hub's data over
 
@@ -1918,6 +1948,8 @@ fr records import <its data folder>                 # into an empty store: this 
 | A phone's entry is refused with `updated_ahead` | That device's clock is more than a day ahead. Set its clock. |
 | An app reads the whole store again and sends all its entries | The hub's record folder was put back from an older copy, and the app was told (`410 gone`). Nothing to do: the app's entries fill what the copy lacked. |
 | `INVALID_ARGS` with `reason: gone` on `fr records changes --epoch` | The same, for a script: start again with `--after 0` and no `--epoch`. |
+| An app says it may not see the boards (`403 forbidden`) | Its rights: `fr records clients` shows them, `fr records client set <id> --scopes …` changes them. |
+| The phone is not in `fr devices ls` | It lacks the scope `node`, or the hub has no network stored (`fr net set`), so it has no address to give. |
 
 The client port is plain HTTP for a network you trust: tokens and records are not encrypted
 ([spec 13 §13.7](spec/13-clients.md)).
