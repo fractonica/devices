@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:fractonica:schema:fr.display.showed.event",
+  "title": "fr.display.showed event",
+  "description": "1.5. How the `show` with this `ref` went: up, it is on the screen; else what the RESULT would have said, and what was there before is still there.",
+  "type": "object",
+  "properties": {
+    "ref": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "how": {
+      "type": "string",
+      "enum": [
+        "up",
+        "unsupported",
+        "busy",
+        "failed",
+        "not_found",
+        "invalid_args"
+      ]
+    }
+  },
+  "additionalProperties": false
+}

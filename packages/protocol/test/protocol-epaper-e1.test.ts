@@ -33,7 +33,8 @@ describe('fr.display 1.3 (design epaper-e1 D2)', () => {
   const cat = () => CATALOG.capabilities.find((c) => c.name === 'fr.display')!;
 
   it('adds the e-paper members, additively', () => {
-    expect(DISPLAY_CAP.version).toEqual({ major: 1, minor: 3 });
+    // 1.4 since (design web-device-w1 D4): show, showing, shown and the trait page. 1.5 (design screen-s1): widgets, `lent`, access, showed.
+    expect(DISPLAY_CAP.version).toEqual({ major: 1, minor: 5 });
     expect(DISPLAY_CAP.commands.map((c) => [c.name, c.id])).toEqual([
       ['clear', 1],
       ['text', 2],
@@ -46,18 +47,23 @@ describe('fr.display 1.3 (design epaper-e1 D2)', () => {
       ['bitmap', 9],
       ['refresh', 10],
       ['hold', 11],
+      ['show', 12],
     ]);
     expect(cat().events.map((e) => [e.name, e.id])).toEqual([
       ['ui', 1],
       ['refreshed', 2],
+      ['showed', 3],
     ]);
     expect(cat().properties.map((p) => [p.name, p.id])).toEqual([
       ['brightness', 1],
       ['partials', 2],
       ['shown_crc', 3],
       ['refresh_ms', 4],
+      ['showing', 5],
+      ['shown', 6],
+      ['access', 7],
     ]);
-    expect(cat().traits.map((t) => t.name)).toEqual(['width', 'height', 'color', 'ui', 'touch', 'round', 'epaper']);
+    expect(cat().traits.map((t) => t.name)).toEqual(['width', 'height', 'color', 'ui', 'touch', 'round', 'epaper', 'page', 'lent']);
   });
 
   it('agrees with the numbers every side shares (epaper.ts)', () => {

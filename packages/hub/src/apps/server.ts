@@ -23,7 +23,7 @@ import { nowUs } from '../ring.ts';
 import { appFrame, frameBytes } from './bridge.ts';
 import { appVisible, capsSignature, ManifestCache, provisionedDevices, registryRev, welcomeDevice } from './directory.ts';
 import { AppSocket, type AppLimits, resumeSeq, type SocketGate } from './socket.ts';
-import { StreamSocket } from './stream.ts';
+import { type StreamGate, StreamSocket } from './stream.ts';
 import { type AppTokenSource, loadAppToken } from './token.ts';
 import { guarded } from '../crash.ts';
 
@@ -266,8 +266,43 @@ export function createAppServer(hub: () => HubContext, _run: HubRunOptions, opts
     return s;
   };
 
+  // Design csi-c1 D12: one stream's blocks to one app; text frames JSON, the hub's blocks binary.
+  const takeStream = (socket: WebSocket, raw: Socket | undefined, gate?: StreamGate): StreamSocket => {
+    const s = new StreamSocket(
+      socket,
+      raw,
+      gate
+        ? {
+            ...streamHost,
+            gate,
+            gone(x: StreamSocket) {
+              streamHost.gone(x);
+              gate.gone();
+            },
+          }
+        : streamHost,
+    );
+    streams.add(s);
+    socket.on('message', (data, isBinary) => {
+      if (isBinary) {
+        s.close(4400, 'frames to the hub are JSON text');
+        return;
+      }
+      const text = (Buffer.isBuffer(data) ? data : Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data)).toString('utf8');
+      if (gate) {
+        gate.run(() => s.message(text));
+      } else {
+        s.message(text);
+      }
+    });
+    socket.on('close', () => s.closed());
+    socket.on('error', () => s.closed());
+    return s;
+  };
+
   return {
     attach: (socket, raw, gate) => take(socket, raw, gate),
+    attachStream: (socket, raw, gate) => takeStream(socket, raw, gate),
     start() {
       readToken();
       // D7: the first subscriber of the bus (main.ts starts this part before anything else subscribes).
@@ -334,19 +369,8 @@ export function createAppServer(hub: () => HubContext, _run: HubRunOptions, opts
       app.get(APP_PATH, { websocket: true }, (socket: WebSocket, req) => {
         take(socket, req.raw.socket as Socket | undefined);
       });
-      // Design csi-c1 D12: one stream's blocks to one app; text frames JSON, the hub's blocks binary.
       app.get(APP_STREAM_PATH, { websocket: true }, (socket: WebSocket, req) => {
-        const s = new StreamSocket(socket, req.raw.socket as Socket | undefined, streamHost);
-        streams.add(s);
-        socket.on('message', (data, isBinary) => {
-          if (isBinary) {
-            s.close(4400, 'frames to the hub are JSON text');
-            return;
-          }
-          s.message((Buffer.isBuffer(data) ? data : Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data)).toString('utf8'));
-        });
-        socket.on('close', () => s.closed());
-        socket.on('error', () => s.closed());
+        takeStream(socket, req.raw.socket as Socket | undefined);
       });
     },
     appToken() {

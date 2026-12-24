@@ -1,8 +1,9 @@
 # PHONE-1: the iPhone's instruments, and a window for anything live
 
 > **Stage A approved and built (2026-12-22): the `devices` side here, the app's side in the `ios` repository (its note
-> `docs/design/phone-p1-stage-a.md`). No real phone was tried.** Stages B, C and D are proposed. What was built here, and
-> what was tried, is in "As built" below.
+> `docs/design/phone-p1-stage-a.md`).** The sensors of stage B were approved and built on 2026-12-24 with the small app of
+> the `ios` note `docs/design/device-app.md`, and the same day its vibration and flashlight (`haptic`, `torch`);
+> **none of them was tried on a real phone.** The rest of stage B (`speaker`) and stages C and D are proposed. What was built here, and what was tried, is in "As built" below.
 > The note follows [UNIFY-1 stage 3](unify-u1-stage3.md), which made the app a device of the fleet with one instrument,
 > its battery. Measured facts are in §2 and say where they were measured. Anything marked *inferred* was not tried. The
 > app's side is built in the `ios` repository from this note (§7). The session that builds the app read the note the same
@@ -65,6 +66,71 @@ because of the THUMPER-1 work that is open beside it.
 test browser; a board's camera on the new firmware (no board was flashed). So "Done when" in §7 is open. The lab hub still
 runs the registry of before and needs a restart for this one; until then it does not know what the app's new version
 offers.
+
+## As built: the sensors of stage B, the `devices` side (2026-12-24)
+
+**What there is**
+- **`fr.sensor` 1.0** (D2, id 0x0016; [spec 07](../spec/07-capabilities-sdk.md)): 1 to 16 channels on one clock, whole numbers in
+  the quantity's own small unit, `read`, a stream of `smp1` blocks, `access` as the cameras have it. `REGISTRY_HASH` is
+  `e73840c57c58`, the catalog `0xb8d70236` (`0x342e0257` since the vibration and the flashlight below). Two operations were added, none changed.
+- **The node in a program** (D3): `fr_node.h` takes sensors and buttons beside cameras and microphones, 14 in all, and runs
+  the boards' own services over them. The package's floor went from iOS 17 to iOS 15.
+- **The hub** (D4): one more row in the table of stream kinds; `sensor_read`, `sensor_record` (a CSV), and a channel as a
+  value of a trigger, a condition and a capture ([spec 14](../spec/14-flows.md)).
+- **The dashboard** (D8): a view with a trace for each channel, a needle for a heading, a horizon for an attitude, HOLD,
+  RECORD, READ, and what every channel was at the moment pointed at.
+- **Commands**: `fr sensor read`, `fr sensor record`, `fr view <device> <sensor>`.
+
+**What was decided while building**
+- **`quiet`.** A sensor may say nothing by itself. A phone's place is one: it measures only when somebody reads or streams
+  it, and the hub keeps nothing of it but a recording that was asked for. A window or the wall does not start it either.
+- **A paired client gets no sensor**, neither its stream nor its `read`: where a phone is, is not a client's to ask for.
+- The dashboard has one colour for all traces. What a line is stands beside it, so no legend is needed. Lines of one
+  quantity share their scale, each around its own middle, so a phone at rest shows a flat line and not its noise.
+- An angle that goes over the end of its circle is drawn on, not back.
+- `steps` (D1) was not built: nobody asked for it.
+
+**Tried, all on one Mac, with values made by programs**
+
+| What | Result |
+|---|---|
+| the Swift example against a private hub | its motion live at 100 a second, a CSV meanwhile, a place that answers only when asked and is in no event, its switch, its button's click |
+| the views in a browser without a window, 1440, 480 and 390 wide, PURE and EARTH | live; READ, HOLD, RECORD, pointing; switched off on the phone it says so and comes back |
+| the same Swift example on a hub that does not know `fr.sensor` | pairs, is online, its cameras, microphone and switches work; only its sensors are refused |
+| firmware of a board (`c6-pad`, ESP32-C6) built with the new service, not flashed | builds without a warning |
+| the tests of the service, the protocol, the hub, the command line and the dashboard | pass; `THUMPER-1` in `packages/codegen` fails, as before this work |
+
+**Not tried:** a real phone and its real sensors, Wi-Fi, a board (none has a driver for `fr.sensor` yet). The lab hub runs
+the registry of before; it needs a restart to know what the new apps offer.
+
+## As built: the vibration and the flashlight of stage B, the `devices` side (2026-12-24)
+
+You asked for both as outputs beside the sensors.
+
+**What there is**
+- **`fr.led` 1.1 and `fr.haptic` 1.2** ([spec 07](../spec/07-capabilities-sdk.md)): the trait `lent` says that the device belongs to a
+  person, and brings the property `access`. A board never has it, so nothing changes for one. No operation was added and
+  no input changed; `REGISTRY_HASH` stays `e73840c57c58`, the catalog is `0x342e0257`.
+- **The node in a program**: `fr_node.h` has the kinds `FR_NODE_LAMP` and `FR_NODE_VIBRATION`, run by the boards' own two
+  services. So blinks, patterns and tap trains work, and so do the commands, bindings and flows that drive a board's.
+- **The hub** says why a command was refused: `switched off on the device` or `in use on the device itself`.
+- **The dashboard**: their pages say the same, with the controls disabled. A phone's vibration has the motor's panel.
+
+**What was decided while building**
+- **Both end by themselves**: at STOP on the phone, at its switch, when the app is left, and 10 s after the hub fell silent. A
+  board's LED stays as it was when its hub is gone; a phone's lamp would only empty its battery.
+- Nothing brings a lamp or a pattern back after `taken`. A stream comes back; a light nobody asked for again should not.
+- `level` is the phone's own scale. A phone that can only tap taps, and the hub does not learn that.
+
+**Tried, on one Mac**: the Swift example against a private hub (a pattern, a pulse, the lamp set and blinking, STOP, the two
+switches), the host tests (1202 pass), and both pages in a browser without a window, 1440 and 390 wide, PURE and EARTH: open, off
+and in use. The firmware of `c6w-scale` and `c3s-stepper`, the boards with a vibration, builds without a compiler warning; not flashed.
+
+**Found by looking at the pages, fixed:** the node describes itself before its services start, and two of them knew their traits only
+after. The hub was told that the phone's vibration is not lent and that its lamp has one brightness. For a board nothing was wrong
+to see, since the hub knows its traits from the build. The Swift example's test now reads both.
+
+**Not tried:** a real phone; whether iOS lets the lamp and a camera run at once, which is the app's side.
 
 **What you asked for.** Stream both cameras and the sound of the iPhone, control its screen, play sounds and haptics, and
 read every sensor it has. Present all of it so that it is handy, robust and reliable: open a window with a camera, or with
@@ -158,6 +224,7 @@ in one sample with one time, so they are one instrument and not three. That also
   unit in the schema, and values are whole numbers of a small unit (as `fr.scale` has milligrams), so nothing is guessed.
 - `channels` lists them, `read` answers the newest sample, `stream_start` and `stream_stop` give all samples at a rate.
 - Between streams the newest values are reported slowly by themselves, so an overview is never empty.
+- *As built: the channels are the properties `names` and `quantities`; there is no command `channels`.*
 - An ESP32 with a motion or air sensor uses the same capability later and gets the views, recording and commands with it.
 
 **D3. The phone is a board with other drivers.** `fr_node.h` gains a table of instruments: the app says what it has, and
@@ -286,7 +353,7 @@ Each ends with a bench run on your phone. Each changes the registry, so the hubs
 **C. The screen.** A page of the app the hub draws on, in the app's own look. The layouts are the ones boards with a touch
 display take, so one layout works on both. First a short survey: the boards draw with LVGL, the app should not.
 
-**D. Decided after A's numbers.** H.264 and filming with sound to a file; streams for a paired app, so the phone and the
+**D. Decided after A's numbers.** H.264 and filming with sound to a file; streams for a paired app (built as [WATCH-1](watch-w1.md)), so the phone and the
 Mac app can watch the boards' cameras.
 
 **Done when**, for stage A, on your phone and Wi-Fi: both cameras at 1280×720 with sound for ten minutes at 25 pictures a

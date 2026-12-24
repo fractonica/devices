@@ -165,13 +165,13 @@ async function runSound(hub: HubContext, ctx: JobCtx, open: OpenSound): Promise<
     const args = { stream_id: id, seconds: req.seconds, ...(req.sampleHz !== undefined ? { sample_hz: req.sampleHz } : {}) };
     const started = await sendCommandTo(hub, dev, inst.name, 'stream_start', args, { ack: 'result', timeoutMs: AUDIO_CMD_TIMEOUT_MS });
     if (started.status !== 'ok') {
-      throw startFailed(hub, dev, inst, 'stream_start', started);
+      throw startFailed(dev, inst.name, 'stream_start', started);
     }
     const rate = Number(started.fields?.sample_hz) || req.sampleHz || configRate(hub, dev, inst);
     ctx.stage(req.out !== undefined ? 'recording' : 'live');
     ctx.log(`stream ${id}: ${req.seconds > 0 ? `${req.seconds} s` : 'until stopped'} at ${rate} Hz${req.out !== undefined ? ` to ${req.out}` : ''}`);
     const deadline = req.seconds > 0 ? req.seconds * 1000 + AUDIO_DEADLINE_SLACK_MS : Infinity;
-    const enough = AbortSignal.any([ctx.signal, stopper, waiting.signal]);
+    const enough = AbortSignal.any([ctx.signal, ctx.finish, stopper, waiting.signal]);
     const first = await Promise.race([
       ticket.ended.then(() => 'post' as const),
       ended.event.then(() => 'event' as const),
@@ -180,7 +180,7 @@ async function runSound(hub: HubContext, ctx: JobCtx, open: OpenSound): Promise<
         for (let left = deadline; left > 0 && !enough.aborted; left -= 3_600_000) {
           await sleep(Math.min(left, 3_600_000), enough);
         }
-        return ctx.signal.aborted ? ('cancel' as const) : stopper.aborted ? ('left' as const) : ('deadline' as const);
+        return ctx.signal.aborted ? ('cancel' as const) : stopper.aborted || ctx.finish.aborted ? ('left' as const) : ('deadline' as const);
       })(),
     ]);
     stream.stopping = true; // it is ending, whichever came first: a `start` now waits for the next stream
@@ -194,7 +194,7 @@ async function runSound(hub: HubContext, ctx: JobCtx, open: OpenSound): Promise<
         ticket.stop('stopped'); // the device says it ended, its connection did not: what came is kept
       }
     } else {
-      // Out of time, cancelled, or the last listener left: the device is told to stop, and what came is kept.
+      // Out of time, cancelled, ended early, or the last listener left: the device is told to stop, and what came is kept.
       const stop = stopAnywhere(hub, dev, inst.name, id, AUDIO_CMD_TIMEOUT_MS);
       if (first === 'cancel') {
         ticket.stop('stopped');
@@ -370,7 +370,7 @@ async function recordShared(hub: HubContext, ctx: JobCtx, dev: Device, inst: Por
   try {
     const reason = await Promise.race([
       over,
-      sleep(input.seconds * 1000 + AUDIO_DEADLINE_SLACK_MS, ctx.signal).then(() => 'timeout' as const),
+      sleep(input.seconds * 1000 + AUDIO_DEADLINE_SLACK_MS, AbortSignal.any([ctx.signal, ctx.finish])).then(() => (ctx.finish.aborted ? ('stopped' as const) : ('timeout' as const))),
     ]);
     ctx.signal.throwIfAborted();
     if (failed) {

@@ -22,7 +22,7 @@ config:
   hysteresis: { type: u16, default: 1024, range: [0, 16384], doc: "in value units, for `crossed`" }
   thresholds: { type: "array<u16>", max: 4, doc: "value thresholds that emit `crossed`" }
 properties:
-  value: { id: 1, type: u16, doc: "0..65535 over [min_mv, max_mv], after calibration and filter" }
+  value: { id: 1, type: u16, measure: input level, doc: "0..65535 over [min_mv, max_mv], after calibration and filter" }
 events:
   crossed: { id: 1, priority: realtime, fields: { index: { id: 1, type: u8 }, direction: { id: 2, type: Direction }, value: { id: 3, type: u16 } } }
 commands:

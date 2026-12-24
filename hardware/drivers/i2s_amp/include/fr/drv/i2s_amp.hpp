@@ -1,5 +1,6 @@
 // i2s_amp (design audio-a1 D6; spec 07 §7.8): hal::AudioSink on an I2S DAC / class-D amplifier (MAX98357A) through IDF
-// esp_driver_i2s, one TX channel, 16-bit slots, the mono sample in both, and an optional shutdown pin.
+// esp_driver_i2s, one TX channel, 16-bit slots (32-bit with slot_bits b32), the mono sample in both, and an optional
+// shutdown pin.
 // AudioOutService calls start(), write() and stop() from its fr_audio task only (fr/hal/audio.hpp).
 #pragma once
 
@@ -17,7 +18,8 @@ struct i2s_channel_obj_t;  // IDF's i2s_chan_handle_t points at it; IDF headers 
 namespace fr::drv {
 
 /**
- * The amplifier on I2S controller cfg.port as master, Philips format, 16-bit stereo slots carrying the same sample (a
+ * The amplifier on I2S controller cfg.port as master, Philips format, 16-bit stereo slots (32-bit with
+ * cfg.slot_bits b32, the sample in the top half) carrying the same sample (a
  * MAX98357A with SD floating plays (L+R)/2). cfg.sd, when wired, is driven low at init and between plays (about 2-3 mA
  * saved and no hiss, *inferred*), high from start() to stop().
  *
@@ -28,6 +30,9 @@ class I2sAmp final : public hal::AudioSink
 public:
     // Field order and defaults follow driver.yaml `config:`; the generated fr_board fills it from the instance's
     // multi-pin bind. bclk and ws are the partner's in a share_with pair (codegen); port is resolved (never auto).
+    /** The slot width (design thumper-t1 D4): b16, BCLK 32 x rate; b32, BCLK 64 x rate (a PCM5102A on its PLL). */
+    enum class SlotBits : uint8_t { b16, b32 };
+
     struct Config {
         int8_t bclk = -1;
         int8_t ws = -1;
@@ -35,6 +40,7 @@ public:
         int8_t sd = -1;          // -1: not wired
         uint8_t port = 0;        // I2S controller
         uint8_t share_with = 0;  // capability port of the share_with partner; 0: none (simplex)
+        SlotBits slot_bits = SlotBits::b16;  // simplex only: a share_with pair runs 32-bit slots
     };
 
     // Only stores the configuration: hardware is touched in init() (spec 03 §3.4).

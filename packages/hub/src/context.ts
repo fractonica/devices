@@ -31,11 +31,14 @@ import type {
 import type { OtaState, PresenceHeartbeat } from '@fractonica/protocol/gen';
 
 import type { SocketGate } from './apps/socket.ts';
+import type { StreamGate } from './apps/stream.ts';
 import type { StreamRoutes } from './streams/route.ts';
 import type { AudioStreams } from './audio/streams.ts';
 import type { Db } from './db.ts';
 import type { JobRunner } from './jobs.ts';
+import type { LinkSink } from './links/types.ts';
 import type { Peers } from './peers/index.ts';
+import type { Flows } from './flow/engine.ts';
 import type { Records } from './records/index.ts';
 import type { LogStore } from './logstore.ts';
 import type { PortPolicyHandle } from './ports/policy.ts';
@@ -251,6 +254,8 @@ export interface Router {
    * True when a session ended.
    */
   endSessions?(deviceId: string, reason: string): boolean;
+  /** Where a link made outside the router hands its frames (links/web.ts: a browser's socket on the client port). */
+  readonly sink?: LinkSink;
 }
 
 // ---- node <-> node (design c5 §4) ----
@@ -436,6 +441,11 @@ export interface HubRunOptions {
    * port and 0 (any free one) for a test hub. It binds where the node listeners do (nodeHost). Absent: 7424.
    */
   clientPort?: number;
+  /**
+   * The same over https (design web-device-w1 §2): `--client-tls-port`, default the port after the client port, and 0
+   * (any free one) for a hub that takes any free client port.
+   */
+  clientTlsPort?: number;
 }
 
 /**
@@ -537,6 +547,8 @@ export interface AppServer extends HubPart, WebRoutes {
    * with that door's say over the hello's token and over each command and MSG.
    */
   attach(ws: WebSocket, raw: Socket | undefined, gate: SocketGate): { close(code: number, reason: string): void };
+  /** The same for one live stream (the client port's `/v1/stream`, served as `/app/stream`; design watch-w1 D1). */
+  attachStream(ws: WebSocket, raw: Socket | undefined, gate: StreamGate): { close(code: number, reason: string): void };
 }
 
 /** `/ws`, the dashboard's `fr-ws/1` socket (design c6 D6; stream S2, web/ws.ts): started right after the AppServer (D7). */
@@ -642,6 +654,8 @@ export interface HubContext {
   peers?: Peers;
   /** The record store and the client port (design unify-u1; records/index.ts); absent in test contexts built for other ops. */
   records?: Records;
+  /** Triggers and flows (design flow-f1; flow/engine.ts); absent in test contexts. */
+  flows?: Flows;
 }
 
 /** An op handler (packages/protocol/src/ops.ts): the parsed input (typed per handler) and the hub. */

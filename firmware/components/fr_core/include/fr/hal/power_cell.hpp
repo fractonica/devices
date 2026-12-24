@@ -10,6 +10,7 @@
 
 #include "fr/base.hpp"
 #include "fr/core/core.hpp"
+#include "fr/hal/access.hpp"
 #include "fr/hal/analog.hpp"
 #include "fr/hal/selftest.hpp"
 
@@ -60,6 +61,16 @@ public:
     virtual bool pwm() const = 0;
     /** 0..1000 permille; 0 is off. Core task, < 1 ms. */
     virtual Status write(uint16_t duty_permille) = 0;
+    /**
+     * An on-step begins, or its end moved: it is to last this long from now. Said before the write() that switches it on,
+     * and without one when the output just stays on from a step into the next. For an output that has to know how long
+     * (a phone's); a transistor does not. Core task.
+     */
+    virtual void lasts(uint32_t) {}
+    /** It belongs to a person who can switch it off (fr.haptic's trait `lent`): a phone's vibration, never a board's. */
+    virtual bool lent() const { return false; }
+    /** Any task. */
+    virtual Access access() const { return Access::open; }
     virtual Selftest selftest() = 0;
 
 protected:

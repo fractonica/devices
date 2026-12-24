@@ -10,6 +10,7 @@ import { type Check, hubChecks, runDoctor } from '@fractonica/host';
 import type { HubOpName } from '@fractonica/protocol';
 
 import type { Handler, HubContext } from '../context.ts';
+import { ffmpegPath } from '../flow/video.ts';
 import { routerLoopDelay } from '../router/index.ts';
 import { LOOP_DELAY_WARN_MS } from '../web/feeds.ts';
 
@@ -77,6 +78,13 @@ async function runChecks(hub: HubContext, deps: DoctorDeps, fix: boolean, ids?: 
   }
   const lnp = hub.lnp?.status();
   checks.push(...hubChecks({ lnp: lnp?.lnp, lnp_checked_at: lnp?.checked_at, launched_by: lnp?.launched_by, advert: hub.advert?.status() }));
+  // The hub's own ffmpeg, with the hub's PATH: the shell that asks may have another.
+  const ffmpeg = ffmpegPath();
+  checks.push(
+    ffmpeg
+      ? { id: 'ffmpeg', level: 'ok', detail: ffmpeg }
+      : { id: 'ffmpeg', level: 'warn', detail: 'ffmpeg missing: captures can take photos, values and curves, but no timelapse and no video', fix: process.platform === 'darwin' ? 'brew install ffmpeg' : 'sudo apt install ffmpeg' },
+  );
   const loop = routerLoopDelay(hub.router, 60_000);
   if (loop?.p99_ms != null) {
     const slow = loop.p99_ms > LOOP_DELAY_WARN_MS;

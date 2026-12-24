@@ -3,10 +3,10 @@
 // manifest of the firmware the device runs (by its fw_id prefix, from HELLO or the boot banner), or, for
 // firmware the hub did not build, from the descriptor fr.node.describe returns (07 §7.4).
 
-import { decodeDescriptor, findCap, PORT } from '@fractonica/protocol/gen';
+import { decodeDescriptor, decodeJson, findCap, PORT } from '@fractonica/protocol/gen';
 
 import { manifestCapsByFwPrefix } from '../artifacts.ts';
-import { type Db, kvGet } from '../db.ts';
+import { type Db, kvGet, kvSet } from '../db.ts';
 import type { PortCap } from '../frames.ts';
 
 export type { PortCap } from '../frames.ts';
@@ -39,7 +39,28 @@ export function descriptorCaps(descriptor: Uint8Array): PortCap[] | null {
   if (!d.ok) {
     return null;
   }
-  return d.value.caps.map((c) => ({ name: c.name, port: c.port, cap_id: c.cap_id, cap: findCap(c.cap_id)?.name ?? `0x${c.cap_id.toString(16).padStart(4, '0')}` }));
+  return d.value.caps.map((c) => {
+    const cap = findCap(c.cap_id);
+    const traits = cap ? decodeJson(cap.traits, c.traits, false) : null;
+    return {
+      name: c.name,
+      port: c.port,
+      cap_id: c.cap_id,
+      cap: cap?.name ?? `0x${c.cap_id.toString(16).padStart(4, '0')}`,
+      ...(traits?.ok && Object.keys(traits.value).length ? { traits: traits.value as PortCap['traits'] } : {}),
+    };
+  });
+}
+
+const saidKey = (deviceId: string) => `device_caps:${deviceId}`;
+
+/** Keeps what another hub said a board of its has on it (peers/instances.ts). */
+export const keepInstances = (db: Db, deviceId: string, caps: readonly PortCap[]): void => kvSet(db, saidKey(deviceId), JSON.stringify(caps));
+
+/** What another hub last said the board has on it, or null. */
+export function keptInstances(db: Db, deviceId: string): PortCap[] | null {
+  const text = kvGet(db, saidKey(deviceId));
+  return text === undefined ? null : (JSON.parse(text) as PortCap[]);
 }
 
 /** A firmware with no artifact (built elsewhere, or not ingested yet) is looked up again after this. */

@@ -172,10 +172,16 @@
     {
       "id": 2,
       "name": "fr.led",
-      "version": "1.0",
+      "version": "1.1",
       "section": "standard",
       "summary": "A single indicator light (mono or RGB, optionally dimmable) with on-device effects.",
+      "doc": "1.1: a light may be lent (design phone-p1 stage B): the flashlight of a phone, which belongs to a person. `access` says\nwhether it may be used now: open; off, switched off there (set, toggle and blink are UNSUPPORTED); taken, the device\nuses it itself (BUSY). When it stops being open the light goes out, and stays out until it is set again.\n",
       "types": {
+        "Access": {
+          "open": 0,
+          "off": 1,
+          "taken": 2
+        },
         "ColorMode": {
           "mono": 0,
           "rgb": 1
@@ -197,6 +203,13 @@
           "id": 2,
           "type": "bool",
           "default": false
+        },
+        {
+          "name": "lent",
+          "id": 3,
+          "type": "bool",
+          "default": false,
+          "doc": "the device belongs to a person, who can switch it off there: it has `access` (1.1). Never on a board"
         }
       ],
       "config": [
@@ -229,6 +242,15 @@
             "trait": "color",
             "eq": "rgb"
           }
+        },
+        {
+          "name": "access",
+          "id": 4,
+          "type": "Access",
+          "requires": {
+            "trait": "lent"
+          },
+          "doc": "whether it may be used now (1.1): open; off, switched off on the device by the person who holds it; taken, the device uses it itself"
         }
       ],
       "commands": [
@@ -355,10 +377,10 @@
     {
       "id": 3,
       "name": "fr.display",
-      "version": "1.3",
+      "version": "1.5",
       "section": "standard",
       "summary": "A pixel panel with drawing primitives everywhere and LVGL layouts where the panel's driver says so (trait ui).",
-      "doc": "Colours are 0xRRGGBB on the wire; a mono panel (color mono1) lights a pixel whose colour is at least 50 % luminance.\nCommands are queued to the renderer and never draw inside dispatch; the panel is flushed at most every flush_ms.\nPrimitives (clear, text, fill_rect) work on every panel. ui_load and ui_set answer UNSUPPORTED where `ui` is false\n(the C3 OLED's built-in 1-bit renderer); on LVGL panels a layout replaces the screen and primitives sent after it\ndraw on top. snapshot and snapshot_read read back the framebuffer as drawn (test builds), so an agent sees the real\nscreen and compares it with the desktop render of the same commands (T-DISPLAY).\nAn e-paper panel (trait epaper; design epaper-e1) keeps two 1-bit frames, what has been drawn and what the glass\nshows, and refreshes only the area where they differ: settle_ms after the last drawing command, at once on\n`refresh`, never during a `hold`. A refresh is partial (only changed pixels move, about 0.4 s), fast or full (the\nwhole screen flashes; ghosts are cleared); full_every automatic partials are followed by a `clean` refresh.\n`bitmap` takes 1-bit pixels drawn elsewhere (the hub renders images and HTML), on every mono panel.\n",
+      "doc": "Colours are 0xRRGGBB on the wire; a mono panel (color mono1) lights a pixel whose colour is at least 50 % luminance.\nCommands are queued to the renderer and never draw inside dispatch; the panel is flushed at most every flush_ms.\nPrimitives (clear, text, fill_rect) work on every panel. ui_load and ui_set answer UNSUPPORTED where `ui` is false\n(the C3 OLED's built-in 1-bit renderer); on LVGL panels a layout replaces the screen and primitives sent after it\ndraw on top. snapshot and snapshot_read read back the framebuffer as drawn (test builds), so an agent sees the real\nscreen and compares it with the desktop render of the same commands (T-DISPLAY).\nAn e-paper panel (trait epaper; design epaper-e1) keeps two 1-bit frames, what has been drawn and what the glass\nshows, and refreshes only the area where they differ: settle_ms after the last drawing command, at once on\n`refresh`, never during a `hold`. A refresh is partial (only changed pixels move, about 0.4 s), fast or full (the\nwhole screen flashes; ghosts are cleared); full_every automatic partials are followed by a `clean` refresh.\n`bitmap` takes 1-bit pixels drawn elsewhere (the hub renders images and HTML), on every mono panel.\nA screen that is a page (trait page; design web-device-w1: a browser) can show anything: `show` puts up a text, a\npicture, a film, a sound, another board's camera, microphone or values, or a page of the owner's own, for a time or\nuntil the next. What needs a file or another board goes through the hub's op `screen_show`, which gives the page a\nnumber to fetch it by; a text, the clock and an address can be sent as the command itself. The other commands draw on\nit as they do on a panel.\n1.5 (design screen-s1): `widget`, parts that show and ask, put together in a few words (the hub's op widget_show); it\nlies over what is there. `clock` takes a face. A screen may be lent (trait lent): a phone's, which belongs to a person.\nIts program needs a moment to put a thing up, so the RESULT of `show` only says that it was taken, and the event\n`showed` says how it went. `access` says whether it may be used now: open; off, switched off there by the person who\nholds it; taken, the person needs the screen for something that must not be covered. `show` is then refused with\nUNSUPPORTED or BUSY.\n",
       "types": {
         "ColorFormat": {
           "mono1": 0,
@@ -395,6 +417,30 @@
           "partial": 1,
           "fast": 2,
           "full": 3
+        },
+        "Show": {
+          "clock": 0,
+          "text": 1,
+          "image": 2,
+          "video": 3,
+          "sound": 4,
+          "view": 5,
+          "page": 6,
+          "drawing": 7,
+          "widget": 8
+        },
+        "Access": {
+          "open": 0,
+          "off": 1,
+          "taken": 2
+        },
+        "ShowHow": {
+          "up": 0,
+          "unsupported": 1,
+          "busy": 2,
+          "failed": 3,
+          "not_found": 4,
+          "invalid_args": 5
         }
       },
       "messages": {
@@ -548,6 +594,18 @@
           "name": "epaper",
           "id": 7,
           "type": "bool"
+        },
+        {
+          "name": "page",
+          "id": 8,
+          "type": "bool"
+        },
+        {
+          "name": "lent",
+          "id": 9,
+          "type": "bool",
+          "default": false,
+          "doc": "the screen belongs to a person, who can switch it off there: it has `access`, and answers a `show` with the event `showed` (1.5). Never on a board"
         }
       ],
       "config": [
@@ -683,6 +741,34 @@
           },
           "unit": "ms",
           "doc": "how long the last refresh took"
+        },
+        {
+          "name": "showing",
+          "id": 5,
+          "type": "Show",
+          "requires": {
+            "trait": "page"
+          },
+          "doc": "what is on the screen now"
+        },
+        {
+          "name": "shown",
+          "id": 6,
+          "type": "string",
+          "max": 96,
+          "requires": {
+            "trait": "page"
+          },
+          "doc": "the words for it: the text itself (its beginning), a file's name, `<device>/<instance>`, an address; for the clock its face, empty for the usual one"
+        },
+        {
+          "name": "access",
+          "id": 7,
+          "type": "Access",
+          "requires": {
+            "trait": "lent"
+          },
+          "doc": "whether it may be used now (1.5): open; off, switched off on the device by the person who holds it; taken, the person needs the screen for something else"
         }
       ],
       "commands": [
@@ -1129,6 +1215,74 @@
               "ms": 5000
             }
           ]
+        },
+        {
+          "name": "show",
+          "id": 12,
+          "delivery": "reliable",
+          "idempotent": false,
+          "visibility": "public",
+          "bulk": true,
+          "doc": "Puts something on a screen that is a page, instead of what is there (UNSUPPORTED where trait page is false). clock: the Fractonica clock, which is there when nothing else is; `text` is its face (1.5; empty: the usual one). text: `text`, large and centred, in `color`, under `emoji`. page: the address in `text`. image, video, sound, view and a page of your own: `show_id` names what the hub keeps for this screen (screen_show makes it), and `text` is its name. INVALID_ARGS for one of those without it. widget (1.5): `show_id` is the widget's number at the hub; it lies over what is there, stays until it is answered or taken away, and leaves it as it was; the same number again changes nothing; 0 takes the widget away.",
+          "fields": [
+            {
+              "name": "what",
+              "id": 1,
+              "type": "Show"
+            },
+            {
+              "name": "text",
+              "id": 2,
+              "type": "string",
+              "max": 1000,
+              "doc": "the words, the address, or the name of what is shown"
+            },
+            {
+              "name": "color",
+              "id": 3,
+              "type": "rgb",
+              "default": 16777215,
+              "doc": "text: its colour"
+            },
+            {
+              "name": "emoji",
+              "id": 4,
+              "type": "string",
+              "max": 40,
+              "doc": "text: one emoji above it; alone when there is no text"
+            },
+            {
+              "name": "for_ms",
+              "id": 5,
+              "type": "u32",
+              "unit": "ms",
+              "doc": "how long, then the clock; 0: until the next"
+            },
+            {
+              "name": "show_id",
+              "id": 6,
+              "type": "u32",
+              "doc": "the hub's number for a file, a view or a page it keeps for this screen, or a widget's; 0: none"
+            },
+            {
+              "name": "ref",
+              "id": 7,
+              "type": "u32",
+              "default": 0,
+              "doc": "lent screens (1.5): the event `showed` says under this number how it went; 0: nobody asks"
+            }
+          ],
+          "examples": [
+            {
+              "what": "text",
+              "text": "Dinner",
+              "color": 16764928,
+              "emoji": "🍲"
+            },
+            {
+              "what": "clock"
+            }
+          ]
         }
       ],
       "events": [
@@ -1217,6 +1371,27 @@
               "name": "crc",
               "id": 9,
               "type": "u32"
+            }
+          ]
+        },
+        {
+          "name": "showed",
+          "id": 3,
+          "priority": "normal",
+          "requires": {
+            "trait": "lent"
+          },
+          "doc": "1.5. How the `show` with this `ref` went: up, it is on the screen; else what the RESULT would have said, and what was there before is still there.",
+          "fields": [
+            {
+              "name": "ref",
+              "id": 1,
+              "type": "u32"
+            },
+            {
+              "name": "how",
+              "id": 2,
+              "type": "ShowHow"
             }
           ]
         }
@@ -3739,11 +3914,16 @@
     {
       "id": 14,
       "name": "fr.haptic",
-      "version": "1.1",
+      "version": "1.2",
       "section": "standard",
       "summary": "A vibration motor (ERM) or a solenoid on one switched output, compensated for and protected by the cell it draws from.",
-      "doc": "Design power-p1 D6-D7, haptic-h1 D1-D3 (1.1). The duty is level% x rated_mv / supply_mv (capped at 100 %),\nrecomputed every 10 ms from the supply's (an fr.battery instance named by `supply`) latest sample, so an ERM feels\nthe same across the cell's range and never sees more than its rating on average. A solenoid pulls in at `level`\n(1.0: always 100 %) for kick_ms, then holds at hold_pct (or `level` if lower).\n`pulse` and `play` answer BUSY at or below the supply's critical voltage (a solenoid below critical + 300 mV), with\nno fresh supply reading, or past the cooldown budget (cooldown_pct of any 10 s); a running one is stopped by the\nsupply falling to critical or its floor, or by max_on_ms of on-time without a break, with `cut`. A program started\nwhile a hub session existed stops 10 s after that hub's newest frame or at a new hub run. 1.1: `tap` trains, and a\n`done` at the end of every pulse, pattern and train.\n",
+      "doc": "Design power-p1 D6-D7, haptic-h1 D1-D3 (1.1). The duty is level% x rated_mv / supply_mv (capped at 100 %),\nrecomputed every 10 ms from the supply's (an fr.battery instance named by `supply`) latest sample, so an ERM feels\nthe same across the cell's range and never sees more than its rating on average. A solenoid pulls in at `level`\n(1.0: always 100 %) for kick_ms, then holds at hold_pct (or `level` if lower).\n`pulse` and `play` answer BUSY at or below the supply's critical voltage (a solenoid below critical + 300 mV), with\nno fresh supply reading, or past the cooldown budget (cooldown_pct of any 10 s); a running one is stopped by the\nsupply falling to critical or its floor, or by max_on_ms of on-time without a break, with `cut`. A program started\nwhile a hub session existed stops 10 s after that hub's newest frame or at a new hub run. 1.1: `tap` trains, and a\n`done` at the end of every pulse, pattern and train. 1.2: a vibration may be lent (design phone-p1 stage B): a phone's,\nwhich belongs to a person; it is a motor with the defaults below. `access` says whether it may be used now: open; off,\nswitched off there (pulse, play and tap are UNSUPPORTED); taken, the device uses it itself (BUSY). What runs when it\nstops being open ends `stopped`.\n",
       "types": {
+        "Access": {
+          "open": 0,
+          "off": 1,
+          "taken": 2
+        },
         "Kind": {
           "erm": 0,
           "solenoid": 1
@@ -3772,6 +3952,13 @@
           "id": 1,
           "type": "bool",
           "doc": "the output is PWM (level and compensation); else on/off only"
+        },
+        {
+          "name": "lent",
+          "id": 2,
+          "type": "bool",
+          "default": false,
+          "doc": "the device belongs to a person, who can switch it off there: it has `access` (1.2). Never on a board"
         }
       ],
       "config": [
@@ -3840,6 +4027,15 @@
           "type": "u16",
           "unit": "mV",
           "doc": "the supply's voltage, reported while active and at its end"
+        },
+        {
+          "name": "access",
+          "id": 3,
+          "type": "Access",
+          "requires": {
+            "trait": "lent"
+          },
+          "doc": "whether it may be used now (1.2): open; off, switched off on the device by the person who holds it; taken, the device uses it itself"
         }
       ],
       "commands": [
@@ -6646,6 +6842,243 @@
               "name": "effect",
               "id": 1,
               "type": "Effect"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "name": "fr.sensor",
+      "version": "1.0",
+      "section": "standard",
+      "summary": "Something measured on the node as a few numbers with one time - motion, a compass, air pressure, light, a place - its newest values reported slowly, all of its samples streamed to the hub over a separate HTTP connection.",
+      "doc": "Design phone-p1 D2, device-app D3-D9. One instance is one clock with 1 to 16 channels: what is measured together has one\ntime. `names` and `quantities` say what the channels are, in the order of `values`; they never change while the node\nruns. A value is a whole number of its quantity's unit (Quantity below), and -2147483648 means the device cannot say\nit now (a phone indoors knows no height).\nBetween streams `values` is reported at most every idle_ms, and only when a channel moved by more than its quantity's\ndeadband; a channel of the quantity `near` is reported at once. With idle_ms 0 the instance is `quiet`: `values` stays\nempty, nothing is measured until somebody reads or streams, and what is measured is in that answer only (a phone's\nplace).\nSamples never travel on the hub link: stream_start makes the node POST them to the hub's HTTP listener\n(`POST /v1/stream/in/<stream_id>`, chunked, X-Fr-Kind samples, X-Fr-Format smp1), and stream_ended reports how it\nended. A stream id is one the hub issued; one stream at a time (BUSY otherwise). Samples lost to a Wi-Fi stall are\ncounted in `dropped`, never filled in.\n",
+      "types": {
+        "Quantity": {
+          "number": 0,
+          "acceleration": 1,
+          "turn_rate": 2,
+          "angle": 3,
+          "magnetic_field": 4,
+          "pressure": 5,
+          "length": 6,
+          "position": 7,
+          "speed": 8,
+          "illuminance": 9,
+          "near": 10,
+          "temperature": 11,
+          "humidity": 12
+        },
+        "StreamEndReason": {
+          "stopped": 0,
+          "done": 1,
+          "net_lost": 2,
+          "overflow": 3,
+          "error": 4,
+          "interrupted": 5
+        },
+        "Access": {
+          "open": 0,
+          "off": 1,
+          "taken": 2
+        }
+      },
+      "traits": [
+        {
+          "name": "max_hz",
+          "id": 1,
+          "type": "u16"
+        },
+        {
+          "name": "quiet",
+          "id": 2,
+          "type": "bool",
+          "default": false
+        }
+      ],
+      "config": [
+        {
+          "name": "rate_hz",
+          "type": "u16",
+          "default": 50,
+          "range": [
+            1,
+            1000
+          ],
+          "unit": "Hz",
+          "doc": "samples a second of a stream that names no rate; never above the driver's max_hz"
+        },
+        {
+          "name": "idle_ms",
+          "type": "u32",
+          "default": 1000,
+          "range": [
+            0,
+            3600000
+          ],
+          "unit": "ms",
+          "doc": "between streams `values` is reported at most this often; 0: never, and nothing is measured until somebody asks"
+        }
+      ],
+      "properties": [
+        {
+          "name": "values",
+          "id": 1,
+          "type": "array<i32>",
+          "max": 16,
+          "doc": "the newest value of each channel, in its quantity's unit; empty before the first one, and always when the instance is quiet"
+        },
+        {
+          "name": "names",
+          "id": 2,
+          "type": "string",
+          "max": 127,
+          "doc": "the channels' names in order, a space between them: `ax ay az`"
+        },
+        {
+          "name": "quantities",
+          "id": 3,
+          "type": "array<Quantity>",
+          "max": 16,
+          "doc": "what each channel measures, in the same order"
+        },
+        {
+          "name": "streaming",
+          "id": 4,
+          "type": "bool"
+        },
+        {
+          "name": "access",
+          "id": 5,
+          "type": "Access",
+          "doc": "whether it may be used now: open; off, switched off on the device by the person who holds it; taken, the device uses it itself. Always open on a board"
+        }
+      ],
+      "commands": [
+        {
+          "name": "read",
+          "id": 1,
+          "delivery": "reliable",
+          "idempotent": false,
+          "visibility": "public",
+          "doc": "The newest value of each channel and how old it is. An instance that measures nothing meanwhile starts for 15 s and answers BUSY until it has one: ask again (a phone's place takes some seconds). UNSUPPORTED while `access` is off, BUSY while it is taken.",
+          "fields": [],
+          "result": [
+            {
+              "name": "values",
+              "id": 1,
+              "type": "array<i32>",
+              "max": 16
+            },
+            {
+              "name": "age_ms",
+              "id": 2,
+              "type": "u32",
+              "unit": "ms"
+            }
+          ]
+        },
+        {
+          "name": "stream_start",
+          "id": 2,
+          "delivery": "reliable",
+          "idempotent": false,
+          "visibility": "public",
+          "doc": "Starts streaming samples to the hub over HTTP. Dispatch never blocks: OK once the fr_stream task has the stream, BUSY while another runs or `access` is taken, UNSUPPORTED while it is off. A rate above max_hz is max_hz. A connection that cannot be opened ends the stream with stream_ended net_lost (samples 0).",
+          "fields": [
+            {
+              "name": "stream_id",
+              "id": 1,
+              "type": "u32",
+              "doc": "issued by the hub; the POST path names it"
+            },
+            {
+              "name": "seconds",
+              "id": 2,
+              "type": "u16",
+              "unit": "s",
+              "doc": "0: until stream_stop"
+            },
+            {
+              "name": "rate_hz",
+              "id": 3,
+              "type": "u16",
+              "optional": true,
+              "unit": "Hz",
+              "doc": "absent: config rate_hz"
+            }
+          ],
+          "result": [
+            {
+              "name": "rate_hz",
+              "id": 1,
+              "type": "u16",
+              "unit": "Hz",
+              "doc": "the rate asked of the sensor"
+            }
+          ],
+          "examples": [
+            {
+              "stream_id": 1,
+              "seconds": 60
+            },
+            {
+              "stream_id": 2,
+              "seconds": 0,
+              "rate_hz": 100
+            }
+          ]
+        },
+        {
+          "name": "stream_stop",
+          "id": 3,
+          "delivery": "reliable",
+          "idempotent": true,
+          "visibility": "public",
+          "doc": "Ends stream `stream_id` (stream_ended reason stopped); NOT_FOUND when it is not the running stream.",
+          "fields": [
+            {
+              "name": "stream_id",
+              "id": 1,
+              "type": "u32"
+            }
+          ],
+          "examples": [
+            {
+              "stream_id": 1
+            }
+          ]
+        }
+      ],
+      "events": [
+        {
+          "name": "stream_ended",
+          "id": 1,
+          "priority": "normal",
+          "doc": "A stream ended: stopped (stream_stop, or the person who holds the device), done (`seconds` reached), net_lost (a send stalled 3 s or the connection dropped), error (the sensor failed), interrupted (the device took it for itself).",
+          "fields": [
+            {
+              "name": "stream_id",
+              "id": 1,
+              "type": "u32"
+            },
+            {
+              "name": "reason",
+              "id": 2,
+              "type": "StreamEndReason"
+            },
+            {
+              "name": "samples",
+              "id": 3,
+              "type": "u32",
+              "doc": "samples covered by the stream, dropped ones included"
+            },
+            {
+              "name": "dropped",
+              "id": 4,
+              "type": "u32",
+              "doc": "samples lost to a full ring (a jump of a block's first_index)"
             }
           ]
         }

@@ -2334,7 +2334,7 @@ function diagJsonSource(model: Model): string {
   const c = new Code();
   c.line(`${GENERATED} Source: schema/capabilities/*.cap.yaml`);
   c.line('#include "diag_json.hpp"').line();
-  c.lines(['#include <cmath>', '#include <cstdint>', '#include <cstdio>', '#include <cstdlib>', '#include <cstring>', '#include <string_view>', '#include <utility>']).line();
+  c.lines(['#include <algorithm>', '#include <cmath>', '#include <cstdint>', '#include <cstdio>', '#include <cstdlib>', '#include <cstring>', '#include <string_view>', '#include <utility>']).line();
   c.line('#include "cJSON.h"');
   c.lines(model.capabilities.map((cap) => `#include "${cap.shortName}.hpp"`));
   c.line('#include "fr/envelope.hpp"').line();
@@ -2670,13 +2670,13 @@ function decodersInc(model: Model): string {
   c.line(`${GENERATED} Source: schema/protocol.yaml, schema/capabilities/*.cap.yaml`);
   c.line('// Every generated decoder, for the fuzz targets (fuzz/decoders_fuzz.cpp). Define the macros, then include:');
   c.line('//   FR_GEN_DECODER(ident, "vector type", Type, decode_fn)');
-  c.line('//   FR_GEN_STATE_DECODER(ident, "vector type", ValueType, encode_fn, decode_fn, max_size)');
+  c.line('//   FR_GEN_STATE_DECODER(ident, "vector type", encode_fn, decode_fn, max_size, ValueType)  // it may hold a comma');
   c.line('// clang-format off');
   for (const e of decoderEntries(model)) {
     if (e.encode) {
       const cap = model.capabilities.find((x) => e.type.startsWith(`${x.name}.`))!;
       const p = cap.properties.find((x) => e.type === `${cap.name}.${x.name}.state`)!;
-      c.line(`FR_GEN_STATE_DECODER(${e.ident}, ${cString(e.type)}, ${e.cpp}, ${e.encode}, ${e.decode}, fr::cap::${stateFns(cap, p).max})`);
+      c.line(`FR_GEN_STATE_DECODER(${e.ident}, ${cString(e.type)}, ${e.encode}, ${e.decode}, fr::cap::${stateFns(cap, p).max}, ${e.cpp})`);
     } else {
       c.line(`FR_GEN_DECODER(${e.ident}, ${cString(e.type)}, ${e.cpp}, ${e.decode})`);
     }

@@ -175,8 +175,8 @@ describe('capability_list (D13, D14)', () => {
     const out = (await HANDLERS.capability_list({ device: 'pad-c6' }, r.hub)) as { device: { source: string; instances: Record<string, unknown>[] } };
     expect(out.device.source).toBe('router');
     expect(out.device.instances).toEqual([
-      { name: 'boot', port: 1, cap: 'fr.button', cap_id: 1, v: '1.0', traits: null },
-      { name: 'status', port: 2, cap: 'fr.led', cap_id: 2, v: '1.0', traits: null },
+      { name: 'boot', port: 1, cap: 'fr.button', cap_id: 1, v: '1.0', traits: { long_press: true, multi_press_max: 2 } },
+      { name: 'status', port: 2, cap: 'fr.led', cap_id: 2, v: '1.1', traits: { color: 'mono', dimmable: false, lent: false } },
     ]);
   });
 });
@@ -202,6 +202,7 @@ describe('hub_doctor', () => {
       ['node', 'ok'],
       ['lnp', 'error'],
       ['advert', 'ok'],
+      ['ffmpeg', expect.stringMatching(/^(ok|warn)$/)], // as this machine has it
     ]);
     expect(out.checks[1]).toMatchObject({ detail: expect.stringContaining('Apple_Terminal'), fix: expect.stringContaining('Local Network') });
   });

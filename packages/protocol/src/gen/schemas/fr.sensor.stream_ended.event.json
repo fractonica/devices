@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:fractonica:schema:fr.sensor.stream_ended.event",
+  "title": "fr.sensor.stream_ended event",
+  "description": "A stream ended: stopped (stream_stop, or the person who holds the device), done (`seconds` reached), net_lost (a send stalled 3 s or the connection dropped), error (the sensor failed), interrupted (the device took it for itself).",
+  "type": "object",
+  "properties": {
+    "stream_id": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "reason": {
+      "type": "string",
+      "enum": [
+        "stopped",
+        "done",
+        "net_lost",
+        "overflow",
+        "error",
+        "interrupted"
+      ]
+    },
+    "samples": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "samples covered by the stream, dropped ones included"
+    },
+    "dropped": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "samples lost to a full ring (a jump of a block's first_index)"
+    }
+  },
+  "additionalProperties": false
+}

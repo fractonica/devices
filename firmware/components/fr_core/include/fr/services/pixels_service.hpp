@@ -2,8 +2,11 @@
 // hal::Settings. Host-buildable.
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
+#include <memory>
+#include <new>
 
 #include "fr/base.hpp"
 #include "fr/core/core.hpp"
@@ -22,6 +25,9 @@ namespace fr {
  * shows each frame; with a count it ends after count x period_ms and emits effect_done; a new play replaces the effect
  * without an effect_done. The chain's count, order and layout are kept under keys of this port ("pxc.p<port>",
  * "pxl.p<port>"); the brightness is not (config brightness at boot).
+ *
+ * The buffers are made once, in init, for the LEDs the driver can have (max_count), not for the schema's 1024: those
+ * took 7 KB of every board with a chain, and on the ESP32-CAM that was the RAM Wi-Fi sends its frames from.
  */
 class PixelsService final : public cap::Pixels
 {
@@ -59,6 +65,25 @@ public:
     uint16_t index_of(uint16_t x, uint16_t y) const;
 
 private:
+    /** The colours of `size` LEDs, and for an effect rendered here its frame and levels. Made at boot, never again. */
+    struct Buffers {
+        std::unique_ptr<hal::Rgb[]> frame;
+        std::unique_ptr<hal::Rgb[]> fx_frame;
+        std::unique_ptr<uint8_t[]> fx_level;
+        uint16_t size = 0;
+
+        bool make(uint16_t n, bool effects_here)
+        {
+            frame.reset(new (std::nothrow) hal::Rgb[n]{});
+            if (effects_here) {
+                fx_frame.reset(new (std::nothrow) hal::Rgb[n]{});
+                fx_level.reset(new (std::nothrow) uint8_t[n]{});
+            }
+            size = frame != nullptr && (!effects_here || (fx_frame != nullptr && fx_level != nullptr)) ? n : 0;
+            return size != 0;
+        }
+    };
+
     struct Chain {
         uint16_t count = 1;
         cap::PixelsColorOrder order = cap::PixelsColorOrder::grb;
@@ -96,17 +121,15 @@ private:
     bool on_ = true;
     uint8_t brightness_ = 64;
     uint32_t color_ = 0;
-    std::array<hal::Rgb, kMaxPixels> frame_{};
+    Buffers buf_;
 
     cap::PixelsEffect effect_ = cap::PixelsEffect::none;
     uint16_t cycles_left_ = 0;  // 0: until stopped
     uint32_t period_us_ = 0;
 
-    // An effect rendered here: its parameters, when it started, its frame and what it keeps between frames.
+    // An effect rendered here: its parameters, when it started and its dice (its frame and levels are in buf_).
     hal::PixelEffect fx_{};
     TimeUs fx_started_ = 0;
-    std::array<hal::Rgb, kMaxPixels> fx_frame_{};
-    std::array<uint8_t, kMaxPixels> fx_level_{};
     uint32_t fx_rng_ = 0;
 };
 

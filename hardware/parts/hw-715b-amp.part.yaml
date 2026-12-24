@@ -1,0 +1,32 @@
+schema: fractonica/part@1
+id: hw-715b-amp
+name: HW-715B class-D stereo amplifier with tone controls
+category: module
+summary: Two-channel class-D power amplifier (the chip under the green heatsink) behind an NE5532 preamp with bass, treble and volume pots; 3-pin input R IN L, power DC 12–24 V, speaker outputs +ROUT− and +LOUT−.
+# Read on the owner's board (2026-12-14, the back's silkscreen): power "+ −" with "DC:12-24V"; input "R_IN_L", three
+# pins, R nearest the power block, L on the square pad; speakers "+ROUT−" and "+LOUT−"; pots 低音 (bass), 高音 (treble),
+# 音量 (volume, the one with the knob). No datasheet or schematic found for the board itself.
+specs:
+  preamp: NE5532 dual op-amp (tone and volume)
+  pots: "低音 bass, 高音 treble, 音量 volume (B50K with the knob, B50K, B10K)"
+  power_amp: "a TI TPA31xx class-D chip under the heatsink (TPA3116D2 or TPA3110D2; read its marking)"
+  supply: "DC 12–24 V, printed beside the power pads"
+  outputs: "bridge-tied: each channel's − is driven too, never ground"
+  input: "3 pins R, IN, L: the middle one ground"
+inferred: [power_amp, input]
+pins:
+  - { name: "+", desc: "power + (DC 12–24 V)" }
+  - { name: "−", desc: power − (ground) }
+  - { name: R, desc: "input, right (the pin nearest the power block)" }
+  - { name: IN, desc: "input ground (the middle pin; check it beeps to power −)" }
+  - { name: L, desc: "input, left (the square pad)" }
+  - { name: +ROUT−, desc: "right speaker, + and −" }
+  - { name: +LOUT−, desc: "left speaker, + and −" }
+notes:
+  - "Never join a speaker − to ground or to the other channel's −: both terminals are driven (bridge-tied load)."
+  - "The board asks for 12 V or more: below it the preamp or the chip's undervoltage lockout may cut out on bass (inferred)."
+  - "Most of these boards pop at power-up and power-down; turn the volume pot down before switching on."
+  - "Idle, it draws tens of mA from its supply even in silence (inferred)."
+datasheets:
+  - https://www.ti.com/lit/ds/symlink/tpa3116d2.pdf
+  - https://www.ti.com/lit/ds/symlink/tpa3110d2.pdf

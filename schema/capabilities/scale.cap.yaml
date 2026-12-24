@@ -26,7 +26,7 @@ config:
   stable_ms:     { type: u16, default: 500, unit: ms }
   settle_min_mg: { type: u32, default: 2000, unit: mg, doc: "`settled` fires only for a stable weight at least this far from the last settled one" }
 properties:
-  weight_mg:  { id: 1, type: i32, unit: mg, doc: "tared, calibrated and filtered" }
+  weight_mg:  { id: 1, type: i32, unit: mg, measure: weight, doc: "tared, calibrated and filtered" }
   stable:     { id: 2, type: bool }
   calibrated: { id: 3, type: bool, doc: "a calibration was made and is kept (else config counts_per_kg)" }
   rate_hz:    { id: 4, type: u8, unit: Hz, doc: "conversions over the last second: 80 or 10 by the part's RATE pin, 0 when the part does not answer" }

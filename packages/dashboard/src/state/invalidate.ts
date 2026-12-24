@@ -36,6 +36,9 @@ export function invalidationsFor(e: HubEvent): readonly OpName[] {
   if (t.startsWith('device.') || t.startsWith('registry.')) {
     return DEVICE;
   }
+  if (t === 'widget.state') {
+    return ['widget_list', 'widget_get'];
+  }
   if (t.startsWith('port.')) {
     return ['port_list', 'device_list'];
   }

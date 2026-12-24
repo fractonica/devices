@@ -5,6 +5,11 @@ import { Reader, Writer, type Decoded } from '../../wire/index.ts';
 
 import * as $ from '../support.ts';
 
+export const HapticAccess = { open: 0, off: 1, taken: 2 } as const;
+export type HapticAccess = keyof typeof HapticAccess;
+
+const HapticAccessNames = $.enumNames(HapticAccess);
+
 export const HapticKind = { erm: 0, solenoid: 1 } as const;
 export type HapticKind = keyof typeof HapticKind;
 
@@ -29,6 +34,8 @@ const HapticDoneReasonNames = $.enumNames(HapticDoneReason);
 export interface HapticTraits {
   /** the output is PWM (level and compensation); else on/off only */
   pwm: boolean;
+  /** the device belongs to a person, who can switch it off there: it has `access` (1.2). Never on a board (default false) */
+  lent: boolean;
 }
 
 /** Absent fields take their defaults; throws RangeError on a value the field type cannot carry. */
@@ -36,16 +43,21 @@ export function encodeHapticTraits(v: Partial<HapticTraits> = {}): Uint8Array {
   const w = new Writer();
   const f1 = $.bool(v.pwm ?? false, 'pwm');
   if (f1) w.fieldBool(1, f1);
+  const f2 = $.bool(v.lent ?? false, 'lent');
+  if (f2) w.fieldBool(2, f2);
   return w.finish();
 }
 
 export function decodeHapticTraits(bytes: Uint8Array): Decoded<HapticTraits> {
   const r = new Reader(bytes);
-  const v: HapticTraits = { pwm: false };
+  const v: HapticTraits = { pwm: false, lent: false };
   while (r.next()) {
     switch (r.field) {
       case 1:
         v.pwm = r.readBool();
+        break;
+      case 2:
+        v.lent = r.readBool();
         break;
       default:
         r.skip();
@@ -345,13 +357,42 @@ export function decodeHapticSupplyMvState(bytes: Uint8Array): Decoded<HapticSupp
   return $.done(r, v);
 }
 
+/** fr.haptic.access STATE body (property 3; the value is field 1). */
+export interface HapticAccessState {
+  /** whether it may be used now (1.2): open; off, switched off on the device by the person who holds it; taken, the device uses it itself */
+  access: HapticAccess | number;
+}
+
+/** Absent fields take their defaults; throws RangeError on a value the field type cannot carry. */
+export function encodeHapticAccessState(v: Partial<HapticAccessState> = {}): Uint8Array {
+  const w = new Writer();
+  const f1 = $.enumValue(HapticAccess, v.access ?? 'open', 'access', 255);
+  if (f1 !== 0) w.fieldUint(1, f1);
+  return w.finish();
+}
+
+export function decodeHapticAccessState(bytes: Uint8Array): Decoded<HapticAccessState> {
+  const r = new Reader(bytes);
+  const v: HapticAccessState = { access: 'open' };
+  while (r.next()) {
+    switch (r.field) {
+      case 1:
+        v.access = $.readEnum(r, HapticAccessNames, 255);
+        break;
+      default:
+        r.skip();
+    }
+  }
+  return $.done(r, v);
+}
+
 /** fr.haptic: A vibration motor (ERM) or a solenoid on one switched output, compensated for and protected by the cell it draws from. */
 export const HAPTIC_CAP: $.CapInfo = {
   id: 0x000e,
   name: 'fr.haptic',
-  version: { major: 1, minor: 1 },
+  version: { major: 1, minor: 2 },
   section: 'standard',
-  traits: { fields: [{ name: 'pwm' }], maxSize: 2, encode: encodeHapticTraits, decode: decodeHapticTraits },
+  traits: { fields: [{ name: 'pwm' }, { name: 'lent' }], maxSize: 4, encode: encodeHapticTraits, decode: decodeHapticTraits },
   commands: [
     { id: 1, name: 'pulse', delivery: 'reliable', idempotent: false, visibility: 'public', args: { fields: [{ name: 'ms' }, { name: 'level', range: [1, 100] }], maxSize: 7, encode: encodeHapticPulseArgs, decode: decodeHapticPulseArgs }, result: null },
     { id: 2, name: 'play', delivery: 'reliable', idempotent: false, visibility: 'public', args: { fields: [{ name: 'steps' }, { name: 'level', range: [1, 100] }, { name: 'repeat', range: [1, 100] }], maxSize: 104, encode: encodeHapticPlayArgs, decode: decodeHapticPlayArgs }, result: null },
@@ -365,5 +406,6 @@ export const HAPTIC_CAP: $.CapInfo = {
   properties: [
     { id: 1, name: 'active', codec: { fields: [{ name: 'active' }], maxSize: 2, encode: encodeHapticActiveState, decode: decodeHapticActiveState } },
     { id: 2, name: 'supply_mv', codec: { fields: [{ name: 'supply_mv' }], maxSize: 4, encode: encodeHapticSupplyMvState, decode: decodeHapticSupplyMvState } },
+    { id: 3, name: 'access', requires: { trait: 'lent' }, codec: { fields: [{ name: 'access', members: HapticAccess }], maxSize: 3, encode: encodeHapticAccessState, decode: decodeHapticAccessState } },
   ],
 };

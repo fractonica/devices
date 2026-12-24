@@ -48,7 +48,6 @@ import { JPEG_FORMAT, JPEG_FRAME_DIMS, type StreamInfo } from '@fractonica/sdk/w
 import { manifestCapsByFwPrefix } from '../artifacts.ts';
 import { commandFailed, nextCapEvent, onlineDevice, sleep, startFailed, within } from '../audio/ops.ts';
 import type { Device, Handler, HubContext, HubEvent, OpInput } from '../context.ts';
-import { routesOf } from '../csi/ops.ts';
 import { underHome } from '../display/ops.ts';
 import type { JobCtx } from '../jobs.ts';
 import { readLockPid } from '../lock.ts';
@@ -58,6 +57,7 @@ import type { PortCap } from '../router/caps.ts';
 import { routerInfo } from '../router/index.ts';
 import { instancesOf, sendCommandTo } from '../router/ops.ts';
 import { JPEG_CHUNK_MAX_BYTES, jpegDimensions, JpegSink, sweepJpegTemps } from '../streams/jpeg-sink.ts';
+import { routesOf } from '../streams/job.ts';
 import { type LiveStream, liveStreams, stopAnywhere, streamBusy } from '../streams/live.ts';
 import type { StreamEndReason, StreamTicket } from '../streams/route.ts';
 import { guarded } from '../crash.ts';
@@ -230,7 +230,7 @@ export function beginCameraStream(hub: HubContext, req: CameraStreamRequest): Be
     if (!shareable(running, req)) {
       throw streamBusy(running);
     }
-    const job = hub.jobs.start('camera', [dev.device_id], [], (ctx) => sharedJob(hub, ctx, req, running), req.origin);
+    const job = hub.jobs.start('camera', [dev.device_id], [], (ctx) => sharedJob(hub, ctx, req, running), req.origin, { finish: true });
     return { jobId: job.job_id, stream: running };
   }
   const routes = routesOf(hub, 'camera streams');
@@ -280,6 +280,7 @@ export function beginCameraStream(hub: HubContext, req: CameraStreamRequest): Be
       [`camera:${dev.device_id}:${inst.name}`],
       (ctx) => streamJob(hub, ctx, req, { ticket, sink, stream, stopper: stopper.signal, onFirst: (fn) => (firstBlock = fn) }),
       req.origin,
+      { finish: true },
     );
   } catch (e) {
     ticket.stop('revoked');
@@ -396,7 +397,7 @@ async function streamJob(hub: HubContext, ctx: JobCtx, req: CameraStreamRequest,
     const sentAt = Date.now();
     const o = await sendCommandTo(hub, dev, inst.name, command, args, { ack: 'result', timeoutMs: CAMERA_CMD_TIMEOUT_MS });
     if (o.status !== 'ok') {
-      throw startFailed(hub, dev, inst, command, o);
+      throw startFailed(dev, inst.name, command, o);
     }
     started = true;
     // `live`: an app's view, whose end is that page's to say (the dashboard toasts none).
@@ -405,7 +406,7 @@ async function streamJob(hub: HubContext, ctx: JobCtx, req: CameraStreamRequest,
       `${what}: ${req.seconds ? `${req.seconds} s` : req.maxFrames ? `${req.maxFrames} frame${req.maxFrames === 1 ? '' : 's'}` : 'until stopped'}, to ${req.to}, every ${req.intervalMs} ms${req.frameSize ? `, ${req.frameSize}` : ''}${req.quality !== undefined ? ` q${req.quality}` : ''}${stream.path ? ` -> ${stream.path}` : ''}${req.live ? ', live' : ''}`,
     );
     const deadline = req.deadlineMs ?? (req.seconds > 0 ? req.seconds * 1000 + CAMERA_DEADLINE_SLACK_MS : 2 ** 31 - 1);
-    const stopSignal = AbortSignal.any([ctx.signal, p.stopper, waiting.signal]);
+    const stopSignal = AbortSignal.any([ctx.signal, ctx.finish, p.stopper, waiting.signal]);
     const first = await Promise.race([
       ...(expectPost ? [ticket.ended.then(() => 'post' as const)] : []),
       ended.event.then(() => 'event' as const),
@@ -417,7 +418,7 @@ async function streamJob(hub: HubContext, ctx: JobCtx, req: CameraStreamRequest,
           await sleep(step, stopSignal);
           left -= step;
         }
-        return ctx.signal.aborted || p.stopper.aborted ? ('stop' as const) : ('deadline' as const);
+        return ctx.signal.aborted || ctx.finish.aborted || p.stopper.aborted ? ('stop' as const) : ('deadline' as const);
       })(),
     ]);
     stream.stopping = true; // it is ending, whichever came first: a `start` now waits for the next stream
@@ -599,13 +600,14 @@ async function sharedJob(hub: HubContext, ctx: JobCtx, req: CameraStreamRequest,
       true,
     );
     try {
+      const enough = AbortSignal.any([ctx.signal, ctx.finish]);
       const deadline = req.deadlineMs ?? (req.seconds > 0 ? req.seconds * 1000 : 0);
       end = await Promise.race([
         over,
-        ...(deadline > 0 ? [sleep(deadline, ctx.signal).then((): CameraEndReason => (req.deadlineMs !== undefined ? 'timeout' : 'done'))] : []),
-        new Promise<CameraEndReason>((res) => ctx.signal.addEventListener('abort', () => res('stopped'), { once: true })),
+        ...(deadline > 0 ? [sleep(deadline, enough).then((): CameraEndReason => (req.deadlineMs !== undefined ? 'timeout' : 'done'))] : []),
+        new Promise<CameraEndReason>((res) => (enough.aborted ? res('stopped') : enough.addEventListener('abort', () => res('stopped'), { once: true }))),
       ]);
-      end = ctx.signal.aborted ? 'stopped' : end;
+      end = enough.aborted ? 'stopped' : end;
     } finally {
       off();
     }

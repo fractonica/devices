@@ -25,7 +25,8 @@
 //   no   device.provisioned and registry.drift (the registry replicates and publishes them at each hub, step 2.3);
 //        view.open (for the walls of the dashboard whose hub was asked, design phone-p1 D11);
 //        port.* (a USB port belongs to one machine); hub.warning (one hub's own condition: fr --at <hub> hub status);
-//        time.threshold (each hub computes Fractonica time itself); any other event without a device.
+//        time.threshold (each hub computes Fractonica time itself); trigger.fired and flow.run (a flow lives on one
+//        hub and acts there, design flow-f1); any other event without a device.
 // The message has its own version (`v`, said in the hello as `events`), never the op registry's hash.
 
 import { appendFileSync } from 'node:fs';

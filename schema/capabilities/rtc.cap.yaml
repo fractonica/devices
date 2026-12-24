@@ -22,7 +22,7 @@ config:
 properties:
   unix:      { id: 1, type: u32, unit: s }
   valid:     { id: 2, type: bool }
-  temp_c10:  { id: 3, type: i16, unit: degC/10, doc: "the chip's temperature, refreshed every 64 s" }
+  temp_c10:  { id: 3, type: i16, unit: degC/10, measure: temperature, doc: "the chip's temperature, refreshed every 64 s" }
   offset_ms: { id: 4, type: i32, unit: ms, doc: "reported 0 by the node: the hub computes the offset from read's unix and rollover_us (rtc_read)" }
 events:
   lost_power: { id: 1, priority: normal, doc: "The oscillator-stop flag was set at boot, or the chip's time jumped with no set: the time is not trustworthy until set." }

@@ -75,7 +75,7 @@ describe('c6e-paper (design epaper-e1 D7)', () => {
     const r = gen(ROOT, 'c6e-paper');
     const paper = r.manifest.caps.find((c) => c.name === 'paper')!;
     expect(paper).toMatchObject({ port: 3, cap: 'fr.display', driver: 'ssd1683_spi', config: { full_every: 60, clean: 'fast', burst_ms: 1000, boot_clear: false } });
-    expect(paper.traits).toEqual({ width: 400, height: 300, color: 'mono1', ui: false, touch: false, round: false, epaper: true });
+    expect(paper.traits).toEqual({ width: 400, height: 300, color: 'mono1', ui: false, touch: false, round: false, epaper: true, page: false, lent: false });
     expect(r.instances.paper).toMatchObject({ pins: [19, 18, 14, 3, 2, 1], driverConfig: { sclk: 19, mosi: 18, cs: 14, dc: 3, rst: 2, busy: 1, width: 400, height: 300, spi_mhz: 10, fast_ms: 1500 } });
     const cpp = file(r, 'fr_board/fr_board.cpp');
     expect(cpp).toContain('#include "fr/display/epaper_backend.hpp"');

@@ -1,6 +1,6 @@
 capability: fr.display
 id: 0x0003
-version: "1.3"
+version: "1.5"
 summary: A pixel panel with drawing primitives everywhere and LVGL layouts where the panel's driver says so (trait ui).
 doc: |
   Colours are 0xRRGGBB on the wire; a mono panel (color mono1) lights a pixel whose colour is at least 50 % luminance.
@@ -14,6 +14,17 @@ doc: |
   `refresh`, never during a `hold`. A refresh is partial (only changed pixels move, about 0.4 s), fast or full (the
   whole screen flashes; ghosts are cleared); full_every automatic partials are followed by a `clean` refresh.
   `bitmap` takes 1-bit pixels drawn elsewhere (the hub renders images and HTML), on every mono panel.
+  A screen that is a page (trait page; design web-device-w1: a browser) can show anything: `show` puts up a text, a
+  picture, a film, a sound, another board's camera, microphone or values, or a page of the owner's own, for a time or
+  until the next. What needs a file or another board goes through the hub's op `screen_show`, which gives the page a
+  number to fetch it by; a text, the clock and an address can be sent as the command itself. The other commands draw on
+  it as they do on a panel.
+  1.5 (design screen-s1): `widget`, parts that show and ask, put together in a few words (the hub's op widget_show); it
+  lies over what is there. `clock` takes a face. A screen may be lent (trait lent): a phone's, which belongs to a person.
+  Its program needs a moment to put a thing up, so the RESULT of `show` only says that it was taken, and the event
+  `showed` says how it went. `access` says whether it may be used now: open; off, switched off there by the person who
+  holds it; taken, the person needs the screen for something that must not be covered. `show` is then refused with
+  UNSUPPORTED or BUSY.
 types:
   ColorFormat: { enum: { mono1: 0, rgb565: 1 } }
   Rotation:    { enum: { r0: 0, r90: 1, r180: 2, r270: 3 } }
@@ -23,6 +34,12 @@ types:
   # Design epaper-e1 D2: how an e-paper panel changes its glass. auto: partial, or full when the glass is not known,
   # or `clean` when the ghost budget is spent.
   RefreshMode: { enum: { auto: 0, partial: 1, fast: 2, full: 3 } }
+  # Design web-device-w1 D4: what a screen that is a page has on it. drawing: what the other commands drew.
+  Show: { enum: { clock: 0, text: 1, image: 2, video: 3, sound: 4, view: 5, page: 6, drawing: 7, widget: 8 } }
+  # Whether a lent screen may be used now (1.5), as fr.camera's.
+  Access: { enum: { open: 0, off: 1, taken: 2 } }
+  # How a `show` with a `ref` went (1.5): the RESULT's words, where there was time for one.
+  ShowHow: { enum: { up: 0, unsupported: 1, busy: 2, failed: 3, not_found: 4, invalid_args: 5 } }
   # Design m2-c5-display D2: one widget of a layout (about 45 B on the wire for a typical one).
   UiWidget:
     doc: "One widget: `id` names it for ui_set and ui events; button, slider and switch emit ui events when touched."
@@ -55,6 +72,8 @@ traits:
   touch:  { id: 5, type: bool }             # an fr.touch instance of the profile is bound to this panel
   round:  { id: 6, type: bool }             # the visible area is the circle inscribed in width x height (gc9a01_spi; design scale-round-c1 D5)
   epaper: { id: 7, type: bool }             # the panel keeps its image unpowered and changes it by refreshes (ssd1683_spi; design epaper-e1 D2)
+  page:   { id: 8, type: bool }             # the screen is a page and can show anything (`show`): a browser, never a board (design web-device-w1 D4)
+  lent:   { id: 9, type: bool, default: false, doc: "the screen belongs to a person, who can switch it off there: it has `access`, and answers a `show` with the event `showed` (1.5). Never on a board" }
 config:
   rotation:   { type: Rotation, default: r0, doc: "panel rotation; a board entry's `rotation` (0, 90, 180, 270) is its default" }
   brightness: { type: u8, default: 255, doc: "backlight level at boot; ignored on panels without backlight control" }
@@ -73,6 +92,9 @@ properties:
   partials:   { id: 2, type: u8, requires: { trait: epaper }, doc: "partial refreshes since the last fast or full one" }
   shown_crc:  { id: 3, type: u32, requires: { trait: epaper }, doc: "CRC-32 of what the glass shows, in the snapshot layout; 0: not known since boot" }
   refresh_ms: { id: 4, type: u16, unit: ms, requires: { trait: epaper }, doc: "how long the last refresh took" }
+  showing:    { id: 5, type: Show, requires: { trait: page }, doc: "what is on the screen now" }
+  shown:      { id: 6, type: string, max: 96, requires: { trait: page }, doc: "the words for it: the text itself (its beginning), a file's name, `<device>/<instance>`, an address; for the clock its face, empty for the usual one" }
+  access:     { id: 7, type: Access, requires: { trait: lent }, doc: "whether it may be used now (1.5): open; off, switched off on the device by the person who holds it; taken, the person needs the screen for something else" }
 commands:
   clear:
     id: 1
@@ -188,6 +210,20 @@ commands:
     doc: "E-paper: no automatic refresh for `ms` or until `refresh`; 0 releases. A client drawing many pieces holds, draws, then refreshes once; if it stops half-way the hold runs out. UNSUPPORTED where trait epaper is false."
     fields: { ms: { id: 1, type: u16, range: [0, 10000], unit: ms } }
     examples: [ { ms: 5000 } ]
+  show:
+    id: 12
+    delivery: reliable
+    bulk: true
+    doc: "Puts something on a screen that is a page, instead of what is there (UNSUPPORTED where trait page is false). clock: the Fractonica clock, which is there when nothing else is; `text` is its face (1.5; empty: the usual one). text: `text`, large and centred, in `color`, under `emoji`. page: the address in `text`. image, video, sound, view and a page of your own: `show_id` names what the hub keeps for this screen (screen_show makes it), and `text` is its name. INVALID_ARGS for one of those without it. widget (1.5): `show_id` is the widget's number at the hub; it lies over what is there, stays until it is answered or taken away, and leaves it as it was; the same number again changes nothing; 0 takes the widget away."
+    fields:
+      what:    { id: 1, type: Show }
+      text:    { id: 2, type: string, max: 1000, doc: "the words, the address, or the name of what is shown" }
+      color:   { id: 3, type: rgb, default: 0xFFFFFF, doc: "text: its colour" }
+      emoji:   { id: 4, type: string, max: 40, doc: "text: one emoji above it; alone when there is no text" }
+      for_ms:  { id: 5, type: u32, unit: ms, doc: "how long, then the clock; 0: until the next" }
+      show_id: { id: 6, type: u32, doc: "the hub's number for a file, a view or a page it keeps for this screen, or a widget's; 0: none" }
+      ref:     { id: 7, type: u32, default: 0, doc: "lent screens (1.5): the event `showed` says under this number how it went; 0: nobody asks" }
+    examples: [ { what: text, text: "Dinner", color: 0xFFD000, emoji: "🍲" }, { what: clock } ]
 events:
   ui:
     id: 1
@@ -213,3 +249,11 @@ events:
       w:        { id: 7, type: u16, unit: px }
       h:        { id: 8, type: u16, unit: px }
       crc:      { id: 9, type: u32 }
+  showed:
+    id: 3
+    priority: normal
+    requires: { trait: lent }
+    doc: "1.5. How the `show` with this `ref` went: up, it is on the screen; else what the RESULT would have said, and what was there before is still there."
+    fields:
+      ref: { id: 1, type: u32 }
+      how: { id: 2, type: ShowHow }

@@ -10,9 +10,10 @@ import type { Core } from './core-types.ts';
 export { type Core, CoreError } from './core-types.ts';
 export { civilText, clockTime, dateLine, duration, EARTH_SIGN, isoLocal, isoUtc, nextCivilSecond, when, zoneName } from './earth.ts';
 export { CivilForm, DateForm, LevelKind, Quarter, Unit } from '../vendor/lib/fractonica.js';
-export type { Catalogue, Fractonica, FrcDate, Span } from '../vendor/lib/fractonica.js';
+export { Draw, Ink, Mirror } from '../vendor/lib/fractonica.js';
+export type { Catalogue, Fractonica, FrcDate, MoonView, Span } from '../vendor/lib/fractonica.js';
 export { inCatalogue, outOfCatalogueText } from './instant.ts';
-export { type NowReading, readNow, type ThresholdView } from './read.ts';
+export { type HelionReading, type NowReading, readHelion, readNow, type ThresholdView } from './read.ts';
 /** TEMPORARY SHIM (shim-quinary-glyph.ts): the balanced quinary phase glyph, until the core counts and outlines it. */
 export {
   QUINARY_BOUNDS,

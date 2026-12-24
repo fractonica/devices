@@ -1,9 +1,9 @@
 // i2s_amp (design audio-a1 D6): an I2S DAC / class-D amplifier through esp_driver_i2s. One TX channel, master,
 // Philips, mono 16-bit data in both slots (a MAX98357A with SD floating plays (L+R)/2), DMA 6 x 240 frames cleared
-// when starved (silence, counted); 16-bit slots alone, 32-bit slots and WS in a share_with pair (the microphone's
-// frame: one BCLK and WS for both), where fr/platform/i2s_pair.hpp runs the two halves' clock. The optional shutdown
-// pin is low from init, high from start() to stop(). The host suite builds this file over firmware/test/host/shim
-// (FR_HOST_SHIM).
+// when starved (silence, counted); 16-bit slots alone (32-bit with slot_bits b32, design thumper-t1 D4), 32-bit slots
+// and WS in a share_with pair (the microphone's frame: one BCLK and WS for both), where fr/platform/i2s_pair.hpp runs
+// the two halves' clock. The optional shutdown pin is low from init, high from start() to stop(). The host suite builds
+// this file over firmware/test/host/shim (FR_HOST_SHIM).
 #include "fr/drv/i2s_amp.hpp"
 
 #include <algorithm>
@@ -82,11 +82,13 @@ Status I2sAmp::init(Core &)
     }
     if (cfg_.sd >= 0) {
         // Muted from the start: the pin low before anything clocks the part.
-        const gpio_config_t io = {.pin_bit_mask = 1ULL << cfg_.sd,
-                                  .mode = GPIO_MODE_OUTPUT,
-                                  .pull_up_en = GPIO_PULLUP_DISABLE,
-                                  .pull_down_en = GPIO_PULLDOWN_DISABLE,
-                                  .intr_type = GPIO_INTR_DISABLE};
+        // Zeroed, then set, as the other drivers do: chips with pin hysteresis (the C5, C6) add hys_ctrl_mode.
+        gpio_config_t io = {};
+        io.pin_bit_mask = 1ULL << cfg_.sd;
+        io.mode = GPIO_MODE_OUTPUT;
+        io.pull_up_en = GPIO_PULLUP_DISABLE;
+        io.pull_down_en = GPIO_PULLDOWN_DISABLE;
+        io.intr_type = GPIO_INTR_DISABLE;
         if (gpio_set_level(static_cast<gpio_num_t>(cfg_.sd), 0) != ESP_OK || gpio_config(&io) != ESP_OK) {
             return std::unexpected(Err::invalid_args);
         }
@@ -129,8 +131,9 @@ Status I2sAmp::init(Core &)
     std_cfg.clk_cfg = clock_config(kInitHz, shared);
     std_cfg.slot_cfg = i2s_std_slot_config_t I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO);
     std_cfg.slot_cfg.slot_mask = I2S_STD_SLOT_BOTH;  // mono: the same sample in both slots
-    if (shared) {
-        // The microphone's frame: 32-bit slots and WS 32 BCLKs wide, one BCLK and WS for both halves.
+    if (shared || cfg_.slot_bits == SlotBits::b32) {
+        // The microphone's frame (one BCLK and WS for both halves of a pair), or a DAC that wants BCLK at 64 x rate
+        // (slot_bits b32, design thumper-t1 D4): 32-bit slots, WS 32 BCLKs wide, the 16-bit sample MSB first.
         std_cfg.slot_cfg.slot_bit_width = I2S_SLOT_BIT_WIDTH_32BIT;
         std_cfg.slot_cfg.ws_width = 32;
     }

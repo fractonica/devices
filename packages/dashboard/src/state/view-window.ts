@@ -21,6 +21,8 @@ export function firstSize(cap: string | undefined): Pick<Place, 'width' | 'heigh
       return { width: 720, height: 500 };
     case 'fr.audio_in':
       return { width: 460, height: 240 };
+    case 'fr.sensor':
+      return { width: 480, height: 500 };
     default:
       return { width: 460, height: 520 };
   }

@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 1000 600" role="img"><title>Thumper's power: the 18650, the protected TP4056, the switch, the MT3608 boost to 12 V and the C5's supply</title><desc>The 18650's plus to the TP4056 module's B+, its minus to B−. OUT+ through the rocker switch becomes SW+. SW+ feeds the MT3608's VIN+; its VOUT+ (set to 12 V, the amplifier asks for 12-24 V) feeds the HW-715B's power plus, with a 1000 uF 25 V capacitor across VOUT+ and VOUT−. SW+ also feeds the C5's 5V pin through a 1N5819 (stripe toward the C5), and a 1 MOhm over 1 MOhm divider with 100 nF across the lower resistor, its middle to GPIO4. Every ground meets at the TP4056's OUT−: the MT3608's VIN−, the divider, the C5's GND; the amplifier's minus goes to the MT3608's VOUT−, the same copper as its VIN−. The USB-C on the TP4056 charges the cell.</desc>
+<style>
+  .t, .th { font: 14px system-ui, sans-serif; fill: #1d2125; }
+  .ts { font: 12px system-ui, sans-serif; fill: #4a525b; }
+  .box, [class*='c-'] > rect, [class*='c-'] > circle { fill: #fbfaf7; stroke: #8a929b; }
+  .c-teal > rect { stroke: #2e8f8c; }
+</style>
+
+<!-- the cell -->
+<g fill="none" stroke="#3a4048" stroke-width="2"><path d="M60 160 H100"/><path d="M68 172 H92"/><path d="M60 184 H100"/><path d="M68 196 H92"/></g>
+<text class="th" x="80" y="232" text-anchor="middle">18650</text>
+<text class="ts" x="80" y="250" text-anchor="middle">3.0–4.2 V</text>
+<text class="ts" x="108" y="160">+</text><text class="ts" x="108" y="200">−</text>
+<g fill="none" stroke-width="2.2" stroke-linejoin="round">
+  <path stroke="#D85A30" d="M80 160 V130 H185"/>
+  <path stroke="#9AA4AF" d="M80 196 V206 H140 V270 H185"/>
+</g>
+
+<!-- the TP4056 module (protected) -->
+<g class="c-gray"><rect x="190" y="90" width="170" height="210" rx="8" stroke-width="0.8"/></g>
+<rect class="box" x="245" y="74" width="60" height="24" rx="4"/>
+<text class="ts" x="275" y="91" text-anchor="middle">USB-C</text>
+<text class="ts" x="275" y="66" text-anchor="middle">charging (5 V)</text>
+<text class="th" x="275" y="196" text-anchor="middle">TP4056</text>
+<text class="ts" x="275" y="214" text-anchor="middle">with protection</text>
+<g class="ts"><text x="204" y="134">B+</text><text x="204" y="274">B−</text><text x="346" y="134" text-anchor="end">OUT+</text><text x="346" y="274" text-anchor="end">OUT−</text></g>
+<g fill="none" stroke="#6b737c" stroke-width="1">
+  <circle cx="190" cy="130" r="5"/><circle cx="190" cy="270" r="5"/><circle cx="360" cy="130" r="5"/><circle cx="360" cy="270" r="5"/>
+</g>
+
+<!-- the rocker switch on OUT+ -->
+<g fill="none" stroke-width="2.2"><path stroke="#D85A30" d="M365 130 H420"/><path stroke="#D85A30" d="M470 130 H560 V200 H575"/></g>
+<g fill="none" stroke="#3a4048" stroke-width="1.8"><circle cx="424" cy="130" r="3"/><circle cx="466" cy="130" r="3"/><path d="M426 128 L462 112"/></g>
+<text class="ts" x="445" y="104" text-anchor="middle">switch</text>
+<text class="ts" x="512" y="122" text-anchor="middle">SW+</text>
+<circle cx="510" cy="130" r="3" fill="#D85A30"/>
+
+<!-- the MT3608 boost, 12 V out -->
+<g class="c-gray"><rect x="580" y="170" width="140" height="120" rx="8" stroke-width="0.8"/></g>
+<text class="th" x="650" y="226" text-anchor="middle">MT3608</text>
+<text class="ts" x="650" y="244" text-anchor="middle">set to 12.0 V</text>
+<g class="ts"><text x="590" y="194">VIN+</text><text x="590" y="282">VIN−</text><text x="710" y="194" text-anchor="end">VOUT+</text><text x="710" y="282" text-anchor="end">VOUT−</text></g>
+<g fill="none" stroke="#6b737c" stroke-width="1"><circle cx="580" cy="200" r="5"/><circle cx="580" cy="260" r="5"/><circle cx="720" cy="200" r="5"/><circle cx="720" cy="260" r="5"/></g>
+
+<!-- 1000 µF across the boost's output, then the amplifier's power screws -->
+<g fill="none" stroke-width="2.2" stroke-linejoin="round"><path stroke="#E0743A" d="M725 200 H835"/><path stroke="#9AA4AF" d="M725 260 H835"/></g>
+<g fill="none" stroke="#3a4048" stroke-width="1.6"><path d="M770 200 V222"/><path d="M756 222 H784"/><path d="M756 232 Q770 226 784 232"/><path d="M770 230 V260"/></g>
+<circle cx="770" cy="200" r="3" fill="#E0743A"/><circle cx="770" cy="260" r="3" fill="#9AA4AF"/>
+<text class="ts" x="790" y="222">+</text><text class="ts" x="770" y="284" text-anchor="middle">1000 µF 25 V</text>
+<text class="ts" x="780" y="190" text-anchor="middle">12 V</text>
+<g class="c-gray"><rect x="840" y="160" width="140" height="140" rx="8" stroke-width="0.8"/></g>
+<text class="th" x="910" y="226" text-anchor="middle">HW-715B</text>
+<text class="ts" x="910" y="244" text-anchor="middle">power</text>
+<text class="ts" x="910" y="262" text-anchor="middle">DC 12–24 V</text>
+<g class="ts"><text x="856" y="204">+</text><text x="856" y="264">−</text></g>
+<g fill="none" stroke="#6b737c" stroke-width="1"><circle cx="840" cy="200" r="5"/><circle cx="840" cy="260" r="5"/></g>
+
+<!-- SW+ down to the C5 (through the 1N5819) and to the sense divider -->
+<g fill="none" stroke-width="2.2" stroke-linejoin="round"><path stroke="#D85A30" d="M510 130 V340"/><path stroke="#D85A30" d="M510 376 V426"/><path stroke="#D85A30" d="M510 300 H440 V330"/></g>
+<circle cx="510" cy="300" r="3" fill="#D85A30"/>
+<g fill="none" stroke="#3a4048" stroke-width="1.6"><path d="M498 340 H522 L510 374 Z"/><path d="M496 376 H524"/></g>
+<text class="ts" x="530" y="362">1N5819 (stripe down)</text>
+<g class="c-teal"><rect x="450" y="430" width="140" height="70" rx="8" stroke-width="0.8"/></g>
+<text class="th" x="520" y="462" text-anchor="middle">C5 Mini</text>
+<text class="ts" x="520" y="480" text-anchor="middle">5V pin · GND pin</text>
+<g fill="none" stroke="#6b737c" stroke-width="1"><circle cx="510" cy="430" r="4"/><circle cx="570" cy="500" r="4"/></g>
+<!-- the divider: 1 MΩ, the middle to GPIO4, 1 MΩ and 100 nF to ground -->
+<g fill="none" stroke="#3a4048" stroke-width="1.5">
+  <path d="M440 330 l-6 4 l12 6 l-12 6 l12 6 l-12 6 l12 6 l-6 4"/>
+  <path d="M440 400 l-6 4 l12 6 l-12 6 l12 6 l-12 6 l12 6 l-6 4"/>
+</g>
+<text class="ts" x="452" y="353">1 MΩ</text><text class="ts" x="452" y="423">1 MΩ</text>
+<g fill="none" stroke-width="2.2" stroke-linejoin="round"><path stroke="#7FB069" d="M440 368 V400"/><path stroke="#7FB069" d="M440 384 H340 V440"/></g>
+<circle cx="440" cy="384" r="3" fill="#7FB069"/><circle cx="400" cy="384" r="3" fill="#7FB069"/>
+<text class="ts" x="340" y="456" text-anchor="middle">GPIO4</text>
+<g fill="none" stroke="#3a4048" stroke-width="1.6"><path d="M400 384 V418"/><path d="M388 418 H412"/><path d="M388 426 H412"/><path d="M400 426 V470"/></g>
+<text class="ts" x="388" y="410" text-anchor="end">100 nF</text>
+<path d="M440 438 V470" fill="none" stroke="#9AA4AF" stroke-width="2.2"/>
+
+<!-- grounds: each its own wire to the star at the TP4056's OUT− -->
+<g fill="none" stroke-width="2.2" stroke-linejoin="round">
+  <path stroke="#9AA4AF" d="M365 270 H390 V290"/>
+  <path stroke="#9AA4AF" d="M575 260 H560 V280"/>
+  <path stroke="#9AA4AF" d="M570 504 V520"/>
+</g>
+<g fill="none" stroke="#3a4048" stroke-width="1.6">
+  <path d="M378 290 H402 M383 296 H397 M388 302 H392"/>
+  <path d="M548 280 H572 M553 286 H567 M558 292 H562"/>
+  <path d="M388 470 H412 M393 476 H407 M398 482 H402"/>
+  <path d="M428 470 H452 M433 476 H447 M438 482 H442"/>
+  <path d="M558 520 H582 M563 526 H577 M568 532 H572"/>
+</g>
+<text class="ts" x="408" y="300">★ star</text>
+<text class="ts" x="40" y="520">Each ground symbol is its own wire to the star,</text>
+<text class="ts" x="40" y="538">TP4056 OUT− (never B−). VOUT− is VIN−'s copper.</text>
+
+<!-- notes -->
+<rect class="box" x="660" y="330" width="320" height="250" rx="6"/>
+<text class="th" x="676" y="356">Order of work</text>
+<text class="ts" x="676" y="380">1. Boost alone on SW+, nothing on VOUT:</text>
+<text class="ts" x="692" y="398">turn the trimmer to 12.0 V (anticlockwise</text>
+<text class="ts" x="692" y="416">lowers; it can sit at 28 V as sold).</text>
+<text class="ts" x="676" y="440">2. Then the 1000 µF (stripe to VOUT−).</text>
+<text class="ts" x="676" y="462">3. Then the amp's power pads.</text>
+<text class="ts" x="676" y="490">Loud, long bass can draw 3–4 A from the cell:</text>
+<text class="ts" x="676" y="508">the protection cuts near 3 A. Goes dark on a</text>
+<text class="ts" x="676" y="526">loud note? Switch off and on, turn 音量 down.</text>
+<text class="ts" x="676" y="554">The diode keeps the C5's USB from charging</text>
+<text class="ts" x="676" y="572">the cell through its 5V pin.</text>
+</svg>

@@ -19,6 +19,10 @@ export interface Endpoint {
   /** Ends the endpoint (TCP: destroys the socket). Serial ports stay open; only the session ends. */
   close(): void;
   readonly closed: boolean;
+  /** Only this device may say HELLO here (a browser's socket, links/web.ts: its token says who it is). */
+  readonly owner?: string;
+  /** The device has no UDP to be missed (a browser): never `udp_blocked`. */
+  readonly noUdp?: true;
   /** Serial: resolves once every line queued so far has been written (or refused), closed or not (design c6 D4). */
   flushed?(): Promise<void>;
 }

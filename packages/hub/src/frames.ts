@@ -45,7 +45,8 @@ export interface FrameCodec {
 export const GENERATED_CODEC: FrameCodec = { decodeEnvelope, findCap, decodeMember };
 
 /** What frame naming needs of a manifest cap: which capability serves which port, under what name. */
-export type PortCap = Pick<ManifestCap, 'name' | 'port' | 'cap' | 'cap_id'>;
+// `traits`: as the device itself described them (fr.node.describe), since of an app or a page there is no manifest.
+export type PortCap = Pick<ManifestCap, 'name' | 'port' | 'cap' | 'cap_id' | 'traits'>;
 
 export interface FrameText {
   kind: 'frame' | 'raw';

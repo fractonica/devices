@@ -6,9 +6,12 @@
 
 import { z } from 'zod';
 
+import { RUN_STATES } from './flow-spec.ts';
+import { WIDGET_STATES } from './widget.ts';
 import { AUDIO_IN_END_REASONS, AUDIO_OUT_END_REASONS } from './ops/audio.ts';
 import { CAMERA_END_REASONS, CAMERA_FRAME_SIZES, CAMERA_TARGETS } from './ops/camera.ts';
 import { CSI_END_REASONS, CSI_SOURCES } from './ops/csi.ts';
+import { SENSOR_END_REASONS } from './ops/sensor.ts';
 import { INPUT_LAYERS } from './ops/links.ts';
 import { JOB_KINDS, JOB_ORIGINS, JOB_STATUSES, PORT_STATES } from './types.ts';
 
@@ -86,6 +89,11 @@ export const HUB_EVENT_TYPES = [
   'stream.ended',
   // Fractonica time (packages/hub/src/time/thresholds.ts): a quarter boundary of a level passed.
   'time.threshold',
+  // FLOW-1 (design flow-f1): a named trigger fired; a run of a flow began or ended.
+  'trigger.fired',
+  'flow.run',
+  // SCREEN-1 (design screen-s1 D5): a widget stands differently: shown, answered, declined, expired, ended.
+  'widget.state',
 ] as const;
 export type HubEventType = (typeof HUB_EVENT_TYPES)[number];
 
@@ -247,15 +255,16 @@ export const AudioStreamEndedFields = z.looseObject({
 
 /**
  * The kinds of stream the generic route carries (design csi-c1 D11, camera-c1 D10): the POST's X-Fr-Kind. csi: fr.csi
- * records (format csi1); jpeg: fr.camera frames, one per block (format mjpg1).
+ * records (format csi1); jpeg: fr.camera frames, one per block (format mjpg1); samples: fr.sensor samples (format
+ * smp1, design phone-p1 D2).
  */
-export const STREAM_KINDS = ['csi', 'jpeg'] as const;
+export const STREAM_KINDS = ['csi', 'jpeg', 'samples'] as const;
 export type StreamKind = (typeof STREAM_KINDS)[number];
 
 /**
  * stream.started (design csi-c1 D11, camera-c1 D11): the hub issued a stream (csi_stream, camera_stream, camera_snap,
  * camera_sd_fetch, or an /app/stream subscriber) and the board's first block arrived. source is a csi stream's; to,
- * interval_ms, frame_size and quality a jpeg stream's.
+ * interval_ms, frame_size and quality a jpeg stream's; rate_hz a samples stream's, when one was asked for.
  */
 export const StreamStartedFields = z.looseObject({
   kind: z.enum(STREAM_KINDS),
@@ -268,6 +277,7 @@ export const StreamStartedFields = z.looseObject({
   interval_ms: z.number().int().optional(),
   frame_size: z.enum(CAMERA_FRAME_SIZES).optional(),
   quality: z.number().int().optional(),
+  rate_hz: z.number().int().optional(),
   /** 0: until stopped. */
   seconds: z.number().int(),
   path: z.string().optional(),
@@ -281,14 +291,14 @@ export const StreamStartedFields = z.looseObject({
 
 /**
  * stream.ended (design csi-c1 D11, camera-c1 D11): its end with the figures (the board's stream_ended, and the hub's
- * own count); `timeout` when that never came. `records` are csi records or jpeg frames (dropped ones not included);
+ * own count); `timeout` when that never came. `records` are csi records, jpeg frames or sensor samples (dropped ones not included);
  * `bytes` the JPEG bytes of a jpeg stream.
  */
 export const StreamEndedFields = z.looseObject({
   kind: z.enum(STREAM_KINDS),
   instance: z.string(),
   stream_id: z.number().int(),
-  reason: z.union([z.enum(CSI_END_REASONS), z.enum(CAMERA_END_REASONS)]),
+  reason: z.union([z.enum(CSI_END_REASONS), z.enum(CAMERA_END_REASONS), z.enum(SENSOR_END_REASONS)]),
   records: z.number().int(),
   dropped: z.number().int(),
   blocks: z.number().int(),
@@ -318,6 +328,15 @@ export const TimeThresholdFields = z.looseObject({
   stamp: z.string(),
 });
 
+/** trigger.fired: a named trigger fired, by its own source, a call (trigger_fire) or a flow's `fire`. */
+export const TriggerFiredFields = z.looseObject({ trigger: z.string(), by: z.enum(['itself', 'call', 'flow']), flows: z.array(z.string()) });
+
+/** flow.run: a run of a flow began (`running`) or ended. Its entries are record ids; their text is never in an event. */
+export const FlowRunFields = z.looseObject({ flow: z.string(), run: z.string(), from: z.string(), state: z.enum(RUN_STATES), entries: z.array(z.string()), error: z.string().optional() });
+
+/** widget.state: how a widget stands now. What it asked and what was answered is never in an event. */
+export const WidgetStateFields = z.looseObject({ widget: z.string(), instance: z.string(), state: z.enum(WIDGET_STATES) });
+
 /** view.open: the instruments view_open named, for a wall to show. */
 export const ViewOpenFields = z.looseObject({
   views: z.array(z.looseObject({ device: z.string(), alias: z.string(), instance: z.string(), cap: z.string() })),
@@ -343,4 +362,7 @@ export const HUB_EVENT_FIELDS = {
   'stream.started': StreamStartedFields,
   'stream.ended': StreamEndedFields,
   'time.threshold': TimeThresholdFields,
+  'trigger.fired': TriggerFiredFields,
+  'flow.run': FlowRunFields,
+  'widget.state': WidgetStateFields,
 } as const satisfies Partial<Record<HubEventType, z.ZodType>>;

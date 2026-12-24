@@ -9,9 +9,13 @@
 // Keychain instead.
 //
 // It has a camera, `back`, and a microphone, `mic` (design docs/design/phone-p1.md D3), that see and hear nothing real:
-// a disc that goes round, and a tone. Watch them with `fr view embed-example back mic`. More lines, with 0 for the camera and 1
-// for the microphone: `access <0|1> <0 open|1 off|2 taken>` (the person's switch, or the program's own use),
-// `stop <0|1>` (STOP, pressed here), `hot <0|1>`.
+// a disc that goes round, and a tone. Watch them with `fr view embed-example back mic`. It also has two sensors (D2) that
+// measure nothing real, `motion` (a slow swing) and `place` (which is quiet: it says where it is only when asked), and a
+// `button`; and a vibration, `haptic`, a lamp, `torch`, and a screen, `screen` (design docs/design/screen-s1.md), that only
+// say what they are asked. More lines, with 0 for the camera, 1 for the microphone, 2 for the motion, 3 for the place, 5 for
+// the vibration, 6 for the lamp and 7 for the screen:
+// `access <n> <0 open|1 off|2 taken>` (the person's switch, or the program's own use), `stop <n>` (STOP, pressed here),
+// `hot <0|1>`, `press <milliseconds>`.
 import CoreGraphics
 import Foundation
 import FractonicaNodeCore
@@ -48,17 +52,25 @@ func newDeviceID() -> String {
     return b.map { String(format: "%02x", $0) }.joined()
 }
 
-// MARK: The camera and the microphone
+// MARK: The camera, the microphone, the sensors and the button
 
-/// What a camera and a microphone are to the node: they run when it wants them to, and hand over what they make. An app
-/// has AVCaptureSession here. Everything happens on `queue`, so nothing is given once `rest()` has returned.
+/// What an instrument is to the node: it runs when the node wants it to, and hands over what it makes. An app has
+/// AVCaptureSession and CMMotionManager here. Everything happens on `queue`, so nothing is given once `rest()` has
+/// returned.
 final class Studio {
     static let camera = 0
     static let microphone = 1
+    static let motion = 2
+    static let place = 3
+    static let button = 4
+    static let haptic = 5
+    static let torch = 6
+    static let screen = 7
     private let queue = DispatchQueue(label: "studio")
     private var node: OpaquePointer?
     private var film: DispatchSourceTimer?
     private var tone: DispatchSourceTimer?
+    private var senses: [Int: DispatchSourceTimer] = [:]
     private var turn = 0.0
 
     func work(for node: OpaquePointer?) { queue.async { self.node = node } }
@@ -71,6 +83,44 @@ final class Studio {
             tone?.cancel()
             film = nil
             tone = nil
+            senses.values.forEach { $0.cancel() }
+            senses = [:]
+        }
+    }
+
+    /// The node asks a sensor for this many samples a second from now on, or (0) lets it rest. A sample is one whole
+    /// number for each channel, in the unit of its quantity.
+    func measure(_ sensor: Int, _ wish: fr_node_sensor_wish) {
+        queue.async { [self] in
+            senses[sensor]?.cancel()
+            senses[sensor] = nil
+            say("\(sensor == Studio.motion ? "motion" : "place") \(wish.rate_hz)\(wish.streaming ? " streaming" : "")")
+            guard wish.rate_hz > 0 else { return }
+            senses[sensor] = every(1 / Double(wish.rate_hz)) { [self] in
+                let swing = sin(Double(DispatchTime.now().uptimeNanoseconds) / 1e9)
+                let sample: [Int32] = sensor == Studio.motion
+                    ? [Int32(9807 * swing / 4), 0, -9807, Int32(30_000 * swing)]  // mm/s2 three times, then 1e-3 degree/s
+                    : [515_000_000, -1_000_000, Int32.min]                        // 1e-7 degree twice; no height: FR_NODE_NO_VALUE
+                _ = fr_node_give_sample(node, sensor, sample, sample.count, 0)
+            }
+        }
+    }
+
+    func press(for seconds: Double) {
+        queue.async { [self] in fr_node_set_pressed(node, Studio.button, true) }
+        queue.asyncAfter(deadline: .now() + seconds) { [self] in fr_node_set_pressed(node, Studio.button, false) }
+    }
+
+    /// Something for the screen. An app hands it to the hub's page and waits for its answer (docs/spec/13-clients.md §13.13);
+    /// this one says that it is up: first what is there now, then how the asking went.
+    func show(_ ask: fr_node_show) {
+        let words = String(cString: ask.text), emoji = String(cString: ask.emoji)
+        let kinds = ["clock", "text", "image", "video", "sound", "view", "page", "drawing", "widget"]
+        queue.async { [self] in
+            say("show \(kinds[Int(ask.what.rawValue)]) \"\(words)\"\(ask.show_id > 0 ? " \(ask.show_id)" : "")")
+            let gone = ask.what == FR_NODE_SHOW_WIDGET && ask.show_id == 0  // the widget is taken away
+            fr_node_set_showing(node, Studio.screen, gone ? FR_NODE_SHOW_CLOCK : ask.what, words.isEmpty ? emoji : words)
+            fr_node_showed(node, Studio.screen, ask.ref, FR_NODE_SHOWED_UP)
         }
     }
 
@@ -164,11 +214,23 @@ final class Node {
         c.on_microphone = { ctx, _, hz in
             if let ctx { Unmanaged<Studio>.fromOpaque(ctx).takeUnretainedValue().hear(hz) }
         }
+        c.on_sensor = { ctx, sensor, wish in
+            if let ctx, let wish { Unmanaged<Studio>.fromOpaque(ctx).takeUnretainedValue().measure(sensor, wish.pointee) }
+        }
+        // An app has CHHapticEngine here, and the torch of its AVCaptureDevice: both on a queue of their own.
+        c.on_vibration = { _, _, level, ms in say(level > 0 ? "vibration \(level) for \(ms)" : "vibration ends") }
+        c.on_lamp = { _, _, brightness in say(brightness > 0 ? "lamp \(brightness)" : "lamp out") }
+        c.on_show = { ctx, _, show in
+            if let ctx, let show { Unmanaged<Studio>.fromOpaque(ctx).takeUnretainedValue().show(show.pointee) }
+        }
+        c.on_brightness = { _, _, level in say("brightness \(level)") }
         c.on_identify = { _ in say("identify") }
         c.on_link = { _, up in say(up ? "link up" : "link down") }
         c.on_log = { _, line in if let line { say("log " + String(cString: line)) } }
         // fr_node_start() copies the strings, so they need to live only until it returns.
-        let strings = [folder, text("device_id"), board, profile, version, text("alias"), "\(text("host")):\(number("port"))", text("ip"), "back", "mic"].map { strdup($0) }
+        let strings = [folder, text("device_id"), board, profile, version, text("alias"), "\(text("host")):\(number("port"))", text("ip"),
+                       "back", "mic", "motion", "place", "button", "ax", "ay", "az", "turn", "lat", "lon", "height",
+                       "haptic", "torch", "screen"].map { strdup($0) }
         defer { strings.forEach { free($0) } }
         c.data_dir = UnsafePointer(strings[0])
         c.device_id = UnsafePointer(strings[1])
@@ -190,16 +252,57 @@ final class Node {
         mic.name = UnsafePointer(strings[9])
         mic.access = access[Studio.microphone]
         mic.sample_hz = 48000
-        raw = [back, mic].withUnsafeBufferPointer {
-            c.instruments = $0.baseAddress
-            c.instrument_count = $0.count
-            return fr_node_start(&c)
+        func channel(_ name: Int, _ quantity: fr_node_quantity) -> fr_node_channel {
+            fr_node_channel(name: UnsafePointer(strings[name]), quantity: quantity)
+        }
+        let moves = [channel(13, FR_NODE_ACCELERATION), channel(14, FR_NODE_ACCELERATION), channel(15, FR_NODE_ACCELERATION), channel(16, FR_NODE_TURN_RATE)]
+        let wheres = [channel(17, FR_NODE_POSITION), channel(18, FR_NODE_POSITION), channel(19, FR_NODE_LENGTH)]
+        var motion = fr_node_instrument()
+        motion.kind = FR_NODE_SENSOR
+        motion.name = UnsafePointer(strings[10])
+        motion.access = access[Studio.motion]
+        motion.max_rate_hz = 100
+        var place = motion
+        place.name = UnsafePointer(strings[11])
+        place.access = access[Studio.place]
+        place.max_rate_hz = 1
+        place.quiet = true  // where somebody is goes out only when it is asked for
+        var button = fr_node_instrument()
+        button.kind = FR_NODE_BUTTON
+        button.name = UnsafePointer(strings[12])
+        var haptic = fr_node_instrument()
+        haptic.kind = FR_NODE_VIBRATION
+        haptic.name = UnsafePointer(strings[20])
+        haptic.access = access[Studio.haptic]
+        var torch = fr_node_instrument()
+        torch.kind = FR_NODE_LAMP
+        torch.name = UnsafePointer(strings[21])
+        torch.access = access[Studio.torch]
+        var screen = fr_node_instrument()
+        screen.kind = FR_NODE_SCREEN
+        screen.name = UnsafePointer(strings[22])
+        screen.access = access[Studio.screen]
+        screen.width = 390
+        screen.height = 844
+        raw = moves.withUnsafeBufferPointer { m in
+            wheres.withUnsafeBufferPointer { w in
+                motion.channels = m.baseAddress
+                motion.channel_count = m.count
+                place.channels = w.baseAddress
+                place.channel_count = w.count
+                return [back, mic, motion, place, button, haptic, torch, screen].withUnsafeBufferPointer {
+                    c.instruments = $0.baseAddress
+                    c.instrument_count = $0.count
+                    return fr_node_start(&c)
+                }
+            }
         }
         if raw == nil { return nil }
         studio.work(for: raw)
     }
 
     func access(_ instrument: Int, _ to: fr_node_access) { fr_node_set_access(raw, instrument, to) }
+    func press(for seconds: Double) { studio.press(for: seconds) }
     func stopStream(_ instrument: Int) { fr_node_stop_stream(raw, instrument) }
     func hot(_ hot: Bool) { fr_node_set_hot(raw, hot) }
 
@@ -241,8 +344,9 @@ do {
     guard let token = saved["token"] else { throw Failure(text: "not paired: give a code") }
 
     var battery: (UInt8, UInt32) = (80, 2)
-    // A test's camera and tone are open; an app's stay FR_NODE_OFF until the person switches them on.
-    var access = [FR_NODE_OPEN, FR_NODE_OPEN]
+    // A test's instruments are open; an app's camera, microphone and place stay FR_NODE_OFF until the person switches
+    // them on.
+    var access = Array(repeating: FR_NODE_OPEN, count: 8)
     /// At every start: the alias and the address may have changed, and the boot counter's floor has.
     func start() async throws -> Node {
         let answer = try await request("PUT", hub.appendingPathComponent("v1/me/node"), token: token, body: block)
@@ -269,6 +373,8 @@ do {
             }
         case "stop" where words.count == 2:
             node?.stopStream(Int(words[1]) ?? 0)
+        case "press" where words.count == 2:
+            node?.press(for: (Double(words[1]) ?? 100) / 1000)
         case "hot" where words.count == 2:
             node?.hot(words[1] == "1")
         case "sleep":

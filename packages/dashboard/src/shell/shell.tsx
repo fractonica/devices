@@ -17,6 +17,7 @@ import { ModeRing, Sigil, type SigilName } from './sigils.tsx';
 /** The rail, in order: route, sigil, engraved word. */
 export const NAV: readonly { to: string; sigil: SigilName; word: string }[] = [
   { to: '/', sigil: 'hub', word: 'HUB' },
+  { to: '/feed', sigil: 'feed', word: 'FEED' },
   { to: '/devices', sigil: 'devices', word: 'DEVICES' },
   { to: '/wall', sigil: 'wall', word: 'WALL' },
   { to: '/provision', sigil: 'provision', word: 'PROVISION' },

@@ -86,12 +86,29 @@ const PHONE = {
     last_rx_ms_ago: 24,
     clock: { offset_us: 0, uncertainty_us: 1500, skew_ppm: 0, rtt_us: 3000, at_us: 1, samples: 8 },
     heartbeat: { uptime_s: 31, rssi_ap: -52, tx_fail: 0, rx_drop: 0, free_heap_kb: 200, vbat_mv: 0 },
-    properties: { 'battery.mv': 4012, 'mic.access': 'open' },
+    properties: {
+      'battery.mv': 4012,
+      'mic.access': 'open',
+      'motion.names': 'ax ay roll pitch',
+      'motion.quantities': ['acceleration', 'acceleration', 'angle', 'angle'],
+      'motion.values': [-9812, 40, 90_100, -2_147_483_648],
+      'motion.access': 'open',
+      'compass.names': 'heading',
+      'compass.quantities': ['angle'],
+      'compass.values': [271_000],
+      'compass.access': 'off',
+      'place.names': 'lat lon',
+      'place.quantities': ['position', 'position'],
+      'place.access': 'open',
+    },
     instances: [
       { name: 'battery', port: 1, cap_id: 13, cap: 'fr.battery' },
       { name: 'back', port: 2, cap_id: 11, cap: 'fr.camera' },
       { name: 'front', port: 3, cap_id: 11, cap: 'fr.camera' },
       { name: 'mic', port: 4, cap_id: 12, cap: 'fr.audio_in' },
+      { name: 'motion', port: 5, cap_id: 22, cap: 'fr.sensor' },
+      { name: 'compass', port: 6, cap_id: 22, cap: 'fr.sensor' },
+      { name: 'place', port: 7, cap_id: 22, cap: 'fr.sensor' },
     ],
     gw: null,
     gateway: null,
@@ -133,6 +150,39 @@ describe('a view in a window', () => {
     expect(html).not.toMatch(EARTH);
   });
 
+  it('a sensor: a row a channel with the values it reports, a dial for an angle that has one, and no unit in pure mode', () => {
+    const motion = page('motion');
+    expect(motion).toContain('data-view="sensor"');
+    expect([...motion.matchAll(/data-channel="(\w+)"/g)].map((m) => m[1])).toEqual(['ax', 'ay', 'roll', 'pitch']);
+    expect(motion).toContain('ACCELERATION');
+    expect(motion).toContain('−9.81');
+    expect(motion).toContain('a horizon');
+    expect(motion).not.toContain('a compass');
+    expect(motion).toContain('data-fresh');
+    expect(motion).not.toMatch(/m\/s²|°/);
+    expect(motion).not.toMatch(EARTH);
+    expect(buttons(motion)).toEqual(expect.arrayContaining(['START', 'HOLD', 'RECORD']));
+    expect(buttons(motion)).not.toContain('READ'); // it says its values by itself
+    h.mode = 'earth';
+    expect(page('motion')).toContain('m/s²');
+  });
+
+  it('a sensor that is off shows its last values as old ones; a quiet one shows none, and READ asks it', () => {
+    const compass = page('compass');
+    expect(compass).toContain('a compass');
+    expect(compass).toContain('271.0');
+    expect(compass).not.toContain('data-fresh');
+    const place = page('place');
+    expect(buttons(place)).not.toContain('READ'); // its traits are not here yet: nobody knows that it is quiet
+    runtime.queryClient.setQueryData(['capability_list', { device: `id:${ID}` }], {
+      device: { device_id: ID, alias: 'iphone', source: 'router', fw_id: null, instances: [{ name: 'place', port: 7, cap: 'fr.sensor', cap_id: 22, v: '1.0', traits: { max_hz: 1, quiet: true } }] },
+    });
+    const quiet = page('place');
+    expect(buttons(quiet)).toContain('READ');
+    expect(quiet).not.toContain('data-fresh');
+    expect(quiet).not.toMatch(EARTH);
+  });
+
   it('anything else: its readings in the catalog’s words, live by the device’s presence', () => {
     const html = page('battery');
     expect(html).toContain('data-view="plain"');
@@ -145,7 +195,7 @@ describe('a view in a window', () => {
   });
 
   it('an instrument that is not there names those that are; an unknown device is asked for', () => {
-    expect(page('nose')).toContain('It has battery, back, front, mic.');
+    expect(page('nose')).toContain('It has battery, back, front, mic, motion, compass, place.');
     expect(page('back', 'nobody')).toContain('OPENING');
   });
 });
@@ -163,7 +213,7 @@ describe('the wall', () => {
   it('empty, it asks for a device and its instruments', () => {
     const html = draw(wall.WallPage);
     expect(html).toContain('NOTHING ON THIS WALL YET');
-    expect(buttons(html)).toEqual(['ARRANGE', 'BATTERY', 'BACK', 'FRONT', 'MIC']);
+    expect(buttons(html)).toEqual(['ARRANGE', 'BATTERY', 'BACK', 'FRONT', 'MIC', 'MOTION', 'COMPASS', 'PLACE']);
   });
 
   it('draws each view with a button for its window; another wall by its name', () => {

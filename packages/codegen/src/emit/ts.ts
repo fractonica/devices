@@ -12,6 +12,7 @@
 import { varintSize } from '@fractonica/protocol/wire';
 
 import {
+  appCapabilities,
   buildCatalog,
   catalogHash,
   isSigned,
@@ -2117,7 +2118,19 @@ function emitCatalog(model: Model, names: Names): GeneratedFile[] {
   ]) {
     names.claim(n, 'catalog');
   }
+  // What the catalog leaves out, for its hash is on every board: which properties are readings of the world (`measure`).
+  const m = new Code();
+  m.block(header('schema/capabilities/*.cap.yaml', 'What each measured property measures, in words (design flow-f1 G6), by capability. Not in the catalog or its hash.').trimEnd());
+  m.line();
+  const measures = Object.fromEntries(
+    appCapabilities(model)
+      .map((cap): [string, Record<string, string>] => [cap.name, Object.fromEntries(cap.properties.filter((p) => p.measure !== undefined).map((p) => [p.name, p.measure!]))])
+      .filter(([, named]) => Object.keys(named).length > 0),
+  );
+  m.line(`export const MEASURES: Readonly<Record<string, Readonly<Record<string, string>>>> = ${JSON.stringify(measures, null, 2)};`);
+  names.claim('MEASURES', 'measures');
   return [
+    { path: `${TS_GEN_DIR}/measures.ts`, content: m.toString() },
     { path: `${TS_GEN_DIR}/catalog.ts`, content: c.toString() },
     { path: `${TS_GEN_DIR}/catalog.json`, content: `${JSON.stringify(catalog, null, 2)}\n` },
   ];
@@ -2256,7 +2269,7 @@ function emitIndex(): GeneratedFile {
     "export type { CapCommandInfo, CapEventInfo, CapInfo, CapPropertyInfo, CapRequires, Codec, Encoded, JsonField, MemberPart, MemberRef, MessageInfo, StructInfo } from './support.ts';",
   );
   c.line("export { decodeJson, encodeJson } from './support.ts';");
-  for (const m of ['caps/index', 'catalog', 'envelope', 'messages', 'protocol', 'schemas', 'serial']) {
+  for (const m of ['caps/index', 'catalog', 'envelope', 'measures', 'messages', 'protocol', 'schemas', 'serial']) {
     c.line(`export * from './${m}.ts';`);
   }
   return { path: `${TS_GEN_DIR}/index.ts`, content: c.toString() };

@@ -112,7 +112,7 @@ describe('job cancel', () => {
   it('rejects runPytools at once for an already-aborted signal', async () => {
     const abort = new AbortController();
     abort.abort(new Error('stop'));
-    const ctx: JobCtx = { jobId: 'j_test', signal: abort.signal, log: () => {}, stage: () => {}, progress: () => {} };
+    const ctx: JobCtx = { jobId: 'j_test', signal: abort.signal, finish: new AbortController().signal, log: () => {}, stage: () => {}, progress: () => {} };
     await expect(runPytools({ cmd: 'version' }, ctx)).rejects.toThrow('stop');
     expect(spawnSpy).not.toHaveBeenCalled();
   });
@@ -139,5 +139,50 @@ describe('blocked_by', () => {
     const done = await runner.wait(c.id, 5);
     expect(done.status).toBe('completed');
     expect(done.blocked_by).toBeUndefined();
+  });
+});
+
+describe('a job that has ended', () => {
+  it('is told to who waits, though its end cannot be written', async () => {
+    const db = openDb(':memory:');
+    const jobs = new JobRunner(db);
+    const g = gate();
+    const job = jobs.start('build', [], [], async () => g.opened.then(() => 'made'));
+    await settle();
+    const real = db.prepare.bind(db);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const spy = vi.spyOn(db, 'prepare').mockImplementation(((sql: string) => {
+      if (sql.startsWith('INSERT INTO jobs')) {
+        throw new Error('database or disk is full');
+      }
+      return real(sql);
+    }) as never);
+    const waited = jobs.wait(job.job_id, 60);
+    g.open();
+    expect(await waited).toMatchObject({ status: 'completed', result: 'made' });
+    spy.mockRestore();
+  });
+
+  it('answers from its row, takes a late line, and can be forgotten', async () => {
+    let log!: JobCtx['log'];
+    const g = gate();
+    const job = runner.start('build', [], [], async (ctx) => {
+      log = ctx.log;
+      ctx.log('one');
+      await g.opened;
+      return 1;
+    });
+    await settle();
+    runner.forget(job.job_id); // not while it works
+    g.open();
+    expect(await runner.wait(job.job_id, 5)).toMatchObject({ status: 'completed', result: 1, progress: { pct: 100 } });
+    await settle();
+    log('two');
+    expect(runner.logs(job.job_id, 0, 10, false).lines.map((l) => [l.line, l.text])).toEqual([[1, 'one'], [2, 'two']]);
+    expect(runner.counts()).toEqual({ queued: 0, working: 0 });
+    expect(await runner.cancel(job.job_id)).toMatchObject({ status: 'completed' });
+    runner.forget(job.job_id);
+    expect(() => runner.get(job.job_id)).toThrow('no job');
+    expect(runner.list(10)).toEqual([]);
   });
 });

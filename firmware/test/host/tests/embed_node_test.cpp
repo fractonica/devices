@@ -2,10 +2,8 @@
 // loopback: what it refuses to start with, one node a process, the link callback, the battery from another thread, the
 // BYE of each stop, and the boot counter and alias it keeps between starts. The Swift side of the same interface runs
 // against a real hub in packages/hub/test/embed-node.test.ts. The program's cameras and microphone (design phone-p1 D3):
-// the table it may give, and streams started by the hub's commands, on the node's own threads.
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
+// the table it may give, and streams started by the hub's commands, on the node's own threads; its button, its sensors,
+// its lamp, its vibration (D2) and its screen (design screen-s1 D2) the same way.
 #include <unistd.h>
 
 #include <array>
@@ -16,15 +14,23 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "audio_in.hpp"
+#include "button.hpp"
 #include "camera.hpp"
+#include "display.hpp"
 #include "fr/audio/engine.hpp"
 #include "fr/posix/store.hpp"
 #include "fr_node.h"
+#include "haptic.hpp"
+#include "led.hpp"
+#include "sensor.hpp"
 #include "tests/camera_fakes.hpp"
+#include "tests/fixture_link.hpp"
 #include "tests/mini_hub.hpp"
+#include "tests/stream_port.hpp"
 
 namespace {
 
@@ -105,125 +111,6 @@ void stop(frt::MiniHub &hub, fr_node *n, fr_node_bye why)
     t.join();
     serve(hub, 50, [] { return false; });
 }
-
-/** The hub's stream port: every POST's head and its chunks, one thread a connection; a 200 at the end. */
-class StreamPort
-{
-public:
-    struct Post {
-        std::string head;
-        std::vector<std::string> chunks;
-        bool ended = false;  // the zero-length chunk came
-        bool closed = false;
-    };
-    StreamPort()
-    {
-        fd_ = ::socket(AF_INET, SOCK_STREAM, 0);
-        sockaddr_in a{};
-        a.sin_family = AF_INET;
-        a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        socklen_t len = sizeof(a);
-        if (::bind(fd_, reinterpret_cast<sockaddr *>(&a), sizeof(a)) == 0 && ::listen(fd_, 8) == 0 &&
-            ::getsockname(fd_, reinterpret_cast<sockaddr *>(&a), &len) == 0) {
-            port = ntohs(a.sin_port);
-        }
-        accept_ = std::thread([this] {
-            for (;;) {
-                const int c = ::accept(fd_, nullptr, nullptr);
-                if (c < 0 || over_) {
-                    ::close(c);
-                    return;
-                }
-                size_t i = 0;
-                {
-                    const std::lock_guard g(m_);
-                    i = posts_.size();
-                    posts_.emplace_back();
-                }
-                conns_.emplace_back([this, c, i] { serve(c, i); });
-            }
-        });
-    }
-    ~StreamPort()
-    {
-        over_ = true;
-        const int c = ::socket(AF_INET, SOCK_STREAM, 0);  // wakes accept()
-        sockaddr_in a{};
-        a.sin_family = AF_INET;
-        a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        a.sin_port = htons(port);
-        ::connect(c, reinterpret_cast<const sockaddr *>(&a), sizeof(a));
-        accept_.join();
-        ::close(c);
-        for (std::thread &t : conns_) {
-            t.join();
-        }
-        ::close(fd_);
-    }
-    Post post(size_t i) const
-    {
-        const std::lock_guard g(m_);
-        return i < posts_.size() ? posts_[i] : Post{};
-    }
-    uint16_t port = 0;
-
-private:
-    void serve(int c, size_t i)
-    {
-        std::string buf;
-        char tmp[16384];
-        const auto need = [&](auto enough) {
-            while (!enough()) {
-                const ssize_t n = ::recv(c, tmp, sizeof(tmp), 0);
-                if (n <= 0) {
-                    return false;
-                }
-                buf.append(tmp, static_cast<size_t>(n));
-            }
-            return true;
-        };
-        const auto line = [&](const char *end) {
-            std::string out;
-            if (need([&] { return buf.find(end) != std::string::npos; })) {
-                const size_t at = buf.find(end);
-                out = buf.substr(0, at);
-                buf.erase(0, at + std::strlen(end));
-            }
-            return out;
-        };
-        const std::string head = line("\r\n\r\n");
-        {
-            const std::lock_guard g(m_);
-            posts_[i].head = head;
-        }
-        for (;;) {
-            const std::string size = line("\r\n");
-            const size_t len = size.empty() ? 0 : std::strtoul(size.c_str(), nullptr, 16);
-            if (size.empty() || !need([&] { return buf.size() >= len + 2; })) {
-                break;
-            }
-            const std::lock_guard g(m_);
-            if (len == 0) {
-                posts_[i].ended = true;
-                const std::string ok = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}";
-                ::send(c, ok.data(), ok.size(), 0);
-                break;
-            }
-            posts_[i].chunks.push_back(buf.substr(0, len));
-            buf.erase(0, len + 2);
-        }
-        ::close(c);
-        const std::lock_guard g(m_);
-        posts_[i].closed = true;
-    }
-
-    int fd_ = -1;
-    std::atomic<bool> over_{false};
-    std::thread accept_;
-    std::vector<std::thread> conns_;
-    mutable std::mutex m_;
-    std::vector<Post> posts_;
-};
 
 }  // namespace
 
@@ -318,6 +205,19 @@ TEST(embed_node_joins_leaves_and_comes_back)
     CHECK_EQ(kept.alias, std::string("pocket"));
 }
 
+namespace {
+
+fr_node_instrument instrument(fr_node_kind kind, const char *name, fr_node_access access = FR_NODE_OPEN)
+{
+    fr_node_instrument i{};
+    i.kind = kind;
+    i.name = name;
+    i.access = access;
+    return i;
+}
+
+}  // namespace
+
 TEST(embed_node_refuses_a_table_that_is_none)
 {
     App a(1);
@@ -330,10 +230,22 @@ TEST(embed_node_refuses_a_table_that_is_none)
         CHECK(a.said(what));
     };
     const auto camera = [](const char *name, int size = 0, int max = 0) {
-        return fr_node_instrument{FR_NODE_CAMERA, name, FR_NODE_OPEN, static_cast<fr_node_size>(size), static_cast<fr_node_size>(max), 0, 0};
+        fr_node_instrument i = instrument(FR_NODE_CAMERA, name);
+        i.size = static_cast<fr_node_size>(size);
+        i.max_size = static_cast<fr_node_size>(max);
+        return i;
     };
     const auto mic = [](const char *name, uint32_t hz = 0, uint32_t max = 0) {
-        return fr_node_instrument{FR_NODE_MICROPHONE, name, FR_NODE_OPEN, {}, {}, hz, max};
+        fr_node_instrument i = instrument(FR_NODE_MICROPHONE, name);
+        i.sample_hz = hz;
+        i.max_sample_hz = max;
+        return i;
+    };
+    const auto sensor = [](const char *name, const std::vector<fr_node_channel> &channels) {
+        fr_node_instrument i = instrument(FR_NODE_SENSOR, name);
+        i.channels = channels.data();
+        i.channel_count = channels.size();
+        return i;
     };
     says("a name is", {camera("Back")});
     says("a name is", {camera("")});
@@ -346,8 +258,34 @@ TEST(embed_node_refuses_a_table_that_is_none)
     says("a microphone's rate", {mic("mic", 44000)});
     says("a microphone's rate", {mic("mic", 48000, 16000)});
     says("2 microphones", {mic("a"), mic("b"), mic("c")});
-    says("neither", {fr_node_instrument{static_cast<fr_node_kind>(0), "x", FR_NODE_OPEN, {}, {}, 0, 0}});
-    says("8 at most", {camera("a"), camera("b"), camera("c"), camera("d"), camera("e"), camera("f"), camera("g"), camera("h"), camera("i")});
+    says("not a camera", {instrument(static_cast<fr_node_kind>(0), "x")});
+    const auto screen = [](const char *name, uint16_t w = 390, uint16_t h = 844) {
+        fr_node_instrument i = instrument(FR_NODE_SCREEN, name);
+        i.width = w;
+        i.height = h;
+        return i;
+    };
+    says("1 screen at most", {screen("screen"), screen("other")});
+    says("a width and a height", {screen("screen", 390, 0)});
+    says("14 at most", std::vector<fr_node_instrument>(15, instrument(FR_NODE_BUTTON, "x")));
+    const std::vector<fr_node_channel> none{}, twice{{"x", FR_NODE_NUMBER}, {"x", FR_NODE_ANGLE}}, space{{"a b", FR_NODE_NUMBER}},
+        what{{"x", static_cast<fr_node_quantity>(13)}}, many(17, {"x", FR_NODE_NUMBER});
+    std::vector<fr_node_channel> wide;  // nine names of 15: 143 bytes with the spaces between them
+    static constexpr const char *kLong[] = {"aaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbb", "ccccccccccccccc", "ddddddddddddddd", "eeeeeeeeeeeeeee",
+                                            "fffffffffffffff", "ggggggggggggggg", "hhhhhhhhhhhhhhh", "iiiiiiiiiiiiiii"};
+    for (const char *name : kLong) {
+        wide.push_back({name, FR_NODE_NUMBER});
+    }
+    says("1 to 16 channels", {sensor("s", none)});
+    says("1 to 16 channels", {sensor("s", wide)});
+    says("a name of its own", {sensor("s", twice)});
+    says("a name of its own", {sensor("s", space)});
+    says("a name of its own", {sensor("s", what)});
+    says("a name of its own", {sensor("s", many)});
+    CHECK(!fr_node_give_sample(nullptr, 0, nullptr, 0, 0));
+    fr_node_set_pressed(nullptr, 0, true);
+    fr_node_showed(nullptr, 0, 1, FR_NODE_SHOWED_UP);
+    fr_node_set_showing(nullptr, 0, FR_NODE_SHOW_CLOCK, nullptr);
     CHECK(!fr_node_give_picture(nullptr, 0, nullptr, 0, 0));
     CHECK(!fr_node_give_sound(nullptr, 0, nullptr, 0));
     fr_node_set_access(nullptr, 0, FR_NODE_OFF);
@@ -361,9 +299,11 @@ namespace {
 struct Studio : App {
     explicit Studio(uint16_t hub_port) : App(hub_port)
     {
-        table[0] = {FR_NODE_CAMERA, "back", FR_NODE_OPEN, {}, {}, 0, 0};
-        table[1] = {FR_NODE_CAMERA, "front", FR_NODE_OFF, {}, {}, 0, 0};
-        table[2] = {FR_NODE_MICROPHONE, "mic", FR_NODE_OPEN, {}, {}, 16000, 48000};
+        table[0] = instrument(FR_NODE_CAMERA, "back");
+        table[1] = instrument(FR_NODE_CAMERA, "front", FR_NODE_OFF);
+        table[2] = instrument(FR_NODE_MICROPHONE, "mic");
+        table[2].sample_hz = 16000;
+        table[2].max_sample_hz = 48000;
     }
     fr_node_config config()
     {
@@ -449,7 +389,7 @@ uint8_t byte(const std::string &s, size_t i)
 TEST(embed_node_streams_the_programs_cameras_and_microphone)
 {
     fr::audio::engine().set_manual(false);  // other tests drive it by hand; here its threads run
-    StreamPort streams;
+    frt::StreamPort streams;
     frt::MiniHub hub(0x0005, 0x00AB, 7);
     REQUIRE(hub.start());
     Studio a(hub.port());
@@ -531,5 +471,609 @@ TEST(embed_node_streams_the_programs_cameras_and_microphone)
     CHECK(!a.asked(1).running);  // told, so that no camera runs on after its node
     CHECK(serve(hub, 1000, [&] { return streams.post(2).closed; }));
     CHECK_EQ(hub.byes.empty() ? 0xFF : hub.byes.back(), fr::net::kByeSleep);
+    fr::audio::engine().set_manual(true);
+}
+
+namespace {
+
+/** A phone without its cameras: every sensor a phone has, and a button. More streams at once than a board ever runs. */
+struct Phone : App {
+    static constexpr size_t kButton = 6, kSensors = 6;
+    explicit Phone(uint16_t hub_port) : App(hub_port)
+    {
+        static constexpr const char *kNames[] = {"motion", "compass", "air", "near", "light", "place"};
+        for (size_t i = 0; i < kSensors; ++i) {
+            table[i] = instrument(FR_NODE_SENSOR, kNames[i]);
+            table[i].channels = i == 0 ? kMotion.data() : i == 3 ? &kNear : i == 5 ? kPlace.data() : &kOne;
+            table[i].channel_count = i == 0 ? kMotion.size() : i == 5 ? kPlace.size() : 1;
+            table[i].max_rate_hz = i == 0 ? 100 : 10;
+            table[i].quiet = i == 5;
+        }
+        table[4].access = FR_NODE_OFF;
+        table[kButton] = instrument(FR_NODE_BUTTON, "button");
+    }
+    fr_node_config config()
+    {
+        fr_node_config c = App::config();
+        c.ctx = this;
+        c.on_link = [](void *ctx, bool up) { static_cast<Phone *>(ctx)->links += up ? 1 : -1; };
+        c.on_log = nullptr;
+        c.instruments = table.data();
+        c.instrument_count = table.size();
+        c.on_sensor = [](void *ctx, size_t i, const fr_node_sensor_wish *w) {
+            Phone *p = static_cast<Phone *>(ctx);
+            p->rate[i] = w->rate_hz;
+            p->every[i] = w->streaming;
+        };
+        return c;
+    }
+    /** Hands over a sample of each sensor that is asked to measure, at its rate. */
+    void work(fr_node *n)
+    {
+        worker = std::thread([this, n] {
+            for (int tick = 0; !over; ++tick) {
+                for (size_t i = 0; i < kSensors; ++i) {
+                    const int hz = rate[i];
+                    if (hz == 0 || tick % (100 / hz) != 0) {
+                        continue;
+                    }
+                    const std::array<int32_t, 9> v{tick, -9807, 0, 0, 0, 0, 0, 0, i == 0 ? 0 : 1};
+                    const int32_t place[3] = {515000000, -1000000, FR_NODE_NO_VALUE};
+                    const int32_t near = close ? 1 : 0;
+                    const int32_t one = 1000 * static_cast<int32_t>(i);
+                    const bool ok = i == 0   ? fr_node_give_sample(n, i, v.data(), v.size(), 3000)
+                                    : i == 3 ? fr_node_give_sample(n, i, &near, 1, 0)
+                                    : i == 5 ? fr_node_give_sample(n, i, place, 3, 0)
+                                             : fr_node_give_sample(n, i, &one, 1, 0);
+                    given[i] += ok ? 1 : 0;
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
+        });
+    }
+    void rest()
+    {
+        over = true;
+        worker.join();
+    }
+
+    static constexpr std::array<fr_node_channel, 9> kMotion{{{"ax", FR_NODE_ACCELERATION}, {"ay", FR_NODE_ACCELERATION}, {"az", FR_NODE_ACCELERATION},
+                                                             {"gx", FR_NODE_TURN_RATE}, {"gy", FR_NODE_TURN_RATE}, {"gz", FR_NODE_TURN_RATE},
+                                                             {"roll", FR_NODE_ANGLE}, {"pitch", FR_NODE_ANGLE}, {"yaw", FR_NODE_ANGLE}}};
+    static constexpr std::array<fr_node_channel, 3> kPlace{{{"lat", FR_NODE_POSITION}, {"lon", FR_NODE_POSITION}, {"height", FR_NODE_LENGTH}}};
+    static constexpr fr_node_channel kNear{"near", FR_NODE_NEAR};
+    static constexpr fr_node_channel kOne{"value", FR_NODE_NUMBER};
+    std::array<fr_node_instrument, 7> table{};
+    std::array<std::atomic<int>, kSensors> rate{};
+    std::array<std::atomic<bool>, kSensors> every{};
+    std::array<std::atomic<int>, kSensors> given{};
+    std::atomic<bool> close{false};
+    std::atomic<bool> over{false};
+    std::thread worker;
+};
+
+}  // namespace
+
+TEST(embed_node_lends_the_programs_sensors_and_button)
+{
+    fr::audio::engine().set_manual(false);
+    frt::StreamPort streams;
+    frt::MiniHub hub(0x0005, 0x00AB, 7);
+    REQUIRE(hub.start());
+    Phone a(hub.port());
+    fr_node_config c = a.config();
+    c.http_port = streams.port;
+    fr_node *n = fr_node_start(&c);
+    REQUIRE(n != nullptr);
+    a.work(n);
+    REQUIRE(serve(hub, 3000, [&] { return a.links.load() == 1; }));
+    constexpr uint8_t kMotion = 2, kNear = 5, kLight = 6, kPlace = 7, kButton = 8;
+    const auto newest = [&](uint8_t port, uint8_t prop) {  // the newest STATE's body
+        std::vector<uint8_t> body;
+        for (const auto &h : hub.heard) {
+            if (h.cls == fr::wire::kClsState && h.port == port && h.kind == prop) {
+                body = h.body;
+            }
+        }
+        return body;
+    };
+    const auto values = [&](uint8_t port) { return *fr::cap::decode_sensor_values_state(newest(port, fr::cap::Sensor::kPropValues)); };
+    const auto events = [&](uint8_t port, uint8_t kind) {
+        size_t k = 0;
+        for (const auto &h : hub.heard) {
+            k += h.cls == fr::wire::kClsEvent && h.port == port && h.kind == kind ? 1 : 0;
+        }
+        return k;
+    };
+    hub.command(0, fr::cap::Node::kCmdGetState, {});  // as a hub does in its handshake
+
+    // What it is, and its newest values once a second; the place says nothing by itself.
+    REQUIRE(serve(hub, 3000, [&] { return values(kMotion).size() == 9; }));
+    CHECK_EQ(values(kMotion)[1], -9807);
+    CHECK_EQ(a.rate[0].load(), 1);
+    CHECK(!a.every[0].load());
+    const auto names = newest(kMotion, fr::cap::Sensor::kPropNames);
+    CHECK(fr::cap::decode_sensor_names_state(names) == std::string_view("ax ay az gx gy gz roll pitch yaw"));
+    CHECK_EQ(a.rate[5].load(), 0);
+    CHECK_EQ(a.given[5].load(), 0);
+    CHECK_EQ(values(kPlace).size(), size_t{0});
+    CHECK_EQ(a.rate[4].load(), 0);  // off
+    CHECK(serve(hub, 1000, [&] { return frt::field_u(newest(kLight, fr::cap::Sensor::kPropAccess), 1) == 1; }));
+
+    // Somebody asks where it is: it measures for that, and still reports nothing.
+    hub.command(kPlace, fr::cap::Sensor::kCmdRead, {});
+    CHECK(serve(hub, 2000, [&] { return a.given[5].load() > 0; }));
+    CHECK_EQ(values(kPlace).size(), size_t{0});
+
+    // Something comes close.
+    a.close = true;
+    CHECK(serve(hub, 2500, [&] { return values(kNear).size() == 1 && values(kNear)[0] == 1; }));
+
+    // Five streams at once.
+    for (uint8_t i = 0; i < Phone::kSensors; ++i) {
+        hub.command(static_cast<uint8_t>(kMotion + i), fr::cap::Sensor::kCmdStreamStart,
+                    encoded(fr::cap::SensorStreamStartArgs{.stream_id = 20u + i, .seconds = 1}));
+    }
+    CHECK(serve(hub, 6000, [&] {
+        return events(2, 1) + events(3, 1) + events(4, 1) + events(5, 1) + events(7, 1) == 5;
+    }));
+    for (size_t i = 0; i < 5; ++i) {
+        const auto post = streams.post(i);
+        CHECK(post.ended);
+        CHECK(post.head.find("X-Fr-Kind: samples\r\n") != std::string::npos);
+        CHECK(post.chunks.size() >= 5);
+    }
+    CHECK_EQ(events(kLight, 1), size_t{0});  // it is off: refused
+    CHECK(serve(hub, 1000, [&] { return a.rate[0] == 1 && !a.every[0] && !a.every[5]; }));  // the place rests 15 s after its read
+
+    // A press, and the edge of its end, from another thread than the node's.
+    fr_node_set_pressed(n, Phone::kButton, true);
+    fr_node_set_pressed(n, Phone::kButton, true);
+    CHECK(serve(hub, 1000, [&] { return events(kButton, fr::cap::Button::kEventDown) == 1; }));
+    serve(hub, 60, [] { return false; });
+    fr_node_set_pressed(n, Phone::kButton, false);
+    CHECK(serve(hub, 1000, [&] { return events(kButton, fr::cap::Button::kEventUp) == 1; }));
+    CHECK_EQ(events(kButton, fr::cap::Button::kEventDown), size_t{1});
+
+    // STOP, and a node that ends in the middle of a stream.
+    hub.command(kMotion, fr::cap::Sensor::kCmdStreamStart, encoded(fr::cap::SensorStreamStartArgs{.stream_id = 30, .seconds = 0}));
+    CHECK(serve(hub, 2000, [&] { return streams.post(5).chunks.size() > 2; }));
+    fr_node_stop_stream(n, 0);
+    CHECK(serve(hub, 2000, [&] { return events(kMotion, 1) == 2; }));
+    hub.command(kMotion, fr::cap::Sensor::kCmdStreamStart, encoded(fr::cap::SensorStreamStartArgs{.stream_id = 31, .seconds = 0}));
+    CHECK(serve(hub, 2000, [&] { return streams.post(6).chunks.size() > 2; }));
+    a.rest();
+    stop(hub, n, FR_NODE_BYE_SLEEP);
+    CHECK_EQ(a.rate[0].load(), 0);  // told to rest, so that nothing measures on after its node
+    CHECK(serve(hub, 1000, [&] { return streams.post(6).closed; }));
+    fr::audio::engine().set_manual(true);
+}
+
+namespace {
+
+/** A program with a lamp and a vibration, and what it was asked, in order: "lamp 255", "shake 40"; the lengths apart. */
+struct Glow : App {
+    explicit Glow(uint16_t hub_port) : App(hub_port)
+    {
+        frt::fixture_link() = {};  // in this suite link_info() is the fixture's: a live hub, until a test says otherwise
+        table[0] = instrument(FR_NODE_VIBRATION, "haptic", FR_NODE_OFF);
+        table[1] = instrument(FR_NODE_LAMP, "torch");
+    }
+    fr_node_config config()
+    {
+        fr_node_config c = App::config();
+        c.ctx = this;
+        c.on_link = [](void *ctx, bool up) { static_cast<Glow *>(ctx)->links += up ? 1 : -1; };
+        c.on_log = nullptr;
+        c.instruments = table.data();
+        c.instrument_count = table.size();
+        c.on_lamp = [](void *ctx, size_t i, uint8_t brightness) {
+            static_cast<Glow *>(ctx)->hear(i, "lamp " + std::to_string(brightness));
+        };
+        c.on_vibration = [](void *ctx, size_t i, uint8_t level, uint32_t ms) {
+            Glow *g = static_cast<Glow *>(ctx);
+            g->hear(i, "shake " + std::to_string(level));
+            const std::lock_guard lock(g->mu);
+            g->lengths.push_back(ms);
+        };
+        return c;
+    }
+    void hear(size_t i, const std::string &what)
+    {
+        const std::lock_guard lock(mu);
+        asked[i] += (asked[i].empty() ? "" : ", ") + what;
+    }
+    /** What it was asked since the last look. */
+    std::string take(size_t i)
+    {
+        const std::lock_guard lock(mu);
+        return std::exchange(asked[i], {});
+    }
+    std::string so_far(size_t i)
+    {
+        const std::lock_guard lock(mu);
+        return asked[i];
+    }
+
+    std::array<fr_node_instrument, 2> table;
+    std::array<std::string, 2> asked;
+    std::vector<uint32_t> lengths;
+};
+
+}  // namespace
+
+TEST(embed_node_lends_the_programs_lamp_and_vibration)
+{
+    fr::audio::engine().set_manual(false);
+    frt::MiniHub hub(0x0005, 0x00AB, 7);
+    REQUIRE(hub.start());
+    Glow a(hub.port());
+    fr_node_config c = a.config();
+    fr_node *n = fr_node_start(&c);
+    REQUIRE(n != nullptr);
+    REQUIRE(serve(hub, 3000, [&] { return a.links.load() == 1; }));
+    constexpr uint8_t kShake = 2, kLamp = 3;
+    constexpr uint8_t kOk = 0;
+    /** Sends the command; its result's status. */
+    const auto ask = [&](uint8_t port, uint8_t cmd, const std::vector<uint8_t> &args = {}) {
+        const size_t from = hub.heard.size();
+        int status = -1;
+        hub.command(port, cmd, args);
+        CHECK(serve(hub, 2000, [&] {
+            for (size_t i = from; i < hub.heard.size(); ++i) {
+                if (hub.heard[i].cls == fr::wire::kClsResult) {
+                    status = hub.heard[i].status;
+                }
+            }
+            return status >= 0;
+        }));
+        return status;
+    };
+    const auto state = [&](uint8_t port, uint8_t prop) {
+        int v = -1;
+        for (const auto &h : hub.heard) {
+            if (h.cls == fr::wire::kClsState && h.port == port && h.kind == prop) {
+                v = static_cast<int>(frt::field_u(h.body, 1));
+            }
+        }
+        return v;
+    };
+    const auto lamp_is = [&](const char *want) { return serve(hub, 2000, [&] { return a.so_far(1) == want; }); };
+    const auto shake_is = [&](const char *want) { return serve(hub, 2000, [&] { return a.so_far(0) == want; }); };
+    hub.command(0, fr::cap::Node::kCmdGetState, {});  // as a hub does in its handshake
+    CHECK(serve(hub, 2000, [&] { return state(kShake, fr::cap::Haptic::kPropAccess) == 1 && state(kLamp, fr::cap::Led::kPropAccess) == 0; }));
+    CHECK_EQ(a.so_far(0) + a.so_far(1), "");  // dark and still: it was asked nothing
+
+    // The lamp: weaker, blinking (as little as 10 ms apart), as it was, out.
+    using fr::cap::Haptic;
+    using fr::cap::Led;
+    CHECK_EQ(ask(kLamp, Led::kCmdSet, encoded(fr::cap::LedSetArgs{.on = true, .has_brightness = true, .brightness = 90})), kOk);
+    CHECK_EQ(ask(kLamp, Led::kCmdBlink, encoded(fr::cap::LedBlinkArgs{.on_ms = 10, .off_ms = 10, .count = 2})), kOk);
+    CHECK(lamp_is("lamp 90, lamp 0, lamp 90, lamp 0, lamp 90"));
+    CHECK_EQ(ask(kLamp, Led::kCmdToggle), kOk);
+    CHECK(lamp_is("lamp 90, lamp 0, lamp 90, lamp 0, lamp 90, lamp 0"));
+    a.take(1);
+
+    // The vibration: switched off by the person, then on; each step with its length.
+    const auto pulse = encoded(fr::cap::HapticPulseArgs{.ms = 9000, .level = 40});
+    const auto play = encoded(fr::cap::HapticPlayArgs{.steps = {30, 20, 30}, .level = 100, .repeat = 1});
+    CHECK_EQ(ask(kShake, Haptic::kCmdPulse, pulse), static_cast<int>(fr::Err::unsupported));
+    fr_node_set_access(n, 0, FR_NODE_OPEN);
+    CHECK(serve(hub, 2000, [&] { return state(kShake, Haptic::kPropAccess) == 0; }));
+    CHECK_EQ(ask(kShake, Haptic::kCmdPlay, play), kOk);
+    CHECK(shake_is("shake 100, shake 0, shake 100, shake 0"));
+    {
+        // What is left of a step when it is said: a loop turn may be late.
+        const std::lock_guard lock(a.mu);
+        REQUIRE_EQ(a.lengths.size(), 4u);
+        CHECK(a.lengths[0] > 0 && a.lengths[0] <= 30 && a.lengths[2] > 0 && a.lengths[2] <= 30);
+        CHECK_EQ(a.lengths[1] + a.lengths[3], 0u);
+    }
+    a.take(0);
+
+    // STOP on the device ends either; so does its switch, and the program taking it.
+    CHECK_EQ(ask(kShake, Haptic::kCmdPulse, pulse), kOk);
+    CHECK_EQ(ask(kLamp, Led::kCmdSet, encoded(fr::cap::LedSetArgs{.on = true})), kOk);
+    fr_node_stop_stream(n, 0);
+    fr_node_stop_stream(n, 1);
+    CHECK(shake_is("shake 40, shake 0"));
+    CHECK(lamp_is("lamp 90, lamp 0"));
+    CHECK(serve(hub, 2000, [&] { return state(kLamp, Led::kPropOn) == 0 && state(kShake, Haptic::kPropActive) == 0; }));
+    a.take(0);
+    a.take(1);
+    CHECK_EQ(ask(kShake, Haptic::kCmdPulse, pulse), kOk);
+    CHECK_EQ(ask(kLamp, Led::kCmdSet, encoded(fr::cap::LedSetArgs{.on = true})), kOk);
+    fr_node_set_access(n, 0, FR_NODE_OFF);
+    fr_node_set_access(n, 1, FR_NODE_TAKEN);
+    CHECK(shake_is("shake 40, shake 0"));
+    CHECK(lamp_is("lamp 90, lamp 0"));
+    CHECK_EQ(ask(kLamp, Led::kCmdToggle), static_cast<int>(fr::Err::busy));
+    CHECK(serve(hub, 2000, [&] { return state(kShake, Haptic::kPropAccess) == 1 && state(kLamp, Led::kPropAccess) == 2; }));
+    fr_node_set_access(n, 0, FR_NODE_OPEN);
+    fr_node_set_access(n, 1, FR_NODE_OPEN);
+    serve(hub, 100, [] { return false; });
+    CHECK(a.take(0) == "shake 40, shake 0" && a.take(1) == "lamp 90, lamp 0");  // neither comes back by itself
+
+    // The hub falls silent: nobody could put the lamp out any more.
+    CHECK_EQ(ask(kLamp, Led::kCmdSet, encoded(fr::cap::LedSetArgs{.on = true})), kOk);
+    serve(hub, 100, [] { return false; });
+    CHECK_EQ(a.take(1), "lamp 90");
+    frt::fixture_link().heard_at = -3'600'000'000;
+    frt::fixture_link().hub_live = false;
+    CHECK(lamp_is("lamp 0"));
+    a.take(1);
+    frt::fixture_link() = {};
+    serve(hub, 50, [] { return false; });
+
+    // The node ends while both are on.
+    CHECK_EQ(ask(kShake, Haptic::kCmdPulse, pulse), kOk);
+    CHECK_EQ(ask(kLamp, Led::kCmdSet, encoded(fr::cap::LedSetArgs{.on = true})), kOk);
+    stop(hub, n, FR_NODE_BYE_SLEEP);
+    CHECK_EQ(a.so_far(0), "shake 40, shake 0");
+    CHECK_EQ(a.so_far(1), "lamp 90, lamp 0");
+    fr::audio::engine().set_manual(true);
+}
+
+namespace {
+
+/** A program with a button and a screen: what it was asked to show, and how bright to be. It answers when the test says so. */
+struct Face : App {
+    struct Asked {
+        uint32_t ref;
+        fr_node_show_what what;
+        std::string text, emoji;
+        uint32_t color, for_ms, show_id;
+    };
+
+    explicit Face(uint16_t hub_port) : App(hub_port)
+    {
+        table[0] = instrument(FR_NODE_BUTTON, "button");
+        table[1] = instrument(FR_NODE_SCREEN, "screen", FR_NODE_OFF);
+        table[1].width = 390;
+        table[1].height = 844;
+    }
+    fr_node_config config()
+    {
+        fr_node_config c = App::config();
+        c.ctx = this;
+        c.on_link = [](void *ctx, bool up) { static_cast<Face *>(ctx)->links += up ? 1 : -1; };
+        c.on_log = nullptr;
+        c.instruments = table.data();
+        c.instrument_count = table.size();
+        c.on_show = [](void *ctx, size_t i, const fr_node_show *s) {
+            Face *f = static_cast<Face *>(ctx);
+            const std::lock_guard lock(f->mu);
+            f->asked.push_back({s->ref, s->what, s->text, s->emoji, s->color, s->for_ms, s->show_id});
+            f->at_once = f->at_once && i == 1;
+            if (f->at_once) {
+                fr_node_showed(f->node, i, s->ref, FR_NODE_SHOWED_BUSY);  // from inside the callback
+            }
+        };
+        c.on_brightness = [](void *ctx, size_t, uint8_t level) {
+            Face *f = static_cast<Face *>(ctx);
+            const std::lock_guard lock(f->mu);
+            f->levels.push_back(level);
+        };
+        return c;
+    }
+    size_t shows()
+    {
+        const std::lock_guard lock(mu);
+        return asked.size();
+    }
+
+    std::array<fr_node_instrument, 2> table;
+    std::vector<Asked> asked;
+    std::vector<int> levels;
+    fr_node *node = nullptr;
+    bool at_once = false;
+};
+
+}  // namespace
+
+TEST(embed_node_lends_the_programs_screen)
+{
+    using fr::cap::Display;
+    using fr::cap::DisplayShow;
+    using fr::cap::DisplayShowArgs;
+    using fr::cap::DisplayShowHow;
+    fr::audio::engine().set_manual(false);
+    frt::fixture_link() = {};
+    frt::MiniHub hub(0x0005, 0x00AB, 7);
+    REQUIRE(hub.start());
+    Face a(hub.port());
+    fr_node_config c = a.config();
+    fr_node *n = fr_node_start(&c);
+    REQUIRE(n != nullptr);
+    a.node = n;
+    REQUIRE(serve(hub, 3000, [&] { return a.links.load() == 1; }));
+    constexpr uint8_t kScreen = 3;
+    constexpr int kOk = 0, kUnsupported = static_cast<int>(fr::Err::unsupported), kBusy = static_cast<int>(fr::Err::busy),
+                  kInvalid = static_cast<int>(fr::Err::invalid_args);
+    const auto ask = [&](uint8_t cmd, const std::vector<uint8_t> &args = {}) {
+        const size_t from = hub.heard.size();
+        int status = -1;
+        hub.command(kScreen, cmd, args);
+        CHECK(serve(hub, 2000, [&] {
+            for (size_t i = from; i < hub.heard.size(); ++i) {
+                if (hub.heard[i].cls == fr::wire::kClsResult) {
+                    status = hub.heard[i].status;
+                }
+            }
+            return status >= 0;
+        }));
+        return status;
+    };
+    const auto show = [&](const DisplayShowArgs &args) { return ask(Display::kCmdShow, encoded(args)); };
+    const auto newest = [&](uint8_t prop) {
+        std::vector<uint8_t> body{0xFF};  // none yet
+        for (const auto &h : hub.heard) {
+            if (h.cls == fr::wire::kClsState && h.port == kScreen && h.kind == prop) {
+                body = h.body;
+            }
+        }
+        return body;
+    };
+    const auto is = [&](uint8_t prop, int want) {
+        return serve(hub, 2000, [&] {
+            const auto body = newest(prop);
+            return body != std::vector<uint8_t>{0xFF} && static_cast<int>(frt::field_u(body, 1)) == want;
+        });
+    };
+    const auto words = [&] {
+        const auto body = newest(Display::kPropShown);
+        return std::string(fr::cap::decode_display_shown_state(body).value_or("?"));
+    };
+    /** The `showed` events so far, each "ref how". */
+    const auto told = [&] {
+        std::string out;
+        for (const auto &h : hub.heard) {
+            if (h.cls == fr::wire::kClsEvent && h.port == kScreen && h.kind == Display::kEventShowed) {
+                const auto e = fr::cap::decode_display_showed(h.body);
+                out += (out.empty() ? "" : ", ") + (e ? std::to_string(e->ref) + " " + to_name(e->how) : std::string("?"));
+            }
+        }
+        return out;
+    };
+    const auto told_is = [&](const char *want) { return serve(hub, 2000, [&] { return told() == want; }); };
+
+    // Off, as an app's screen starts: the hub knows, and is told no, whatever it sends.
+    hub.command(0, fr::cap::Node::kCmdGetState, {});
+    CHECK(is(Display::kPropAccess, 1));
+    CHECK(is(Display::kPropShowing, 0));
+    CHECK(is(Display::kPropBrightness, 255));
+    CHECK_EQ(words(), "");
+    CHECK_EQ(show({.what = DisplayShow::clock}), kUnsupported);
+    CHECK_EQ(show({.what = DisplayShow::image}), kUnsupported);
+    CHECK_EQ(ask(Display::kCmdSetBrightness, encoded(fr::cap::DisplaySetBrightnessArgs{.level = 9})), kUnsupported);
+    CHECK_EQ(a.shows(), 0u);
+
+    // Switched on: a text comes as it was sent, at once, and how it went when the program knows.
+    fr_node_set_access(n, 1, FR_NODE_OPEN);
+    CHECK(is(Display::kPropAccess, 0));
+    const std::string longest(1000, 'w');
+    CHECK_EQ(show({.what = DisplayShow::text, .text = longest, .color = 0xFFD000, .emoji = "\xF0\x9F\x8D\xB2", .for_ms = 60'000, .ref = 77}), kOk);
+    REQUIRE_EQ(a.shows(), 1u);
+    {
+        const std::lock_guard lock(a.mu);
+        const Face::Asked &s = a.asked[0];
+        CHECK_EQ(s.ref, 77u);
+        CHECK_EQ(static_cast<int>(s.what), static_cast<int>(FR_NODE_SHOW_TEXT));
+        CHECK(s.text == longest && s.emoji == "\xF0\x9F\x8D\xB2");
+        CHECK_EQ(s.color, 0xFFD000u);
+        CHECK_EQ(s.for_ms, 60'000u);
+        CHECK_EQ(s.show_id, 0u);
+    }
+    serve(hub, 60, [] { return false; });
+    CHECK_EQ(told(), "");
+    CHECK(is(Display::kPropShowing, 0));  // nothing is there before the program says so
+    const std::string moons = "\xF0\x9F\x8C\x99";
+    std::string many = "a";
+    for (int i = 0; i < 30; ++i) {
+        many += moons;
+    }
+    fr_node_set_showing(n, 1, FR_NODE_SHOW_TEXT, many.c_str());
+    fr_node_showed(n, 1, 77, FR_NODE_SHOWED_UP);
+    CHECK(told_is("77 up"));
+    CHECK(is(Display::kPropShowing, 1));
+    CHECK_EQ(words(), many.substr(0, 1 + 23 * 4));  // 93 bytes: the 24th would be cut
+    {
+        // The state left before the event did.
+        size_t state = 0, event = 0;
+        for (size_t i = 0; i < hub.heard.size(); ++i) {
+            const auto &h = hub.heard[i];
+            if (h.port == kScreen) {
+                state = h.cls == fr::wire::kClsState && h.kind == Display::kPropShowing ? i : state;
+                event = h.cls == fr::wire::kClsEvent ? i : event;
+            }
+        }
+        CHECK(state < event);
+    }
+
+    // An answer from inside the callback comes after the RESULT; a show nobody waits for has none.
+    {
+        const std::lock_guard lock(a.mu);
+        a.at_once = true;
+    }
+    CHECK_EQ(show({.what = DisplayShow::view, .text = "cam/camera", .show_id = 5, .ref = 78}), kOk);
+    CHECK(told_is("77 up, 78 busy"));
+    CHECK_EQ(show({.what = DisplayShow::clock, .text = "earth-phase"}), kOk);
+    {
+        const std::lock_guard lock(a.mu);
+        a.at_once = false;
+        CHECK_EQ(a.asked.back().text, "earth-phase");
+        CHECK_EQ(a.asked.back().ref, 0u);
+    }
+    fr_node_showed(n, 0, 79, FR_NODE_SHOWED_UP);  // that is the button
+    fr_node_showed(n, 1, 79, static_cast<fr_node_showed_how>(6));
+    fr_node_set_showing(n, 1, static_cast<fr_node_show_what>(7), "drawing");  // the program draws nothing for the hub
+    serve(hub, 60, [] { return false; });
+    CHECK_EQ(told(), "77 up, 78 busy");
+    CHECK(is(Display::kPropShowing, 1));
+
+    // What does not say what to show; the widget's 0 does.
+    const size_t before = a.shows();
+    for (const DisplayShow what : {DisplayShow::text, DisplayShow::image, DisplayShow::video, DisplayShow::sound, DisplayShow::view,
+                                   DisplayShow::page, DisplayShow::drawing, static_cast<DisplayShow>(9)}) {
+        CHECK_EQ(show({.what = what}), kInvalid);
+    }
+    CHECK_EQ(show({.what = DisplayShow::image, .text = "sea.jpg"}), kInvalid);
+    CHECK_EQ(a.shows(), before);
+    CHECK_EQ(show({.what = DisplayShow::text, .emoji = "\xF0\x9F\x8D\xB2"}), kOk);
+    CHECK_EQ(show({.what = DisplayShow::page, .text = "http://lab.local/"}), kOk);
+    CHECK_EQ(show({.what = DisplayShow::page, .text = "plan", .show_id = 6}), kOk);
+    CHECK_EQ(show({.what = DisplayShow::widget, .show_id = 12, .ref = 80}), kOk);
+    CHECK_EQ(show({.what = DisplayShow::widget}), kOk);
+    CHECK_EQ(a.shows(), before + 5);
+
+    // How bright: each time, and never quite dark. None of the drawing commands.
+    for (const uint8_t level : {255, 40, 0}) {
+        CHECK_EQ(ask(Display::kCmdSetBrightness, encoded(fr::cap::DisplaySetBrightnessArgs{.level = level})), kOk);
+    }
+    {
+        const std::lock_guard lock(a.mu);
+        CHECK(a.levels == (std::vector<int>{255, 40, 1}));
+    }
+    CHECK(is(Display::kPropBrightness, 1));
+    CHECK_EQ(ask(Display::kCmdClear, encoded(fr::cap::DisplayClearArgs{})), kUnsupported);
+    CHECK_EQ(ask(Display::kCmdText, encoded(fr::cap::DisplayTextArgs{.text = "x"})), kUnsupported);
+    CHECK_EQ(ask(Display::kCmdRefresh, encoded(fr::cap::DisplayRefreshArgs{})), kUnsupported);
+
+    // The program needs its screen: the hub hears so with the next `show`, and what was there is the program's to end.
+    fr_node_set_access(n, 1, FR_NODE_TAKEN);
+    fr_node_set_showing(n, 1, FR_NODE_SHOW_CLOCK, nullptr);
+    CHECK_EQ(show({.what = DisplayShow::text, .text = "Dinner"}), kBusy);
+    CHECK(is(Display::kPropAccess, 2));
+    CHECK(is(Display::kPropShowing, 0));
+    CHECK_EQ(words(), "");
+    CHECK_EQ(a.shows(), before + 5);
+    fr_node_set_access(n, 1, FR_NODE_OPEN);
+    CHECK(is(Display::kPropAccess, 0));
+    fr_node_set_showing(n, 1, FR_NODE_SHOW_WIDGET, "How was it?");
+    CHECK(is(Display::kPropShowing, 8));
+    CHECK_EQ(words(), "How was it?");
+    fr_node_stop_stream(n, 1);  // nothing streams: it stays
+
+    // A node that starts again inside the same program: what the page has up is still there, and an answer to somebody of
+    // the boot before is nobody's.
+    hub.command(0, fr::cap::Node::kCmdReboot, {});
+    CHECK(serve(hub, 3000, [&] { return a.links.load() == 0; }));
+    CHECK(serve(hub, 5000, [&] { return a.links.load() == 1; }));
+    hub.heard.clear();
+    hub.command(0, fr::cap::Node::kCmdGetState, {});
+    CHECK(is(Display::kPropShowing, 8));
+    CHECK_EQ(words(), "How was it?");
+    CHECK(is(Display::kPropBrightness, 1));
+    CHECK_EQ(told(), "");
+    stop(hub, n, FR_NODE_BYE_SLEEP);
+
+    // A program that lists a screen and cannot show anything says so.
+    c.on_show = nullptr;
+    a.table[1].access = FR_NODE_OPEN;
+    n = fr_node_start(&c);
+    REQUIRE(n != nullptr);
+    REQUIRE(serve(hub, 3000, [&] { return a.links.load() == 1; }));
+    CHECK_EQ(show({.what = DisplayShow::clock}), kUnsupported);
+    stop(hub, n, FR_NODE_BYE_SHUTDOWN);
     fr::audio::engine().set_manual(true);
 }

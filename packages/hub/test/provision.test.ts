@@ -780,7 +780,7 @@ describe('several networks and bands (design csi-c1 D4-D6)', () => {
 describe('fr_ident temp dirs (design c3 §8)', () => {
   const ID = { device_id: DEV, addr: 7, net: 41235, alias: 'pad-red-1', alias_rev: 1, epoch_floor: 1, board: 'esp32c6-supermini', profile: 'c6-pad', part_profile: 'fr-4mb-v1', prov_ts: 1 };
   const NET = { ssid: 'LabNet', pass: SECRET, hub_host: 'h.local' };
-  const ctx: JobCtx = { jobId: 'j_test', signal: new AbortController().signal, log: () => undefined, stage: () => undefined, progress: () => undefined };
+  const ctx: JobCtx = { jobId: 'j_test', signal: new AbortController().signal, finish: new AbortController().signal, log: () => undefined, stage: () => undefined, progress: () => undefined };
 
   it('renders under FR_HOME in 0700 dirs and keeps only the image once nvs_gen returns', async () => {
     let csvSeen = false;
@@ -941,7 +941,7 @@ describe.skipIf(!existsSync(REAL_PYTHON))('fr_ident through the installed sideca
     symlinkSync(dirname(dirname(REAL_PYTHON)), join(realHome, 'pytools'));
     process.env.FR_HOME = realHome;
     const seen: string[] = [];
-    const ctx: JobCtx = { jobId: 'j_test', signal: new AbortController().signal, log: (t) => seen.push(t), stage: (s) => seen.push(`stage ${s}`), progress: () => undefined };
+    const ctx: JobCtx = { jobId: 'j_test', signal: new AbortController().signal, finish: new AbortController().signal, log: (t) => seen.push(t), stage: (s) => seen.push(`stage ${s}`), progress: () => undefined };
     try {
       const out = await renderIdent(
         { device_id: DEV, addr: 7, net: 41235, alias: 'pad-red-1', alias_rev: 1, epoch_floor: 3, board: 'esp32c6-supermini', profile: 'c6-pad', part_profile: 'fr-4mb-v1', prov_ts: 1792512000 },

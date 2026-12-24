@@ -1,0 +1,11 @@
+schema: fractonica/part@1
+id: foam-pad
+name: Foam pad (self-adhesive)
+category: misc
+summary: Soft closed-cell foam, adhesive on one or both faces, cut to a disc or a strip; it presses a part into place without passing much vibration on.
+values: ["40 mm disc, 6 mm thick"]
+specs:
+  material: "EVA or polyurethane, closed cell, soft: a thumb squeezes it to about two thirds of its thickness"
+notes:
+  - "Hard foam or rubber presses too hard and passes vibration into the case; open-cell sponge creeps flat within weeks."
+  - "Adhesive on one face only: add a ring of double-sided tape to the other, so the pad holds to both parts."

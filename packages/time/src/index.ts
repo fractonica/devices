@@ -42,11 +42,13 @@ export {
 export {
   type Conversion,
   convert,
+  type HelionReading,
   isCoreError,
   type LadderReading,
   NEXT_MAX,
   type NextReading,
   type NowReading,
+  readHelion,
   readLadder,
   readNext,
   readNow,

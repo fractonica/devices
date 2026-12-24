@@ -372,6 +372,34 @@ export function probeWav(path: string): WavLayout {
   }
 }
 
+/**
+ * How loud a recording is over its length, for drawing it: the loudest sample of each of up to `parts` equal stretches,
+ * 0 at -60 dBFS and below, 100 at full scale. For the 16-bit mono files WavWriter makes; read in pieces.
+ */
+export function levelsOf(path: string, parts: number): number[] {
+  const fd = openSync(path, 'r');
+  try {
+    const { dataOffset, frames, bits, channels, float } = scanWav(fstatSync(fd).size, (at, len) => readAt(fd, at, len));
+    if (bits !== 16 || channels !== 1 || float) {
+      throw new WavError('levelsOf reads 16-bit mono');
+    }
+    const n = Math.min(parts, frames);
+    const at = (i: number) => Math.floor((i * frames) / n);
+    return Array.from({ length: n }, (_, i) => {
+      let peak = 0;
+      for (let from = at(i); from < at(i + 1); from += 1 << 16) {
+        const b = readAt(fd, dataOffset + from * 2, Math.min(1 << 16, at(i + 1) - from) * 2);
+        for (let k = 0; k + 1 < b.length; k += 2) {
+          peak = Math.max(peak, Math.abs(b.readInt16LE(k)));
+        }
+      }
+      return Math.max(0, Math.round((1 + dbfs(peak) / 60) * 100));
+    });
+  } finally {
+    closeSync(fd);
+  }
+}
+
 /** Decodes a WAV file: its chunk headers, then only its data chunk is read. Throws WavError. */
 export function readWav(path: string): WavData {
   const fd = openSync(path, 'r');

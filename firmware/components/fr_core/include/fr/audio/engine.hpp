@@ -135,6 +135,12 @@ public:
     static constexpr uint32_t kWaitMs = 20;
     static constexpr uint32_t kIdleMs = 100;
     static constexpr size_t kWorkersMax = 4;
+    /** fr_stream serves the audio workers and the plain ones. A phone has more of them than a board: its sensors. */
+#if defined(ESP_PLATFORM)
+    static constexpr size_t kStreamsMax = 2 * kWorkersMax;
+#else
+    static constexpr size_t kStreamsMax = 16;
+#endif
 
     /**
      * At a service's init(), core task; false when the table is full. The tasks may already run (the first service's
@@ -185,7 +191,7 @@ private:
     std::array<Worker *, kWorkersMax> workers_{};
     std::atomic<size_t> count_{0};  // workers_[0, count_) are made (add() publishes, the tasks acquire)
     // fr_stream's: the audio workers and the plain ones, in the order they were added (published as workers_).
-    std::array<stream::Worker *, 2 * kWorkersMax> streams_{};
+    std::array<stream::Worker *, kStreamsMax> streams_{};
     std::atomic<size_t> stream_count_{0};
     bool started_ = false;  // fr_audio
     bool stream_started_ = false;

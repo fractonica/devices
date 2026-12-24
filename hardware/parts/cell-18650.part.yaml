@@ -1,0 +1,18 @@
+schema: fractonica/part@1
+id: cell-18650
+name: 18650 Li-ion cell (in a holder)
+category: cell
+summary: Cylindrical lithium-ion cell, 18 mm x 65 mm, 3.0–4.2 V (3.6–3.7 V nominal), 2000–3500 mAh; in a single-cell holder with leads.
+specs:
+  voltage: 3.0–4.2 V (3.6–3.7 V nominal)
+  capacity: 2000–3500 mAh (printed on the wrapper; fakes print more)
+  continuous_current: "5–10 A for most cells (read your cell's datasheet)"
+inferred: [continuous_current]
+pins:
+  - { name: +, desc: "the button end" }
+  - { name: −, desc: "the flat end" }
+notes:
+  - "Use a cell without its own protection board on a protected TP4056 module (the module protects it), or a protected cell: either works."
+  - "Check the holder's polarity marks before inserting: a reversed cell on a TP4056 destroys it."
+  - "Never short the leads: a cell delivers tens of amps into a short and the leads glow."
+  - "A torn wrapper exposes the can, which is the − terminal all the way to the top rim: re-wrap it."

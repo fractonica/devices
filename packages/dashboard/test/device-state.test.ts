@@ -123,8 +123,9 @@ describe('controls from catalog fields', () => {
       { property: 'on', command: 'set', field: 'on', fill: [] },
       { property: 'brightness', command: 'set', field: 'brightness', fill: ['on'] },
       { property: 'color', command: 'set', field: 'color', fill: ['on'] },
+      null, // access: the person's, on the device
     ]);
-    expect([...coveredCommands(led.commands, links as PropertyLink[])]).toEqual(['set']);
+    expect([...coveredCommands(led.commands, links.filter((l) => l !== null))]).toEqual(['set']);
     expect(linkArgs(links[1]!, 90, { on: true, brightness: 64 })).toEqual({ brightness: 90, on: true });
     const display = cap('fr.display');
     expect(propertyLink(display, display.commands, display.properties[0]!)).toEqual({ property: 'brightness', command: 'set_brightness', field: 'level', fill: [] });

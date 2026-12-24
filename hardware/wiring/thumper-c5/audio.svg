@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 1000 450" role="img"><title>Thumper's audio chain: the PCM5102A's line out, the HW-715B and the exciter</title><desc>The PCM5102A module's line-out pins ROUT, AGND (the one between ROUT and LROUT) and LROUT, by three twisted wires to the HW-715B's 3-pin input R_IN_L: ROUT to R, AGND to the middle pin, LROUT to L (the square pad). The amplifier's +LOUT and LOUT− to the exciter's red and black leads; +ROUT− stays free, for a second exciter later. Never join a speaker minus to ground or to the other channel's minus. The amplifier's power pads, marked DC 12-24 V, come from the boost at 12 V (the power diagram). Its three pots: volume (音量, the one with the knob), treble (高音), bass (低音). Turn the volume fully down before the first switch-on.</desc>
+<style>
+  .t, .th { font: 14px system-ui, sans-serif; fill: #1d2125; }
+  .ts { font: 12px system-ui, sans-serif; fill: #4a525b; }
+  .box, [class*='c-'] > rect, [class*='c-'] > circle { fill: #fbfaf7; stroke: #8a929b; }
+</style>
+
+<!-- the DAC's line-out pins on its 9-pin edge: ROUT, AGND, LROUT side by side -->
+<g class="c-gray"><rect x="40" y="110" width="180" height="200" rx="8" stroke-width="0.8"/></g>
+<text class="th" x="130" y="270" text-anchor="middle">PCM5102A</text>
+<text class="ts" x="130" y="288" text-anchor="middle">9-pin edge</text>
+<g class="ts"><text x="206" y="164" text-anchor="end">ROUT</text><text x="206" y="204" text-anchor="end">AGND</text><text x="206" y="244" text-anchor="end">LROUT</text></g>
+<g fill="none" stroke="#6b737c" stroke-width="1"><circle cx="220" cy="160" r="5"/><circle cx="220" cy="200" r="5"/><circle cx="220" cy="240" r="5"/></g>
+
+<!-- three twisted wires to the amplifier's input -->
+<g fill="none" stroke-width="2.2"><path stroke="#5B8DEF" d="M225 160 H415"/><path stroke="#9AA4AF" d="M225 200 H415"/><path stroke="#D85A30" d="M225 240 H415"/></g>
+<text class="ts" x="320" y="142" text-anchor="middle">twisted, under 15 cm</text>
+
+<!-- the HW-715B, component side: input on the left edge (R nearest the power pads, L on the square pad), power at
+     the top-left corner, the speaker outputs down the right edge, the pots along the bottom (the back's silkscreen,
+     mirrored) -->
+<g class="c-gray"><rect x="420" y="70" width="320" height="300" rx="8" stroke-width="0.8"/></g>
+<text class="th" x="590" y="190" text-anchor="middle">HW-715B</text>
+<text class="ts" x="590" y="210" text-anchor="middle">class-D, NE5532 tone stage</text>
+<text class="ts" x="590" y="228" text-anchor="middle">power DC 12–24 V</text>
+<g class="ts"><text x="432" y="164">R</text><text x="432" y="204">IN</text><text x="432" y="244">L</text></g>
+<g fill="none" stroke="#6b737c" stroke-width="1"><circle cx="420" cy="160" r="4"/><circle cx="420" cy="200" r="4"/><rect x="416" y="236" width="8" height="8"/></g>
+<text class="ts" x="432" y="270">input R_IN_L</text>
+<!-- power pads at the top-left corner -->
+<g fill="none" stroke="#6b737c" stroke-width="1"><circle cx="470" cy="70" r="5"/><circle cx="510" cy="70" r="5"/></g>
+<g class="ts" text-anchor="middle"><text x="470" y="96">−</text><text x="510" y="96">+</text></g>
+<text class="ts" x="420" y="40">power − and + from the boost at 12 V (power diagram)</text>
+<!-- the pots along the bottom edge -->
+<g fill="none" stroke="#3a4048" stroke-width="1.4"><circle cx="500" cy="330" r="18"/><circle cx="580" cy="330" r="14"/><circle cx="660" cy="330" r="14"/></g>
+<g class="ts" text-anchor="middle"><text x="500" y="394">音量 volume</text><text x="500" y="410">(the knob)</text><text x="580" y="394">高音 treble</text><text x="660" y="394">低音 bass</text></g>
+<!-- the speaker outputs down the right edge -->
+<g class="ts"><text x="726" y="144" text-anchor="end">+ROUT</text><text x="726" y="184" text-anchor="end">ROUT−</text><text x="726" y="224" text-anchor="end">+LOUT</text><text x="726" y="264" text-anchor="end">LOUT−</text></g>
+<g fill="none" stroke="#6b737c" stroke-width="1"><circle cx="740" cy="140" r="5"/><circle cx="740" cy="180" r="5"/><circle cx="740" cy="220" r="5"/><circle cx="740" cy="260" r="5"/></g>
+<text class="ts" x="760" y="134">+ROUT− free</text><text class="ts" x="760" y="152">(a second exciter later)</text>
+
+<!-- the exciter on the left channel -->
+<g fill="none" stroke-width="2.2" stroke-linejoin="round"><path stroke="#D85A30" d="M745 220 H840"/><path stroke="#3a4048" d="M745 260 H840"/></g>
+<g class="c-coral"><circle cx="900" cy="250" r="62" stroke-width="0.8"/></g>
+<text class="t" x="900" y="238" text-anchor="middle">exciter</text>
+<text class="ts" x="900" y="258" text-anchor="middle">4 Ω 25 W</text>
+<text class="ts" x="900" y="276" text-anchor="middle">50 mm</text>
+<g class="ts"><text x="792" y="212" text-anchor="middle">red</text><text x="792" y="282" text-anchor="middle">black</text></g>
+
+<!-- notes -->
+<rect class="box" x="40" y="340" width="360" height="96" rx="6"/>
+<text class="ts" x="56" y="364">Never join LOUT− to ground or to ROUT−: both are driven.</text>
+<text class="ts" x="56" y="386">音量 (volume) fully down before the first switch-on.</text>
+<text class="ts" x="56" y="408">Stand the exciter on a wooden table to hear it.</text>
+<text class="ts" x="56" y="430">Feed only 12–24 V to the power pads.</text>
+</svg>

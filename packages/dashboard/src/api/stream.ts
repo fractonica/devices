@@ -13,12 +13,14 @@
 // - StreamClient shows pictures (mjpg1): one is decoded at a time; one that arrives meanwhile waits, and a newer one
 //   replaces it (counted as skipped here). Nothing queues, so a slow tab shows the newest frame, never a growing
 //   backlog. While nobody sees the page (`awake` false) the newest is kept undecoded until wake().
-// - SoundClient hands over sound (pcm1), every block of it.
-// Only @fractonica/sdk/wire (types, APP_PROTOCOL_V), /camera and /audio (the blocks' parsers) are imported: none pulls
-// in the SDK's connection code or Zod.
+// - BlockClient hands over every block there is, in order: SoundClient's are sound (pcm1), SampleClient's a sensor's
+//   samples (smp1).
+// Only @fractonica/sdk/wire (types, APP_PROTOCOL_V), /camera, /audio and /samples (the blocks' parsers) are imported:
+// none pulls in the SDK's connection code or Zod.
 
 import { parsePcmBlock, type PcmBlock } from '@fractonica/sdk/audio';
 import { type JpegBlock, parseJpegBlock } from '@fractonica/sdk/camera';
+import { parseSampleBlock, type SampleBlock } from '@fractonica/sdk/samples';
 import { APP_PROTOCOL_V, APP_STREAM_PATH, type StreamEndedFrame, type StreamHelloFrame, type StreamInfo, type StreamWaitReason } from '@fractonica/sdk/wire';
 
 import { BACKOFF_MS, type Timers } from './ws.ts';
@@ -96,6 +98,10 @@ export interface StreamClientOptions<D> extends StreamTarget {
 
 export interface SoundClientOptions extends StreamTarget {
   onSound: (block: PcmBlock) => void;
+}
+
+export interface SampleClientOptions extends StreamTarget {
+  onSamples: (block: SampleBlock) => void;
 }
 
 /** `ws(s)://<host>/app/stream` for the page's location. */
@@ -370,24 +376,24 @@ export class StreamClient<D> {
   }
 }
 
-/** Sound: every block of it, in order. */
-export class SoundClient {
+/** Every block of a stream, in order. */
+class BlockClient<B> {
   readonly #link: StreamLink;
-  /** Messages that were not pcm1. */
+  /** Messages that were no such block. */
   bad = 0;
 
-  constructor(o: SoundClientOptions) {
+  constructor(o: StreamTarget, parse: (bytes: Uint8Array) => B, take: (block: B) => void) {
     this.#link = new StreamLink({
       ...o,
       onBytes: (bytes) => {
-        let block: PcmBlock;
+        let block: B;
         try {
-          block = parsePcmBlock(bytes);
+          block = parse(bytes);
         } catch {
           this.bad++;
           return;
         }
-        o.onSound(block);
+        take(block);
       },
     });
   }
@@ -403,5 +409,19 @@ export class SoundClient {
 
   stop(): void {
     this.#link.stop();
+  }
+}
+
+/** A microphone's sound. */
+export class SoundClient extends BlockClient<PcmBlock> {
+  constructor(o: SoundClientOptions) {
+    super(o, parsePcmBlock, o.onSound);
+  }
+}
+
+/** A sensor's samples. */
+export class SampleClient extends BlockClient<SampleBlock> {
+  constructor(o: SampleClientOptions) {
+    super(o, parseSampleBlock, o.onSamples);
   }
 }

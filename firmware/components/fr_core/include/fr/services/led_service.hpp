@@ -19,6 +19,9 @@ namespace fr {
  * blink ends after `count` on/off cycles (never when count is 0), on stop, set or toggle; it then
  * restores the steady state and emits effect_done. A new blink replaces a running one without an
  * effect_done for the old one, so a caller waiting for effect_done sees exactly one.
+ *
+ * A lent light (1.1, hal::LightOutput::lent): while its access() is not open, set, toggle and blink answer UNSUPPORTED
+ * (off) or BUSY (taken); when it stops being open it goes out, as put_out(), and is not lit again by itself.
  */
 class LedService final : public cap::Led
 {
@@ -36,7 +39,15 @@ public:
     bool on() const override { return steady_.on; }
     uint8_t brightness() const override { return steady_.brightness; }
     uint32_t color() const override { return steady_.color; }
+    cap::LedAccess access() const override { return access_; }
     cap::LedTraits traits() const override;
+
+    /** The output's access() changed. Core task. */
+    void access_changed();
+    /** Out now, a blink ended: what `set {on: false}` does, whatever access() says. Core task. */
+    void put_out();
+    /** It shines or blinks. */
+    bool lit() const { return steady_.on || blinking_; }
 
 private:
     struct Steady {
@@ -45,6 +56,10 @@ private:
         uint32_t color = 0xFFFFFF;
     };
 
+    /** UNSUPPORTED or BUSY while a lent light may not be used. */
+    Status may_use() const;
+    /** `steady_` was changed: a blink ends, the light shows it, and what differs from `before` is reported. */
+    Status show_change(const Steady &before);
     void on_phase();
     /** Ends a running blink; the caller writes the next level. Returns whether one was running. */
     bool end_blink();
@@ -55,6 +70,7 @@ private:
     hal::LightOutput &out_;
     uint8_t max_brightness_;
     hal::LightFeatures features_;
+    cap::LedAccess access_ = cap::LedAccess::open;
     Timer *timer_ = nullptr;
     Steady steady_;
 

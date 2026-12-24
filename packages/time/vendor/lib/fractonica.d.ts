@@ -88,6 +88,62 @@ export type Quantity = (typeof Quantity)[keyof typeof Quantity];
 export declare const PathOp: { readonly MOVE: 0; readonly LINE: 1; readonly CUBIC: 2; readonly DOT: 3 };
 export type PathOp = (typeof PathOp)[keyof typeof PathOp];
 
+/** frc_bounce_t: how a raw amplitude came back onto the wave (SPEC 17.2). */
+export declare const Bounce: { readonly NONE: 0; readonly CREST: 1; readonly TROUGH: 2; readonly TOUCH: 3 };
+export type Bounce = (typeof Bounce)[keyof typeof Bounce];
+
+/** frc_shadow_kind_t: the Moon's shadow on the Earth (SPEC 19). */
+export declare const ShadowKind: { readonly NONE: 0; readonly PARTIAL: 1; readonly ANNULAR: 2; readonly TOTAL: 3 };
+export type ShadowKind = (typeof ShadowKind)[keyof typeof ShadowKind];
+
+/** frc_ink_t: what a raster pixel shows. Below 0x20 surface flags (0 is space), from 0x20 one mark each. */
+export declare const Ink: {
+  readonly SPACE: 0x00;
+  readonly EARTH: 0x01;
+  readonly LAND: 0x02;
+  readonly NIGHT: 0x04;
+  readonly PENUMBRA: 0x08;
+  readonly UMBRA: 0x10;
+  readonly LIMB: 0x20;
+  readonly TERMINATOR: 0x21;
+  readonly EQUATOR: 0x22;
+  readonly TROPIC: 0x23;
+  readonly POLAR: 0x24;
+  readonly AXIS: 0x25;
+  readonly POLE: 0x26;
+  readonly SUBSOLAR: 0x27;
+  readonly ANCHOR: 0x28;
+  readonly ANCHOR_FAR: 0x29;
+  readonly MIRROR: 0x2a;
+  readonly FRAME: 0x30;
+  readonly GRID: 0x31;
+  readonly CELL: 0x32;
+  readonly PATH: 0x33;
+  readonly TICK: 0x34;
+  readonly LONG_TICK: 0x35;
+  readonly ARROW: 0x36;
+  readonly START: 0x37;
+};
+export type Ink = (typeof Ink)[keyof typeof Ink];
+
+/** FRC_DRAW_*: what a raster of the Earth draws (EarthStyle.draw, flags). */
+export declare const Draw: {
+  readonly LAND: 0x1;
+  readonly NIGHT: 0x2;
+  readonly GRID: 0x4;
+  readonly TERMINATOR: 0x8;
+  readonly SHADOW: 0x10;
+  readonly SUBSOLAR: 0x20;
+  readonly ANCHOR: 0x40;
+  readonly AXIS: 0x80;
+  readonly LIMB: 0x100;
+  readonly ALL: 0x1ff;
+};
+
+/** FRC_MIRROR_*: how the mirror pair folds the Earth (EarthStyle.mirror). */
+export declare const Mirror: { readonly VIEW: 0; readonly AXIS: 1 };
+export type Mirror = (typeof Mirror)[keyof typeof Mirror];
+
 /** frc_civil_form_t: the Earth wordings of formatCivilText. */
 export declare const CivilForm: {
   readonly DATE_TIME: 0;
@@ -184,6 +240,73 @@ export interface Glyph {
   readonly strokes: number;
   /** Balanced ternary, `strokes` of them, trits[0] least significant (drawn at the top). */
   readonly trits: readonly number[];
+}
+
+/** frc_wave_t: a wave digit (SPEC 17.1). As an argument, sigma may also be 0 at ±M. */
+export interface Wave {
+  /** amplitude, -M .. +M */
+  readonly x: number;
+  /** +1 rising (no dot), -1 falling (the dot); +1 at -M and +M */
+  readonly sigma: number;
+}
+
+/** frc_wave_sum_t: W1 ⊕ W2 or W1 ⊖ W2 with its working (SPEC 17.3). */
+export interface WaveSum {
+  readonly out: Wave;
+  /** W2, or ⊖W2 for a difference */
+  readonly addend: Wave;
+  /** y = s (s1 x1 + s2 x2), -2M .. 2M, before R */
+  readonly raw: number;
+  /** s = s1 s2 */
+  readonly rawSigma: number;
+  /** 1 both rising, 2 one of each, 3 both falling */
+  readonly rule: 1 | 2 | 3;
+  readonly bounce: Bounce;
+}
+
+/** frc_wave_interference_t: W1 ⊞ W2 with its working (SPEC 17.4). */
+export interface WaveInterference {
+  /** in one digit: R(sum, sigma) */
+  readonly out: Wave;
+  /** with the carry kept: (sum - carry (2M + 1), sigma) */
+  readonly low: Wave;
+  /** S = x1 + x2 */
+  readonly sum: number;
+  /** v = sigma (M - |x|) of W1 and of W2 */
+  readonly velocities: readonly [number, number];
+  /** V = v1 + v2 */
+  readonly net: number;
+  /** the sign of V; W1's sigma when V = 0 */
+  readonly sigma: number;
+  /** +1 past +M, -1 past -M, else 0 */
+  readonly carry: -1 | 0 | 1;
+  readonly bounce: Bounce;
+}
+
+/** frc_wave_scale_t: W1 ⊗ W2 with its working (SPEC 17.5). */
+export interface WaveScale {
+  /** the digit at `phase` */
+  readonly out: Wave;
+  /** factor × times, exact */
+  readonly product: bigint;
+  /** product mod 4M */
+  readonly phase: number;
+  /** the phase of W1, 0 .. 4M-1 */
+  readonly factor: number;
+  /** the signed phase of W2, -2M < times <= 2M */
+  readonly times: number;
+}
+
+/** frc_wave_pair_t: the beat and the carrier, and what comes back from them (SPEC 17.6). */
+export interface WavePair {
+  /** W1 ⊖ W2 */
+  readonly beat: Wave;
+  /** W1 ⊕ W2 */
+  readonly carrier: Wave;
+  /** W1 is one of these: the digit at half the phase of beat ⊕ carrier, then the one half a wave on */
+  readonly firsts: readonly [Wave, Wave];
+  /** W2 is one of these, from carrier ⊖ beat */
+  readonly seconds: readonly [Wave, Wave];
 }
 
 /** frc_odometer_t: k glyphs side by side, coarsest first. */
@@ -356,6 +479,71 @@ export interface ArcPathTarget {
 }
 
 /** Layout of one C struct as the module reports it. */
+/** frc_octant_t (SPEC 18): value = 15 octal digits of 2^45 υ ticks; slip in the same ticks against the tropical year. */
+export interface Octant {
+  readonly value: bigint;
+  readonly slip: bigint;
+  readonly start: Instant;
+  /** null when the catalogue ends first */
+  readonly end: Instant | null;
+  /** 0 for the 1st Octant, which begins at E[0] */
+  readonly index: number;
+}
+
+/** frc_moon_view_t (SPEC 19), fields in camelCase; angles in degrees, the disc's vectors Earth-fixed. */
+export interface MoonView {
+  readonly t: Instant;
+  readonly sunLon: number;
+  readonly sunKm: number;
+  readonly moonLon: number;
+  readonly moonLat: number;
+  readonly moonKm: number;
+  readonly obliquity: number;
+  readonly gmst: number;
+  /** the optical libration: the Earth in the frame */
+  readonly l: number;
+  readonly b: number;
+  readonly col: number;
+  readonly row: number;
+  /** 8 row + col: two octal digits */
+  readonly cell: number;
+  readonly shadow: ShadowKind;
+  readonly waxing: boolean;
+  readonly skyL: number;
+  readonly skyB: number;
+  readonly alt: number;
+  readonly az: number;
+  readonly radius: number;
+  readonly lit: number;
+  readonly subLat: number;
+  readonly subLon: number;
+  readonly sunLat: number;
+  readonly sunLonE: number;
+  readonly right: readonly [number, number, number];
+  readonly up: readonly [number, number, number];
+  readonly toward: readonly [number, number, number];
+  readonly sun: readonly [number, number, number];
+  readonly shadowX: number;
+  readonly shadowY: number;
+  readonly penumbra: number;
+  readonly umbra: number;
+  readonly groundX: number;
+  readonly groundY: number;
+  readonly greatestLat: number;
+  readonly greatestLon: number;
+  readonly gamma: number;
+}
+
+/** frc_earth_style_t; every field may be left out (anchor 0, 0; radius 0 = fit; draw Draw.ALL; mirror VIEW; line 0 = 1 px). */
+export interface EarthStyle {
+  readonly anchorLat?: number;
+  readonly anchorLon?: number;
+  readonly radius?: number;
+  readonly draw?: number;
+  readonly mirror?: Mirror;
+  readonly line?: number;
+}
+
 export interface StructLayout {
   readonly size: number;
   readonly align: number;
@@ -395,6 +583,14 @@ export interface Constants {
   readonly GLYPH_DOT_RADIUS: number;
   readonly GLYPH_DOT_Y: number;
   readonly GREGORIAN_REFORM_MS: bigint;
+  /** SPEC 18: the Octant is the cycle of level 19 (OCTANT_LEVEL) taken 2^45 (OCTANT_BITS) at a time, 15 octal digits. */
+  readonly OCTANT_LEVEL: number;
+  readonly OCTANT_BITS: number;
+  readonly OCTANT_DIGITS: number;
+  /** The mean tropical year of SPEC 18.3 in microseconds. */
+  readonly OCTANT_YEAR_US: bigint;
+  /** SPEC 19.1: 8 cells a side. */
+  readonly FRAME_CELLS: number;
   /** The core's pi, a float32. */
   readonly PI: number;
 }
@@ -477,6 +673,16 @@ export declare class Catalogue {
   intervalAt(t: Instant): Interval;
   /** frc_interval_mean */
   intervalMean(): Interval;
+
+  /* Octant (SPEC 18) */
+  /** frc_octant_at */
+  octantAt(t: Instant): Octant;
+  /** frc_octant_by_index */
+  octantByIndex(index: number): Octant;
+
+  /* the Earth from the Moon (SPEC 19) */
+  /** frc_moon_anchor: the next eclipse's greatest point, at or after t */
+  moonAnchor(t: Instant): { readonly lat: number; readonly lon: number; readonly eclipse: Instant };
 }
 
 /* ------------------------------------------------------------------------- */
@@ -499,6 +705,8 @@ export declare class Fractonica {
   readonly saros141: Catalogue;
   /** The 2010-2028 interval of Saros 141 (the one SPEC's tables use). */
   readonly referenceInterval: Interval;
+  /** The Moon's frame of the Earth (SPEC 19.1): 8 x 8 cells of 2.0625 degrees, |l|, |b| <= 8.25. */
+  readonly frame: { readonly cells: number; readonly half: number; readonly cell: number };
 
   /* time */
   now(): Instant;
@@ -576,6 +784,32 @@ export declare class Fractonica {
   glyphSvgPath(glyph: Glyph, placement?: GlyphPlacement): { readonly stroke: string; readonly fill: string; readonly lineWidth: number };
   /** The same as Path2D objects (browser only). */
   glyphPath2D(glyph: Glyph, placement?: GlyphPlacement): { readonly stroke: Path2D; readonly fill: Path2D | null; readonly lineWidth: number };
+
+  /* wave digits (SPEC 17): `extreme` is M (glyphExtreme, or 12 for the balanced base-5 glyph) */
+  /** frc_wave_phase: 0 .. 4M-1 */
+  wavePhase(extreme: number, w: Wave): number;
+  /** frc_wave_at_phase: any whole phase, taken mod 4M */
+  waveAtPhase(extreme: number, phase: bigint | number): Wave;
+  /** frc_wave_signed_phase: -2M < result <= 2M */
+  waveSignedPhase(extreme: number, phase: bigint | number): number;
+  /** frc_wave_reflect: R(raw, sigma) for raw in -2M .. 2M */
+  waveReflect(extreme: number, raw: number, sigma: number): { readonly out: Wave; readonly bounce: Bounce };
+  /** frc_wave_negate: ⊖W */
+  waveNegate(extreme: number, w: Wave): Wave;
+  /** frc_wave_add: W1 ⊕ W2 */
+  waveAdd(extreme: number, a: Wave, b: Wave): WaveSum;
+  /** frc_wave_subtract: W1 ⊖ W2 */
+  waveSubtract(extreme: number, a: Wave, b: Wave): WaveSum;
+  /** frc_wave_interfere: W1 ⊞ W2 */
+  waveInterfere(extreme: number, a: Wave, b: Wave): WaveInterference;
+  /** frc_wave_scale: W1 ⊗ W2 */
+  waveScale(extreme: number, a: Wave, b: Wave): WaveScale;
+  /** frc_wave_pair: beat and carrier */
+  wavePair(extreme: number, a: Wave, b: Wave): WavePair;
+  /** frc_format_wave: "9", "9̇", "−9̇" */
+  formatWave(extreme: number, w: Wave): string;
+  /** frc_parse_wave; throws FRC_ERR_PARSE (also for "") or FRC_ERR_RANGE */
+  parseWave(extreme: number, text: string): { readonly wave: Wave; readonly dotDropped: boolean };
 
   /* Pentads and notation */
   /** frc_format_pentad */
@@ -694,6 +928,32 @@ export declare class Fractonica {
   sin(radians: number): number;
   /** frc_cos */
   cos(radians: number): number;
+
+  /* Octant digits (SPEC 18.2) */
+  /** frc_octant_digit: k = 1 the eighth of the year .. 15 the υ */
+  octantDigit(value: Int64Like, k: number): number;
+  /** frc_format_octal: "302 421 515 004 700" */
+  formatOctal(value: Int64Like, digits?: number, grouped?: boolean): string;
+
+  /* the Earth from the Moon (SPEC 19) */
+  /** frc_moon_view: from the site (selenographic degrees, east positive; 0, 0 Sinus Medii) */
+  moonView(t: Instant, siteLat?: number, siteLon?: number): MoonView;
+  /** frc_moon_libration */
+  moonLibration(t: Instant): { readonly l: number; readonly b: number };
+  /** frc_moon_cell */
+  moonCell(l: number, b: number): { readonly cell: number; readonly col: number; readonly row: number };
+  /** frc_moon_path: [l0, b0, l1, b1, ...], n + 1 points, n up to 2047 */
+  moonPath(from: Instant, to: Instant, n: number): Float32Array;
+  /** frc_moon_project */
+  moonProject(view: MoonView, lat: number, lon: number): { readonly x: number; readonly y: number; readonly z: number };
+  /** frc_moon_unproject: null off the disc */
+  moonUnproject(view: MoonView, x: number, y: number): { readonly lat: number; readonly lon: number } | null;
+  /** frc_raster_earth: width x height inks (Ink), row by row */
+  rasterEarth(view: MoonView, style: EarthStyle | null, width: number, height: number): Uint8Array;
+  /** frc_raster_mirror */
+  rasterMirror(view: MoonView, style: EarthStyle | null, width: number, height: number): Uint8Array;
+  /** frc_raster_frame: lb from moonPath, or null for no path */
+  rasterFrame(view: MoonView, lb: Float32Array | readonly number[] | null, tick: number, longTick: number, style: EarthStyle | null, width: number, height: number): Uint8Array;
   /** Trace the part of `arc` between fractions `from` and `to` onto a canvas path. */
   traceArc(path: ArcPathTarget, arc: Arc, from?: number, to?: number, move?: boolean): void;
   /** The same piece as SVG path data. */

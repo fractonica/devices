@@ -1,18 +1,21 @@
-// The hub's small instrument (HARDWARE-REVIEW §4 "Screens" 1; DESIGN.md §5): the site's NOW instrument at the phone
-// reference size, focused on the Helion, without the Sun's ring (sol is the clock's, design README "Hub" 5) and
-// without the limb. Every arc is the core's (frc.arcChild, frc.arcPoint, frc.arcSvgPath) and every count and phase
-// is read from it (cat.cycleAt, cat.nextThreshold): this module only decides which arcs exist and which of them are
-// lit, as the site's app/drawing/arcs.js, app/instrument/geometry.js and app/instrument/reading.js do, and writes SVG
-// path data. The centre glyph is the balanced quinary glyph (48 states) that replaced the core's pair of ternary
-// glyphs: its state and outline come from the TEMPORARY SHIM in @fractonica/time (shim-quinary-glyph.ts: quinaryAt
-// from the core's phase, quinaryOutline), as the site's app/drawing/glyphs.js draws it, until the core has them. No
-// React here, so it is tested in node.
+// The hub's face of the clock: the iOS app's NOW (the owner, 2026-12-24), so that the hub's page, a browser that is a
+// device and a phone's screen show one clock. Above, the running Helion's name and what it means, between the two discs of
+// the mirrored Earth; under it the Helion's ring with the Earth as the Moon sees it in its middle. No counter rings, no
+// words on the bezel and no glyph: the app gave them up for the Earth.
 //
-// Coordinates: SVG user units with the centre at (0, 0), y down, 0 rad at 3 o'clock, clockwise. The component draws
-// it in a viewBox, so the whole instrument scales with its box (marks and type with it, as the site's markScale).
+// Every arc is the core's (frc.arcChild, frc.arcPoint, frc.arcSvgPath) and every count and phase is read from it
+// (cat.cycleAt, cat.nextThreshold): this module only decides which arcs exist and which of them are lit, as the site's
+// app/drawing/arcs.js and app/instrument/reading.js do, and writes SVG path data. createFace() puts it together as a flat
+// list of marks, which the dashboard (pages/hub/instrument.tsx) and the device page (packages/device-page clock.ts) turn
+// into their elements. The Earth's pixels are hub-earth.ts. No DOM here, so it is tested in node.
+//
+// Coordinates: SVG user units with the ring's centre at (0, 0), y down, 0 rad at 3 o'clock, clockwise. All of it is drawn
+// in one viewBox, so it scales with its box (marks and type with it, as the site's markScale).
 
 import type { Core } from '@fractonica/time/browser';
-import { isoLocal, LevelKind, Quarter, QUINARY_BOUNDS, QUINARY_BOX_CENTRE, quinaryAt, quinaryOutline, Unit } from '@fractonica/time/browser';
+import { type HelionReading, Quarter, readHelion, Unit } from '@fractonica/time/browser';
+
+import type { Theme } from '../design/tokens.js';
 
 type Frc = Core['frc'];
 type Cycle = ReturnType<Core['cat']['cycleAt']>;
@@ -26,27 +29,26 @@ export interface Arc {
   readonly sweep: number;
 }
 
-/** The first counter ring sits at this multiple of the hero radius; the inner bezel at BEZEL (DESIGN.md §5). */
-export const FIRST_RING = 1.37;
+/** The inner bezel sits at this multiple of the hero radius (DESIGN.md §5). */
 export const BEZEL = 0.71;
-/** The nested arcs may reach this multiple of the hero radius (clear of the first counter ring). */
-const NEST_REACH = 1.335;
 /** Stop nesting when an arc's radius would fall under this (design ruling 9). */
 export const MIN_ARC_RADIUS = 3;
-/** α β γ δ are majors: their rings are closer together (gapMajor). */
-const LAST_MAJOR = 3;
+/** The phone reference (DESIGN.md §7): hero R 102, two nested levels, bezel ticks. */
+export const REFERENCE = Object.freeze({ R: 102, depth: 2, longTick: 4.6, shortTick: 2.4, thresholdTick: 6 });
 
-/** The phone reference (DESIGN.md §7): hero R 102, rings +9.5 (majors +6.5), two nested levels, bezel ticks. */
-export const REFERENCE = Object.freeze({ R: 102, gap: 9.5, gapMajor: 6.5, depth: 2, longTick: 4.6, shortTick: 2.4, thresholdTick: 6, wordInset: 12.5 });
+/** The share of the bezel's radius left between the Earth and the threshold ticks (the app's earthClearance). */
+const EARTH_CLEARANCE = 0.06;
+/** A disc of the Earth stands in a square of so many radii (hub-earth.ts EARTH_BOX, the core's own for the mirrored pair). */
+const BOX = 2.24;
+/** The row above the ring: the mirrored pair's radius, and how far the row stands from the ring. */
+const PAIR = 25;
+const TITLE_GAP = 6;
 
 /** The four thresholds in their places on the bezel: end at 12, peak at 3, node at 6, valley at 9 o'clock. */
 export const BEZEL_QUARTERS = Object.freeze([Quarter.END, Quarter.PEAK, Quarter.NODE, Quarter.VALLEY]);
 export const BEZEL_FRACTIONS: Readonly<Record<number, number>> = Object.freeze({ [Quarter.END]: 0, [Quarter.PEAK]: 0.25, [Quarter.NODE]: 0.5, [Quarter.VALLEY]: 0.75 });
 
-/** The centre glyph's box centre sits this many design units below the centre (the cycle's name stands above it). */
-const ODOMETER_DROP = 0.4;
-
-/** The level the hub's instrument shows: the Helion, as the site's NOW opens. */
+/** The level the instrument shows: the Helion, as the site's NOW opens. */
 export function hubFocus(frc: Frc): number {
   return frc.unitLevel(Unit.HELION) ?? 6;
 }
@@ -130,26 +132,30 @@ export function nowPoint(frc: Frc, nest: Nest, path: NestPath | null): { x: numb
 
 // --------------------------------------------------------------------------------------------- geometry
 
-export interface PlacedRing {
-  level: number;
+/** A square of the picture's box, for a picture laid over it: percent of the box's width and height. */
+export interface Square {
+  left: number;
+  top: number;
+  width: number;
+  /** Its radius in the drawing's units, for the width of a line in it. */
   radius: number;
-  major: boolean;
 }
 
-export interface HubGeometry {
+export interface FaceGeometry {
   focus: number;
-  /** The hero radius. */
-  R: number;
-  /** The carrier's radius (R for the Helion) and the inner bezel's. */
+  /** The carrier's radius (the Helion's: the reference's R) and the inner bezel's. */
   carrier: number;
   bezel: number;
   nest: Nest;
-  /** Counter rings of the ancestors, outward: the parent of the focus first, α last. */
-  rings: PlacedRing[];
-  /** The outermost ring's radius. */
+  /** How far the arcs reach. */
   outer: number;
-  /** Half the side of the box that holds everything (rings, planets, their letters). */
-  extent: number;
+  /** The viewBox: x, y, width, height. */
+  box: readonly [number, number, number, number];
+  /** Where the Earth lies in the ring, and the two discs of the mirrored pair beside the name. */
+  earth: Square;
+  pair: readonly [Square, Square];
+  /** The baselines of the name and of what it means, and the room for them. */
+  title: { name: number; meaning: number; width: number };
 }
 
 /** Reach of the nested arcs of `focus` on a carrier of radius 1, per layer (the site's unitReach). */
@@ -171,99 +177,70 @@ function unitReach(frc: Frc, focus: number, depth: number): { outer: number; inn
   return found;
 }
 
-/**
- * Where the instrument's circles are, at the phone reference (R 102) or the R given: the carrier and the bezel that
- * let the focus's arcs fit between them (the Helion's are the design's: carrier R, bezel 0.71 R), the nest built on
- * the carrier, and the ancestors' counter rings laid outward from 1.37 R (no Sun's ring in the hub).
- */
-export function hubGeometry(frc: Frc, focus = hubFocus(frc), R: number = REFERENCE.R): HubGeometry {
-  const k = R / REFERENCE.R;
+/** Where everything is, at the phone reference: the carrier, the bezel that lets the focus's arcs fit, the Earth inside it and the row above. */
+export function faceGeometry(frc: Frc, focus = hubFocus(frc)): FaceGeometry {
+  const R = REFERENCE.R;
   const reach = unitReach(frc, focus, REFERENCE.depth);
   let layers = reach.length;
-  let carrier = R;
-  for (;;) {
-    carrier = Math.min(R, (NEST_REACH * R) / reach[layers - 1]!.outer);
-    if (layers > 1 && reach[layers - 1]!.meanRadius * carrier < MIN_ARC_RADIUS) {
-      layers--;
-    } else {
-      break;
-    }
+  while (layers > 1 && reach[layers - 1]!.meanRadius * R < MIN_ARC_RADIUS) {
+    layers--;
   }
-  const bezel = Math.min(BEZEL * R, carrier * reach[layers - 1]!.inner - REFERENCE.longTick * k);
-  const nest = buildNest(frc, ringCarrier(frc, carrier), focus, layers, 0);
-  const rings: PlacedRing[] = [];
-  let radius = FIRST_RING * R;
-  for (let level = focus - 1; level >= 0; level--) {
-    if (rings.length > 0) {
-      radius += (level + 1 <= LAST_MAJOR + 1 ? REFERENCE.gapMajor : REFERENCE.gap) * k;
-    }
-    rings.push({ level, radius, major: level <= LAST_MAJOR });
-  }
-  const outer = rings.length > 0 ? rings[rings.length - 1]!.radius : FIRST_RING * R;
-  return { focus, R, carrier, bezel, nest, rings, outer, extent: outer + 13 * k };
+  const bezel = Math.min(BEZEL * R, R * reach[0]!.inner - R * 0.03);
+  const outer = R * reach[layers - 1]!.outer;
+  const E = outer + 8; // the halo of the point of now, and a little of its light
+  const disc = PAIR * BOX;
+  const top = -E - TITLE_GAP - disc;
+  const box = [-E, top, 2 * E, E - top] as const;
+  const square = (cx: number, cy: number, radius: number): Square => ({
+    left: (100 * (cx - (radius * BOX) / 2 - box[0])) / box[2],
+    top: (100 * (cy - (radius * BOX) / 2 - box[1])) / box[3],
+    width: (100 * radius * BOX) / box[2],
+    radius,
+  });
+  const row = top + disc / 2;
+  return {
+    focus,
+    carrier: R,
+    bezel,
+    nest: buildNest(frc, ringCarrier(frc, R), focus, layers, 0),
+    outer,
+    box,
+    earth: square(0, 0, bezel * (1 - EARTH_CLEARANCE) - REFERENCE.thresholdTick),
+    pair: [square(-E + disc / 2, row, PAIR), square(E - disc / 2, row, PAIR)],
+    title: { name: row + 4, meaning: row + 18, width: 2 * E - 2 * disc - 4 },
+  };
 }
 
 // ---------------------------------------------------------------------------------------------- reading
 
-export interface AncestorRing {
-  level: number;
-  letter: string;
-  major: boolean;
-  /** How many children the level has (its slots). */
-  slots: number;
-  /** The running child's place in this level's cycle; -1 when nothing is lit. */
-  current: number;
-  /** How far that child has run, 0..1. */
-  slotFraction: number;
-  /** The level's own phase: where its planet is; null for none. */
-  fraction: number | null;
-}
-
-export interface BezelWord {
-  quarter: number;
-  word: string;
-  /** Place on the ring from 12 o'clock, 0..1. */
-  at: number;
-  /** Earth mode only: the local clock time of the threshold, "12:56"; '' in pure mode. */
-  time: string;
-}
-
-export interface HubInstrumentReading {
+export interface FaceReading {
   /** False outside the catalogue: the instrument stays engraved (design ruling 7). */
   lit: boolean;
   focus: number;
   t: bigint;
-  /** Phase of the focused cycle, 0..1: the carrier's lit part and the alidade's angle. */
+  /** The running Helion's name and what it means. */
+  helion: HelionReading | null;
+  /** Phase of the focused cycle, 0..1: the carrier's lit part. */
   fraction: number;
   /** The path to now (per nested layer: the running half-cycle's index inside its parent arc and its progress). */
   steps: { local: number; progress: number }[] | null;
   beads: { count: number; lit: number };
   graduations: { count: number; every: number; lit: number };
-  thresholds: BezelWord[];
   /** The next threshold's quarter, or -1. */
   next: number;
-  /** The focus's quinary glyph state, 0..47 (the TEMPORARY SHIM's quinaryAt, from the core's phase), or null. */
-  glyph: number | null;
-  /** The focused cycle's own name in the reading style, "34η". */
-  name: string;
-  ancestors: AncestorRing[];
+  /** The start of the running Flavon: the Earth is drawn as it stands then, once a Flavon. */
+  flavon: bigint | null;
   /** Instants at which something above next changes state. */
   changes: bigint[];
   /** The instrument in words for assistive technology: core notation only, nothing Earth (design ruling 11). */
   label: string;
 }
 
-/** The local clock time "HH:MM" of an instant (Earth mode only: the bezel words). */
-export function clockMinute(core: Core, t: bigint): string {
-  const m = /T(\d{2}:\d{2})/.exec(isoLocal(core, t));
-  return m ? m[1]! : '';
-}
-
 /**
- * Everything the instrument shows at `t`, asked of the core (the site's readInstrument, without the Sun): plain data,
- * so one object describes one frame and a test can check it without drawing.
+ * Everything the face shows at `t`, asked of the core: plain data, so one object describes one frame and a test can check
+ * it without drawing.
  */
-export function readHubInstrument(core: Core, t: bigint, focus: number, depth: number, opts: { earth?: boolean } = {}): HubInstrumentReading {
+export function readFace(core: Core, t: bigint, focus: number, depth: number): FaceReading {
   const { frc, cat } = core;
   const lit = cat.contains(t);
   const cache = new Map<number, Cycle>();
@@ -277,67 +254,47 @@ export function readHubInstrument(core: Core, t: bigint, focus: number, depth: n
   };
   const unit = frc.unitOfLevel(focus);
   const word = unit === null ? frc.formatLevelWord(focus) : frc.formatUnitName(unit);
-  const reading: HubInstrumentReading = {
+  const reading: FaceReading = {
     lit,
     focus,
     t,
+    helion: null,
     fraction: 0,
     steps: null,
     beads: { count: frc.factor(focus), lit: -1 },
     graduations: { count: frc.factor(focus) * frc.factor(focus + 1), every: frc.factor(focus + 1), lit: -1 },
-    thresholds: BEZEL_QUARTERS.map((quarter) => ({ quarter, word: frc.formatQuarter(quarter), at: BEZEL_FRACTIONS[quarter]!, time: '' })),
     next: -1,
-    glyph: null,
-    name: '',
-    ancestors: [],
+    flavon: null,
     changes: [],
     label: `The present, ${word}: nothing lit, outside the catalogue.`,
   };
-  for (let level = focus - 1; level >= 0; level--) {
-    const child = lit ? cycle(level + 1) : null;
-    reading.ancestors.push({
-      level,
-      letter: frc.formatLevelName(level),
-      major: frc.levelKind(level) === LevelKind.MAJOR,
-      slots: frc.factor(level),
-      current: child ? child.local : -1,
-      slotFraction: child ? child.fraction : 0,
-      fraction: lit ? cycle(level).fraction : null,
-    });
-  }
   if (!lit) {
     return reading;
   }
   const own = cycle(focus);
+  reading.helion = readHelion(core, t);
   reading.fraction = own.fraction;
   reading.steps = ringSteps(core, t, focus, depth, cycle);
   reading.beads.lit = cycle(focus + 1).local;
   reading.graduations.lit = Number(cycle(focus + 2).cycle - own.cycle * BigInt(frc.factor(focus) * frc.factor(focus + 1)));
   const threshold = cat.nextThreshold(t, focus);
   reading.next = threshold.name;
-  const glyph = quinaryAt(cat, focus, own);
-  reading.glyph = glyph.state;
-  reading.name = frc.formatCycleName(focus, own.cycle, true);
-  for (const at of [glyph.nextChange, threshold.time, cycle(focus + 1).end, cycle(focus + 2).end]) {
+  const flavon = cycle(frc.unitLevel(Unit.FLAVON) ?? focus + 3);
+  reading.flavon = flavon.start;
+  for (const at of [own.end, threshold.time, cycle(focus + 1).end, cycle(focus + 2).end, flavon.end]) {
     if (at !== null && at > t) {
       reading.changes.push(at);
     }
   }
-  if (opts.earth) {
-    const points = cat.cyclePoints(focus, own.cycle); // start, peak, node, valley, end
-    const at: Record<number, bigint | null | undefined> = { [Quarter.PEAK]: points[1], [Quarter.NODE]: points[2], [Quarter.VALLEY]: points[3], [Quarter.END]: points[4] };
-    for (const item of reading.thresholds) {
-      const when = at[item.quarter];
-      if (when !== null && when !== undefined) {
-        item.time = clockMinute(core, when);
-      }
-    }
-  }
   const parts = [`The present, ${word} ${frc.formatCycleName(focus, own.cycle)}`];
+  if (reading.helion) {
+    parts.push(reading.helion.meaning ? `${reading.helion.name}, ${reading.helion.meaning}` : reading.helion.name);
+  }
   if (threshold.time !== null) {
     parts.push(`${frc.formatQuarter(threshold.name)} in ${frc.formatSpan(cat.spanBetween(t, threshold.time), 2)}`);
   }
   parts.push(`${reading.beads.lit + 1} of ${reading.beads.count} ${frc.formatLevelName(focus + 1)} cycles begun`);
+  parts.push('In the middle the Earth as the Moon sees it');
   reading.label = `${parts.join('. ')}.`;
   return reading;
 }
@@ -428,51 +385,6 @@ export function carrierInk(frc: Frc, carrier: Arc, fraction: number): { elapsed:
   return { elapsed: f > 0 ? frc.arcSvgPath(carrier, 0, f) : '', toCome: f < 1 ? frc.arcSvgPath(carrier, f, 1) : '' };
 }
 
-export interface RingInk {
-  level: number;
-  major: boolean;
-  rest: string;
-  done: string;
-  lit: string;
-  planet: { x: number; y: number; r: number } | null;
-  letter: { x: number; y: number; text: string } | null;
-}
-
-/** A counter ring: its slots (3.2 units of gap between them, from 12 o'clock), the planet at the level's phase, its letter further along. */
-export function counterRingInk(frc: Frc, ring: AncestorRing, radius: number, k = 1): RingInk {
-  const carrier = ringCarrier(frc, radius);
-  const turn = 2 * frc.constants.PI * radius;
-  const gap = (3.2 * k) / turn;
-  const ink: RingInk = { level: ring.level, major: ring.major, rest: '', done: '', lit: '', planet: null, letter: null };
-  for (let j = 0; j < ring.slots; j++) {
-    const from = j / ring.slots + gap / 2;
-    const to = (j + 1) / ring.slots - gap / 2;
-    if (to <= from) {
-      continue;
-    }
-    if (j < ring.current) {
-      ink.done += frc.arcSvgPath(carrier, from, to);
-    } else if (j > ring.current || ring.current < 0) {
-      ink.rest += frc.arcSvgPath(carrier, from, to);
-    } else {
-      const split = from + (to - from) * Math.min(1, Math.max(0, ring.slotFraction));
-      if (split > from) {
-        ink.lit += frc.arcSvgPath(carrier, from, split);
-      }
-      if (split < to) {
-        ink.rest += frc.arcSvgPath(carrier, split, to);
-      }
-    }
-  }
-  if (ring.fraction !== null && ring.current >= 0) {
-    const at = frc.arcPoint(carrier, ring.fraction);
-    ink.planet = { x: at.x, y: at.y, r: (ring.major ? 1.6 : 1.9) * k };
-    const further = frc.arcPoint(carrier, ring.fraction + (9.5 * k) / turn);
-    ink.letter = { x: further.x, y: further.y, text: ring.letter };
-  }
-  return ink;
-}
-
 /** The bezel's graduations, one per grandchild cycle (a long one at each child cycle), lit through `lit`. */
 export function graduationInk(frc: Frc, bezel: number, g: { count: number; every: number; lit: number }, k = 1): { on: string; off: string } {
   const ring = ringCarrier(frc, bezel);
@@ -505,35 +417,125 @@ export function pointAt(frc: Frc, radius: number, fraction: number): { x: number
   return frc.arcPoint(ringCarrier(frc, radius), fraction);
 }
 
-/**
- * The quinary glyph is drawn as tall as the pair of two-stroke ternary glyphs it replaced (their ink, the dot included,
- * from the core's bounds): `u` px per unit of the pair (DESIGN.md §6) becomes `u * quinaryScale(frc)` for the glyph, as
- * the site's glyphs.js does.
- */
-export function quinaryScale(frc: Frc): number {
-  const pair = frc.glyphBounds(2);
-  return (pair.maxY - pair.minY) / frc.constants.GLYPH_UNIT / (QUINARY_BOUNDS.maxY - QUINARY_BOUNDS.minY);
+// ------------------------------------------------------------------------------------------------- marks
+
+/** One mark of the face, back to front: a path or a circle, in a class of the ink it is drawn with. */
+export interface Mark {
+  id: string;
+  cls: string;
+  d?: string;
+  cx?: number;
+  cy?: number;
+  r?: number;
+  /** The line's width; 0: filled, no line. */
+  w: number;
+  o?: number;
+  /** With the lit ink's light around it. */
+  glow?: boolean;
 }
 
-/**
- * The centre glyph: its stroke path and its dot path ('' off the falling branch), as tall as the pair it replaced and
- * centred where it stood (its box centre on (0, drop below the centre), as the site's drawInstrument places it). The
- * outline is the TEMPORARY SHIM's (quinaryOutline), no core glyph call. `u`: the design's px per unit of the pair.
- */
-export function quinaryInk(frc: Frc, state: number, u: number): { stroke: string; fill: string; lineWidth: number } {
-  const glyph = u * quinaryScale(frc);
-  const outline = quinaryOutline(state, { u: glyph, x: 0, y: glyph * ODOMETER_DROP - QUINARY_BOX_CENTRE * glyph });
-  const dot = outline.dot;
-  const fill = dot ? `M${f2(dot.x - dot.r)} ${f2(dot.y)}A${f2(dot.r)} ${f2(dot.r)} 0 1 0 ${f2(dot.x + dot.r)} ${f2(dot.y)}A${f2(dot.r)} ${f2(dot.r)} 0 1 0 ${f2(dot.x - dot.r)} ${f2(dot.y)}Z` : '';
-  return { stroke: outline.stroke, fill, lineWidth: outline.lineWidth };
+/** A line of the row above the ring. */
+export interface TitleLine {
+  text: string;
+  y: number;
+  size: number;
+}
+
+export interface Face {
+  readonly geometry: FaceGeometry;
+  read(t: bigint): FaceReading;
+  marks(reading: FaceReading, theme: Theme): Mark[];
+  title(reading: FaceReading): { name: TitleLine; meaning: TitleLine } | null;
+  /** When it is to be drawn again; null: never, by itself. */
+  next(reading: FaceReading): bigint | null;
+}
+
+/** The face of the clock on `core`: one for each place that draws it, since it keeps the arcs that are done. */
+export function createFace(core: Core): Face {
+  const { frc } = core;
+  const g = faceGeometry(frc);
+  let settled = { key: '', ink: nestInk(frc, g.nest, null, 'settled') };
+  return {
+    geometry: g,
+    read: (t) => readFace(core, t, g.focus, g.nest.layers.length),
+    next: (reading) => nextDraw(core, g, reading),
+    title(reading) {
+      const h = reading.helion;
+      if (!h) {
+        return null;
+      }
+      // the longest names and meanings are set smaller, by their letters: the row is as wide as the app's
+      const fit = (text: string, size: number, em: number) => Math.min(size, g.title.width / (text.length * em));
+      const meaning = (h.meaning ?? '').toUpperCase();
+      return {
+        name: { text: h.name, y: g.title.name, size: fit(h.name, 27, 0.6) },
+        meaning: { text: meaning, y: g.title.meaning, size: fit(meaning, 7.6, 1.02) },
+      };
+    },
+    marks(r, { line, alpha }) {
+      const path = r.lit && r.steps ? nestPath(g.nest, r.steps) : null;
+      const key = settledKey(path);
+      if (key !== settled.key) {
+        settled = { key, ink: nestInk(frc, g.nest, path, 'settled') };
+      }
+      const out: Mark[] = [];
+      const stroke = (id: string, cls: string, d: string, w: number, o?: number, glow?: boolean) => {
+        if (d) {
+          out.push({ id, cls, d, w, ...(o === undefined ? {} : { o }), ...(glow ? { glow } : {}) });
+        }
+      };
+      // the carrier: the Helion itself
+      const carrier = carrierInk(frc, ringCarrier(frc, g.carrier), r.lit ? r.fraction : 0);
+      stroke('carrier', 'etch2', carrier.toCome, line.engrave);
+      stroke('carrier-lit', 'lumen-dim', carrier.elapsed, line.carrierLit);
+      // the nested arcs, deepest first: [width, elapsed, its opacity, to come, its width] (DESIGN.md §5)
+      const current = nestInk(frc, g.nest, path, 'current');
+      const styles = [
+        { w: line.heroPhone, lit: 'lumen', a: 1, rest: 'etch3', rw: line.tick },
+        { w: line.engrave, lit: 'lumen-mid', a: alpha.grand, rest: 'etch2', rw: line.engrave },
+      ];
+      for (let d = settled.ink.length - 1; d >= 0; d--) {
+        const s = styles[Math.min(d, styles.length - 1)]!;
+        const k = settled.ink[d]!;
+        stroke(`rest-${d}`, s.rest, k.toCome, s.rw);
+        stroke(`done-${d}`, s.lit, k.elapsed, s.w, s.a, d === 0 && r.lit);
+        stroke(`near-${d}`, d === 1 ? 'lumen' : s.lit, k.near, s.w, Math.min(1, s.a + 0.25));
+        stroke(`now-${d}`, 'lumen', current[d]?.current ?? '', d === 0 ? s.w : s.w * 1.2, undefined, r.lit);
+      }
+      // beads: one per child cycle, bone through the running one
+      for (let j = 0; j < r.beads.count; j++) {
+        const at = pointAt(frc, g.carrier, j / r.beads.count);
+        out.push({ id: `bead-${j}`, cls: r.lit && j <= r.beads.lit ? 'bead on' : 'bead', cx: at.x, cy: at.y, r: 1.8, w: 0.8 });
+      }
+      // the inner bezel: its graduations and the ticks of the four thresholds, the next one lit
+      const grads = graduationInk(frc, g.bezel, r.graduations);
+      out.push({ id: 'bezel', cls: 'etch2', cx: 0, cy: 0, r: g.bezel, w: line.engrave });
+      stroke('grads', 'etch3', grads.off, 0.8);
+      stroke('grads-lit', 'lumen-mid', grads.on, line.tick);
+      for (const quarter of BEZEL_QUARTERS) {
+        const next = quarter === r.next;
+        stroke(`threshold-${quarter}`, next ? 'now' : 'etch3', tickAt(frc, BEZEL_FRACTIONS[quarter]!, g.bezel - REFERENCE.thresholdTick, g.bezel), next ? 1.3 : line.tick);
+      }
+      // the point of now
+      const now = nowPoint(frc, g.nest, path);
+      if (now) {
+        out.push(
+          { id: 'halo', cls: 'now', cx: now.x, cy: now.y, r: 2.6 * 2.6, w: 0.6, o: alpha.nowHalo },
+          { id: 'point', cls: 'fill-now', cx: now.x, cy: now.y, r: 2.6, w: 0, glow: true },
+          { id: 'core', cls: 'fill-core', cx: now.x, cy: now.y, r: 2.6 * 0.45, w: 0 },
+        );
+      }
+      return out;
+    },
+  };
 }
 
 /**
  * When the instrument should be drawn again after `t`: the next state change of the reading, or sooner when its
- * fastest ink (the point of now on the deepest arc, the alidade at the outer ring) has moved about half a unit.
+ * fastest ink (the point of now on the deepest arc) has moved about half a unit.
  * Never a fixed poll: on a slow focus this is seconds apart.
  */
-export function nextDraw(core: Core, geometry: HubGeometry, reading: HubInstrumentReading): bigint | null {
+export function nextDraw(core: Core, geometry: FaceGeometry, reading: FaceReading): bigint | null {
   if (!reading.lit) {
     return null;
   }
@@ -546,12 +548,7 @@ export function nextDraw(core: Core, geometry: HubGeometry, reading: HubInstrume
     }
   }
   const deepest = geometry.nest.layers[geometry.nest.layers.length - 1];
-  const focusCycle = cat.cycleAt(t, geometry.focus);
   const steps: number[] = [];
-  if (focusCycle.start !== null && focusCycle.end !== null) {
-    const us = Number(focusCycle.end - focusCycle.start);
-    steps.push((us * 0.5) / (2 * Math.PI * geometry.outer));
-  }
   if (deepest) {
     const c = cat.cycleAt(t, deepest.level);
     if (c.start !== null && c.end !== null) {

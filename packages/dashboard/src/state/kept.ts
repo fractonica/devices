@@ -55,10 +55,10 @@ export type KeptAction = { at: number; lastAt: number | null } & (
   | { t: 'pause' }
 );
 
-/** A stream is still after this long without a block; one paced slower than that after two and a half of its intervals. */
+/** A stream is still after this long without a block; one paced slower than that after two and a half of its intervals (a sensor's rate says them). */
 export const STILL_MS = 1500;
 export function stillAfter(stream: StreamInfo | null): number {
-  return Math.max(STILL_MS, (stream?.interval_ms ?? 0) * 2.5);
+  return Math.max(STILL_MS, (stream?.interval_ms ?? (stream?.rate_hz ? 1000 / stream.rate_hz : 0)) * 2.5);
 }
 
 /** How long a stream that began may take to its first block (a camera wakes up) before the view says none comes. */
@@ -128,7 +128,7 @@ export interface WordsContext {
   /** The device's presence as the page may say it (shell/link.ts). */
   presence: string | null | undefined;
   /** What the stream carries. */
-  of: 'picture' | 'sound';
+  of: 'picture' | 'sound' | 'readings';
 }
 
 const away = (p: string | null | undefined) => p === 'offline' || p === 'unknown';
@@ -145,7 +145,7 @@ export function keptWords(k: Kept, c: WordsContext): KeptWords {
     case 'starting':
       return w('starting', 'waiting', { since: k.lastAt !== null });
     case 'still':
-      return away(c.presence) ? w('no network', 'offline') : w(c.of === 'picture' ? 'no picture comes' : 'no sound comes', 'waiting');
+      return away(c.presence) ? w('no network', 'offline') : w(c.of === 'readings' ? 'no readings come' : `no ${c.of} comes`, 'waiting');
     case 'lost':
       return w('the hub does not answer', 'offline');
     case 'paused':

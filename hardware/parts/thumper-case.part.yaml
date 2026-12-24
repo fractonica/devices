@@ -1,0 +1,16 @@
+schema: fractonica/part@1
+id: thumper-case
+name: Thumper's printed case (body and lid)
+category: misc
+summary: The printed case of THUMPER-1, screwed under a tabletop so the exciter's face presses on the wood; a body and a lid, from hardware/enclosures/thumper/.
+values: ["body", "lid"]
+specs:
+  size: "172.8 x 100.8 mm with its ears, 32 mm tall with the lid"
+  body: hardware/enclosures/thumper/thumper-case.stl (lies on its mounting face, as printed)
+  lid: hardware/enclosures/thumper/thumper-lid.stl (lies on its outer face, as printed)
+  source: "hardware/enclosures/thumper/thumper.solidcraft.json (SolidCraft, parametric), thumper.step"
+  print: "PETG (PLA away from heat), 0.2 mm layers, 4 walls, 25 % infill, no supports"
+  holds: "the HW-715B, the PCM5102A, the MT3608, the TP4056, the C5 Mini, a single 18650 holder, a KCD1 rocker and the 50 mm exciter"
+notes:
+  - "The exciter floats: its pocket leaves 1 mm of air around its body and a foam disc behind it presses its face onto the table. Never glue or clamp the exciter's body to the case: screwed to the same table, the case would then cancel part of its push."
+  - "Every pocket, opening and position is a parameter of the source (design thumper-t1 §9): measure your boards, change the numbers in SolidCraft, export the two STLs again."

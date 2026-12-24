@@ -4,6 +4,11 @@
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
+  "exports": {
+    "./earth": "./src/state/hub-earth.ts",
+    "./instrument": "./src/state/hub-instrument.ts",
+    "./tokens": "./src/design/hub-tokens.ts"
+  },
   "scripts": {
     "build": "vite build",
     "watch": "vite build --watch"

@@ -9,7 +9,8 @@
 // record under its own change number, the vectors and their feed numbers, the clients with their token hashes), so a
 // paired app goes on from where it was once it is given this hub's address. Into a store that has records it is a
 // merge, and must be asked for: each record goes through the last-writer rule under a new change number, clients are
-// added when absent, and vectors are made again by the worker.
+// added when absent, and a record's vectors come along when this store would embed the same text and files with the same
+// model (making them again takes a worker hours for a journal with films); the worker makes the others.
 
 import { copyFileSync, existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
@@ -42,7 +43,7 @@ export interface ImportReport {
   /** `present`: here already; `missing`: named by a record but not in the folder, or not the size the journal says. */
   blobs: { read: number; copied: number; present: number; missing: number; bytes: number };
   clients: { read: number; written: number };
-  /** Vector parts taken (an identity import); 0 in a merge, where the worker embeds the records again. */
+  /** Vector parts taken. In a merge: those of the records that are here as the journal has them, from the same model. */
   vectors: number;
   /** The newest change number after the import. */
   rev: number;
@@ -121,6 +122,10 @@ function copyDatabase(from: string, tmp: string): { file: string; wal: boolean }
   throw new FrError('LOCKED', 'the journal database keeps changing while it is copied: stop the journal hub, then import again', { details: { from } });
 }
 
+/** What an import that has to copy leaves free on the disk. */
+const SPARE_BYTES = 1024 ** 3;
+const gb = (bytes: number): string => `${(bytes / 1e9).toFixed(1)} GB`;
+
 const tableHas = (db: Database.Database, table: string): boolean => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
 
 /** Reads the folder and writes the store (unless dry_run). Throws FrError; a failed import leaves the store as it was. */
@@ -192,6 +197,22 @@ export async function importJournal(store: RecordStore, blobs: BlobFiles, input:
 
     // ---- files -------------------------------------------------------------------------------------------------------
     on.stage('files');
+    const fileOf = (hash: string) => join(from, 'blobs', hash.slice(0, 2), hash);
+    // Where the disk cannot clone, every byte is copied: say no before the first one when there is no room for them.
+    const toTake = srcBlobs.filter((b) => HASH_RE.test(b.hash) && !blobs.exists(b.hash) && stat(fileOf(b.hash))?.size === b.size);
+    const bytes = toTake.reduce((n, b) => n + b.size, 0);
+    if (toTake.length && !blobs.clones(fileOf(toTake[0].hash))) {
+      const free = blobs.free();
+      if (bytes + SPARE_BYTES > free) {
+        const said = `the files are ${gb(bytes)}, this disk has ${gb(free)} free, and it cannot clone them from that folder (that needs both on one APFS volume)`;
+        if (!dryRun) {
+          throw new FrError('INVALID_ARGS', `no room for the import: ${said}`, { details: { reason: 'no_space', bytes, free } });
+        }
+        warnings.push(`an import would be refused: ${said}`);
+      } else {
+        warnings.push(`the files ${dryRun ? 'would be' : 'were'} copied, not cloned: ${gb(bytes)} of this disk`);
+      }
+    }
     const total = srcBlobs.length;
     /** The blobs whose bytes are in this store when the rows are written. */
     const here = new Set<string>();
@@ -213,7 +234,7 @@ export async function importJournal(store: RecordStore, blobs: BlobFiles, input:
         here.add(b.hash);
         continue;
       }
-      const file = join(from, 'blobs', b.hash.slice(0, 2), b.hash);
+      const file = fileOf(b.hash);
       const st = stat(file);
       if (!st || st.size !== b.size) {
         report.blobs.missing += 1;
@@ -269,19 +290,44 @@ export async function importJournal(store: RecordStore, blobs: BlobFiles, input:
     const addBlob = db.prepare('INSERT OR IGNORE INTO blobs (hash, type, size, created, seen) VALUES (?, ?, ?, ?, ?)');
     const now = store.clock();
 
+    // The vectors a merge can take: what the journal has for each record, when they are from the model used here.
+    const srcVectors = new Map<string, { part: string; vec: Buffer }[]>();
+    const srcModel = { model: meta.get('model') ?? '', dim: Number(meta.get('dim') ?? 0) };
+    if (report.mode === 'merge' && tableHas(src, 'vectors') && srcModel.model && srcModel.dim > 0) {
+      if (store.takesVectorsOf(srcModel)) {
+        for (const v of src.prepare('SELECT record, part, vec FROM vectors WHERE part IS NOT NULL ORDER BY vrev').iterate() as IterableIterator<{ record: string; part: string; vec: Buffer }>) {
+          const list = srcVectors.get(v.record);
+          if (list) {
+            list.push({ part: v.part, vec: v.vec });
+          } else {
+            srcVectors.set(v.record, [{ part: v.part, vec: v.vec }]);
+          }
+        }
+      } else {
+        warnings.push(`the journal's vectors were made with another model (${srcModel.model}): the embedding worker makes them again`);
+      }
+    }
+
     if (dryRun) {
-      const cur = new Map((db.prepare('SELECT id, updated, chash FROM records').all() as { id: string; updated: number; chash: string }[]).map((r) => [r.id, r]));
+      const cur = new Map((db.prepare('SELECT id, updated, chash, esig FROM records').all() as { id: string; updated: number; chash: string; esig: string | null }[]).map((r) => [r.id, r]));
       for (const r of srcRecords) {
         const c = cur.get(r.id);
-        if (c && (c.updated > r.updated || (c.updated === r.updated && r.chash <= c.chash))) {
+        const kept = c !== undefined && (c.updated > r.updated || (c.updated === r.updated && r.chash <= c.chash));
+        if (kept) {
           report.records.kept += 1;
         } else {
           report.records.written += 1;
         }
+        const esig = kept ? c.esig : r.deleted ? null : (embeddingInput(fieldsOf(r))?.sig ?? null);
+        if (esig && esig === r.esig && !(c?.esig === esig && store.hasVectors(r.id))) {
+          report.vectors += srcVectors.get(r.id)?.length ?? 0;
+        }
       }
       const ids = new Set((db.prepare('SELECT id FROM clients').all() as { id: string }[]).map((r) => r.id));
       report.clients.written = srcClients.filter((c) => !ids.has(c.id)).length;
-      report.vectors = report.mode === 'identity' && tableHas(src, 'vectors') ? (src.prepare('SELECT count(*) n FROM vectors WHERE part IS NOT NULL').get() as { n: number }).n : 0;
+      if (report.mode === 'identity' && tableHas(src, 'vectors')) {
+        report.vectors = (src.prepare('SELECT count(*) n FROM vectors WHERE part IS NOT NULL').get() as { n: number }).n;
+      }
       on.progress(100);
       return report;
     }
@@ -351,6 +397,10 @@ export async function importJournal(store: RecordStore, blobs: BlobFiles, input:
           } else {
             report.records.kept += 1;
           }
+          const parts = srcVectors.get(r.id);
+          if (parts && r.esig && store.adoptVectors(r.id, r.esig, srcModel, parts)) {
+            report.vectors += parts.length;
+          }
         }
       }
     });
@@ -366,9 +416,9 @@ export async function importJournal(store: RecordStore, blobs: BlobFiles, input:
       store.events.emit('change', { rev: report.rev, id: last.id, kind: last.kind, deleted: !!last.deleted });
     }
     if (report.mode === 'merge') {
-      const live = srcRecords.filter((r) => !r.deleted && embeddingInput(fieldsOf(r))).length;
-      if (live) {
-        warnings.push('a merge takes no vectors: the embedding worker makes them again for the records that were written');
+      const without = srcRecords.filter((r) => !r.deleted && r.esig && !store.hasVectors(r.id)).length;
+      if (without) {
+        warnings.push(`${without} of the journal's records have no vectors here yet: the embedding worker makes them`);
       }
     }
     on.progress(100);
@@ -381,6 +431,7 @@ export async function importJournal(store: RecordStore, blobs: BlobFiles, input:
     }
     rmSync(tmp, { recursive: true, force: true });
     if (!committed && !dryRun) {
+      store.reloadVectors(); // what the undone transaction had put in memory
       for (const h of adopted) {
         blobs.remove(h);
       }

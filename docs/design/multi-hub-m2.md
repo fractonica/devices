@@ -940,6 +940,7 @@ that says `hub`. Every pair of hubs has its own link, so the third hub hears the
 | `port.attached`, `port.detached`, `port.state`, `port.leased`, `port.released` | no | a USB port belongs to one machine (`fr --at <hub> ports ls`) |
 | `hub.warning` | no | one hub's own condition (`fr --at <hub> hub status`) |
 | `time.threshold` | no | every hub computes Fractonica time itself, from the same core |
+| `trigger.fired`, `flow.run` (flow-f1) | no | a flow lives on one hub and acts there |
 | `view.open` (phone-p1) | no | it speaks to the walls open in one hub's dashboard; it names a device, so `crosses` leaves it out by name |
 | any other event without a `device` | no | nothing says it concerns the network |
 

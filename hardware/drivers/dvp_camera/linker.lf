@@ -1,0 +1,8 @@
+# dvp_camera (design camera-c1 §15): esp32-camera's DMA and VSYNC interrupts are IRAM-safe and run while flash is busy
+# (NVS and OTA writes). cam_task cannot run then, so their queue fills and ll_cam_send_event prints "EV-EOF-OVF": a
+# string the component leaves in flash, which cannot be read at that moment ("Cache disabled but cached memory region
+# accessed"). `noflash_data` puts cam_hal.c's constants in DRAM (about 1.2 KB); its interrupt code is in IRAM already.
+[mapping:dvp_camera_cam_hal]
+archive: libespressif__esp32-camera.a
+entries:
+    cam_hal (noflash_data)

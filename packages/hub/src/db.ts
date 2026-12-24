@@ -133,6 +133,20 @@ const MIGRATIONS = [
      row_rev INTEGER NOT NULL, row_hub TEXT NOT NULL, core TEXT,
      alias_at INTEGER, alias_hub TEXT, alias_v TEXT, hubs_at INTEGER, hubs_hub TEXT, hubs_v TEXT,
      fw_at INTEGER, fw_hub TEXT, fw_v TEXT, hash TEXT NOT NULL)`,
+  // FLOW-1 (design flow-f1; flow/store.ts): the captures, triggers and flows made on this hub, their devices by id.
+  // `flow_state`: what a trigger or a flow has to remember through a restart (spent, last fired, next moment), by
+  // `trigger/<name>`, `block/<flow>/<block>` and `flow/<name>`. Entries are records (FR_HOME/records), never here.
+  `CREATE TABLE IF NOT EXISTS flow_captures (
+     device TEXT NOT NULL, name TEXT NOT NULL, json TEXT NOT NULL, made REAL NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (device, name))`,
+  `CREATE TABLE IF NOT EXISTS flow_triggers (
+     name TEXT PRIMARY KEY, is_on INTEGER NOT NULL, json TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS flows (
+     name TEXT PRIMARY KEY, is_on INTEGER NOT NULL, json TEXT NOT NULL, made REAL NOT NULL, updated_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS flow_state (key TEXT PRIMARY KEY, json TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS flow_runs (
+     run TEXT PRIMARY KEY, flow TEXT NOT NULL, started_us INTEGER NOT NULL, state TEXT NOT NULL, json TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS flow_runs_flow ON flow_runs(flow, started_us)`,
+  `CREATE INDEX IF NOT EXISTS flow_runs_started ON flow_runs(started_us)`,
 ];
 
 /** Columns added to tables that earlier hubs created (CREATE TABLE IF NOT EXISTS leaves those as they were). */

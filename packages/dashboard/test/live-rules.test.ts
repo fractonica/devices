@@ -51,6 +51,7 @@ describe('cache invalidation by event', () => {
     expect(invalidationsFor(ev(1, 'device.online'))).toEqual(['device_list', 'device_get', 'latency_stats']);
     expect(invalidationsFor(ev(1, 'device.provisioned'))).toContain('device_list');
     expect(invalidationsFor(ev(1, 'registry.drift'))).toContain('device_get');
+    expect(invalidationsFor(ev(1, 'widget.state'))).toEqual(['widget_list', 'widget_get']);
     expect(invalidationsFor(ev(1, 'port.leased'))).toEqual(['port_list', 'device_list']);
     expect(invalidationsFor(ev(1, 'ota.job.state'))).toEqual(['ota_status']);
     expect(invalidationsFor(ev(1, 'hub.prompt'))).toEqual(['hub_status']);

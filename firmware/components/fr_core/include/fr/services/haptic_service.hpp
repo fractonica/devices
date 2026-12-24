@@ -1,4 +1,4 @@
-// L2 haptic service (spec 07 §7.3, §7.7-7.8; design power-p1 D6, D7; haptic-h1 D2, D3 for 1.1): fr.haptic over any
+// L2 haptic service (spec 07 §7.3, §7.7-7.8; design power-p1 D6, D7; haptic-h1 D2, D3 for 1.1; phone-p1 for 1.2): fr.haptic over any
 // hal::HapticOutput, drawing from an fr.battery instance (its `supply`) for compensation and protection. Host-buildable.
 #pragma once
 
@@ -56,6 +56,9 @@ namespace fr {
  * The hub: a program started while a hub session existed stops with `done {hub_lost}` (1.0: no event) kHubSilentUs
  * after that hub's newest frame (fr::core::link_info().hub_heard_at), or at once on a WELCOME of another hub run. One
  * started without a hub session (a local app) runs to its end.
+ *
+ * A lent vibration (1.2, hal::HapticOutput::lent): while its access() is not open, pulse, play and tap answer
+ * UNSUPPORTED (off) or BUSY (taken); a program that runs when it stops being open ends `stopped`.
  */
 class HapticService final : public cap::Haptic
 {
@@ -76,7 +79,12 @@ public:
 
     bool active() const override { return active_; }
     uint16_t supply_mv() const override { return supply_ != nullptr ? supply_->mv() : 0; }
-    cap::HapticTraits traits() const override { return traits_; }
+    cap::HapticAccess access() const override { return access_; }
+    /** Asked before init() too: the board's description is made first. */
+    cap::HapticTraits traits() const override { return {.pwm = out_.pwm(), .lent = out_.lent()}; }
+
+    /** The output's access() changed. Core task. */
+    void access_changed();
 
     uint16_t max_on_ms() const { return max_on_ms_; }
     uint8_t cooldown_pct() const { return cooldown_pct_; }
@@ -110,7 +118,9 @@ public:
 
 private:
     Status start(cap::HapticProgram program, const uint16_t *steps, size_t n, uint8_t level, uint8_t repeat);
-    /** BUSY checks for a start: the supply, the budget. */
+    /** UNSUPPORTED or BUSY while a lent vibration may not be used. */
+    Status may_use() const;
+    /** Checks for a start: may_use(), and BUSY for the supply and the budget. */
     Status admit(TimeUs now);
     /** A new program begins: `done {replaced}` for one that runs, the hub that asked, `active`. */
     void begin(cap::HapticProgram program, TimeUs now);
@@ -127,7 +137,7 @@ private:
 
     hal::HapticOutput &out_;
     cap::HapticConfig cfg_;
-    cap::HapticTraits traits_;
+    cap::HapticAccess access_ = cap::HapticAccess::open;
     const BatteryService *supply_ = nullptr;
     Core *core_ = nullptr;
     Timer *tick_ = nullptr;
@@ -145,6 +155,8 @@ private:
     bool active_ = false;
     uint16_t duty_ = 0;
     TimeUs on_since_ = 0;  // the output went on (continuous on-time; max_on_ms)
+    TimeUs told_start_ = -1;  // the on-step the output was told of (lasts()), and its end; -1: none
+    TimeUs told_end_ = -1;
     bool hub_ = false;     // a hub session existed at the start: its silence stops the program
     uint16_t hub_epoch_ = 0;
 

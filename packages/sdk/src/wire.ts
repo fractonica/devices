@@ -333,8 +333,8 @@ export const APP_MAX_IN_FLIGHT = 64;
 export const APP_STREAM_PATH = '/app/stream';
 
 /** The kinds of stream `/app/stream` carries (design csi-c1 D12, camera-c1 D12, phone-p1 D4) and their formats. */
-export type StreamKind = 'csi' | 'jpeg' | 'audio';
-export type StreamFormat = 'csi1' | 'mjpg1' | 'pcm1';
+export type StreamKind = 'csi' | 'jpeg' | 'audio' | 'samples';
+export type StreamFormat = 'csi1' | 'mjpg1' | 'pcm1' | 'smp1';
 
 /** fr.camera's names, as the stream frames spell them. */
 export type CameraFrameSize = 'qvga' | 'vga' | 'svga' | 'xga' | 'sxga' | 'uxga' | 'hd' | 'fhd';
@@ -345,14 +345,14 @@ export interface StreamHelloFrame {
   t: 'stream.hello';
   v: 1;
   token: string;
-  /** The device (alias or id) and its streaming instance: fr.csi, fr.camera or fr.audio_in (default: its only one). */
+  /** The device (alias or id) and its streaming instance: fr.csi, fr.camera, fr.audio_in or fr.sensor (default: its first one). */
   device: string;
   instance?: string;
   /**
    * Start a live stream when none runs on the instance (seconds 0, ended when its last such subscriber leaves); a
    * running stream (csi_stream's, camera_stream's, or another app's) is joined as it is, whatever `start` says. Without
    * `start` the socket waits for a stream to begin. source and peer are an fr.csi instance's; interval_ms, frame_size,
-   * quality and adapt an fr.camera's (design camera-c1 D12: a live view to the hub, `to` hub); sample_hz an fr.audio_in's.
+   * quality and adapt an fr.camera's (design camera-c1 D12: a live view to the hub, `to` hub); sample_hz an fr.audio_in's; rate_hz an fr.sensor's.
    */
   start?: {
     source?: 'router' | 'peer' | 'any';
@@ -366,6 +366,8 @@ export interface StreamHelloFrame {
     adapt?: boolean;
     /** fr.audio_in: the rate (default: the instance's own). */
     sample_hz?: number;
+    /** fr.sensor: samples a second (default: the instance's own; at most what it can). */
+    rate_hz?: number;
   };
   /**
    * With `start` (design phone-p1 D7): the stream is started again whenever it ended and the device can give it, for as
@@ -379,10 +381,10 @@ export interface StreamHelloFrame {
   held?: boolean;
 }
 
-/** A stream as `/app/stream` describes it: a csi stream has source and peer_mac, a jpeg stream to, interval_ms, frame_size and quality, an audio stream sample_hz when one was asked for (each block says its own). */
+/** A stream as `/app/stream` describes it: a csi stream has source and peer_mac, a jpeg stream to, interval_ms, frame_size and quality, an audio stream sample_hz when one was asked for (each block says its own), a samples stream channels and rate_hz. */
 export interface StreamInfo {
   stream_id: number;
-  /** csi + csi1 and jpeg + mjpg1 (the X-Fr-Kind and X-Fr-Format of the node's POST), or audio + pcm1. */
+  /** csi + csi1, jpeg + mjpg1 and samples + smp1 (the X-Fr-Kind and X-Fr-Format of the node's POST), or audio + pcm1. */
   kind: StreamKind;
   format: StreamFormat;
   /** fr.csi: the stream's source. */
@@ -396,8 +398,22 @@ export interface StreamInfo {
   quality?: number;
   /** fr.audio_in: the rate asked for. */
   sample_hz?: number;
+  /** fr.sensor: the rate to expect (what was asked, at most what the sensor can), and what each value of a sample is. */
+  rate_hz?: number;
+  channels?: StreamChannel[];
   /** 0: until stopped. */
   seconds: number;
+}
+
+/** One value of an fr.sensor's samples (design phone-p1 D2): a sample's whole number divided by `per` is in `unit`. */
+export interface StreamChannel {
+  /** `ax`, `heading`, `pressure`, ... */
+  name: string;
+  /** What it measures: acceleration, turn_rate, angle, magnetic_field, pressure, ... */
+  quantity: string;
+  /** `m/s²`, `°`, `hPa`, ...; '' for none. */
+  unit: string;
+  per: number;
 }
 
 export interface StreamWelcomeFrame {
@@ -419,7 +435,7 @@ export interface StreamStartedFrame {
 /** How a stream ended: the device's stream_ended reason (`interrupted`: the device needed its camera or microphone for itself), or `timeout` when it never came. */
 export type StreamEndedReason = 'stopped' | 'done' | 'net_lost' | 'overflow' | 'error' | 'interrupted' | 'timeout';
 
-/** The stream ended: its reason and counts; `records` are csi records, jpeg frames or audio samples. */
+/** The stream ended: its reason and counts; `records` are csi records, jpeg frames, or audio or sensor samples. */
 export interface StreamEndedFrame {
   t: 'stream.ended';
   stream_id: number;
@@ -436,7 +452,7 @@ export interface StreamEndedFrame {
 /**
  * What a socket that asked `keep` waits for (design phone-p1 D7, D12):
  * - offline: no hub holds the device; sleep: as offline, and it said so itself (its app was left);
- * - off: the camera or microphone is switched off on the device;
+ * - off: the camera, microphone or sensor is switched off on the device;
  * - busy: the device uses it for something else, or another stream is still ending;
  * - again: the stream broke off and is about to be asked for again;
  * - stopped: somebody stopped it on purpose. Nothing starts it but a new `start`;
@@ -528,3 +544,18 @@ export const JPEG_FRAME_DIMS: Readonly<Record<CameraFrameSize, readonly [width: 
 /** The format of a live audio stream. */
 export const PCM_FORMAT = 'pcm1';
 export const PCM_BLOCK_HEAD_BYTES = 16;
+
+// ---- smp1 (design phone-p1 D2): the blocks of an fr.sensor stream, all integers little-endian ----
+//
+// block  := seq u32 | first_index u32 | channels u8 | reserved u8[3] (0) | sample*
+// sample := t_us u32 | i32[channels]                    (one HTTP chunk; one /app/stream binary message; whole samples)
+// seq and first_index as csi1's. t_us is the device's clock when the sample was taken; it wraps after 71 minutes. Every
+// value is a whole number of its channel's small unit (StreamInfo.channels), SAMPLE_NO_VALUE where there was none. A
+// block goes out about every 50 ms, or at 32 samples.
+
+/** X-Fr-Format of an fr.sensor stream. */
+export const SAMPLE_FORMAT = 'smp1';
+export const SAMPLE_BLOCK_HEAD_BYTES = 12;
+export const SAMPLE_CHANNELS_MAX = 16;
+/** A value the device could not say (a height indoors). */
+export const SAMPLE_NO_VALUE = -2147483648;

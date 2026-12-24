@@ -30,6 +30,7 @@ const CAP_WORDS: Readonly<Record<string, string>> = {
   'fr.ota': 'updates',
   'fr.diag': 'diagnostics',
   'fr.face': 'face',
+  'fr.sensor': 'sensor',
 };
 
 /** A capability's word ("camera"); an unknown one is its name without the `fr.` and with spaces. */
@@ -44,6 +45,8 @@ export function hasCapWord(cap: string): boolean {
 
 /** How many instances of one capability fold into one group row. */
 export const GROUP_AT = 4;
+/** Capabilities whose instances are not alike, so they never fold: a compass is not a barometer. */
+const APART: ReadonlySet<string> = new Set(['fr.sensor']);
 
 export type InstrumentItem<T extends { inst: { name: string; cap: string } }> =
   | { kind: 'one'; row: T }
@@ -61,7 +64,7 @@ export function groupInstruments<T extends { inst: { name: string; cap: string }
   const out: InstrumentItem<T>[] = [];
   const groups = new Map<string, Extract<InstrumentItem<T>, { kind: 'group' }>>();
   for (const r of rows) {
-    if ((count.get(r.inst.cap) ?? 0) < GROUP_AT) {
+    if ((count.get(r.inst.cap) ?? 0) < GROUP_AT || APART.has(r.inst.cap)) {
       out.push({ kind: 'one', row: r });
       continue;
     }
@@ -83,6 +86,8 @@ export function groupInstruments<T extends { inst: { name: string; cap: string }
 const TRAIT_WORDS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'fr.led.color': { mono: 'one colour', rgb: 'full colour', '0': 'one colour', '1': 'full colour' },
   'fr.led.dimmable': { true: 'dimmable', false: '' },
+  'fr.led.lent': { true: '', false: '' }, // whose it is stands in `access`
+  'fr.haptic.lent': { true: '', false: '' },
 };
 
 /**
@@ -111,6 +116,10 @@ export function traitWords(cap: string, traits: Record<string, unknown> | null |
   // bare number in a caption
   if (cap === 'fr.buzzer') {
     return [traits.pitched === false ? 'one pitch' : 'plays pitches', ...(traits.volume === true ? ['sets its volume'] : [])];
+  }
+  // fr.sensor: its highest rate is in Hz too
+  if (cap === 'fr.sensor') {
+    return traits.quiet === true ? ['only when asked'] : [];
   }
   const out: string[] = [];
   for (const [k, v] of Object.entries(traits)) {

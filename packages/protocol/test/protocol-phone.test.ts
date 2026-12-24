@@ -10,24 +10,28 @@ import {
   findOp,
   HUB_EVENT_FIELDS,
   OPS,
-  REGISTRY_HASH,
-  REGISTRY_INPUTS_HASH,
+  registryHashOf,
+  registryInputsHashOf,
   STREAM_KINDS,
   ViewOpenSchema,
   viewPath,
   VIEWS_MAX,
 } from '../src/index.ts';
 
+import { beforeFeed } from './before-feed.ts';
+
 describe('PHONE-1 ops (design phone-p1)', () => {
-  it('view_open is the last op, on `fr view <device>`: this hub\'s, never the LAN\'s, and moves REGISTRY_HASH', () => {
+  it('view_open came after the record ops, on `fr view <device>`: this hub\'s, never the LAN\'s, and moves REGISTRY_HASH', () => {
     const o = findOp('view_open')!;
-    expect(OPS).toHaveLength(154);
-    expect(OPS.at(-1)!.name).toBe('view_open');
+    // FEED-1 adds three after it (protocol-feed.test.ts).
+    const ops = beforeFeed(OPS);
+    expect(ops).toHaveLength(154);
+    expect(ops.at(-1)!.name).toBe('view_open');
     expect(o).toMatchObject({ kind: 'command', tier: 'mutate', target: 'hub', cli: { path: ['view'], positional: ['device'] }, mcp: { idempotent: true } });
     expect(o.lan).toBeUndefined();
     expect(o.summary.length).toBeLessThan(1000);
-    expect(REGISTRY_INPUTS_HASH).toBe('f6da4908f54f');
-    expect(REGISTRY_HASH).toBe('cc953a160833');
+    expect(registryInputsHashOf(ops)).toBe('f6da4908f54f');
+    expect(registryHashOf(ops)).toBe('cc953a160833');
   });
 
   it('view_open takes a device and its instances (default its cameras); its answer and its event name the views', () => {
@@ -57,6 +61,6 @@ describe('PHONE-1 ops (design phone-p1)', () => {
     expect(AudioInAccess).toEqual(CameraAccess);
     expect(CameraLess).toEqual({ none: 0, network: 1, heat: 2 });
     expect(AUDIO_IN_CAP.properties.map((p) => [p.id, p.name])).toContainEqual([4, 'access']);
-    expect(STREAM_KINDS).toEqual(['csi', 'jpeg']);
+    expect(STREAM_KINDS).toEqual(['csi', 'jpeg', 'samples']);
   });
 });

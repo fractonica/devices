@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:fractonica:schema:fr.display.show.args",
+  "title": "fr.display.show arguments",
+  "description": "Puts something on a screen that is a page, instead of what is there (UNSUPPORTED where trait page is false). clock: the Fractonica clock, which is there when nothing else is; `text` is its face (1.5; empty: the usual one). text: `text`, large and centred, in `color`, under `emoji`. page: the address in `text`. image, video, sound, view and a page of your own: `show_id` names what the hub keeps for this screen (screen_show makes it), and `text` is its name. INVALID_ARGS for one of those without it. widget (1.5): `show_id` is the widget's number at the hub; it lies over what is there, stays until it is answered or taken away, and leaves it as it was; the same number again changes nothing; 0 takes the widget away.",
+  "type": "object",
+  "properties": {
+    "what": {
+      "type": "string",
+      "enum": [
+        "clock",
+        "text",
+        "image",
+        "video",
+        "sound",
+        "view",
+        "page",
+        "drawing",
+        "widget"
+      ]
+    },
+    "text": {
+      "type": "string",
+      "maxLength": 1000,
+      "description": "the words, the address, or the name of what is shown (<= 1000 UTF-8 bytes)"
+    },
+    "color": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "text: its colour",
+      "default": 16777215
+    },
+    "emoji": {
+      "type": "string",
+      "maxLength": 40,
+      "description": "text: one emoji above it; alone when there is no text (<= 40 UTF-8 bytes)"
+    },
+    "for_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "how long, then the clock; 0: until the next (ms)"
+    },
+    "show_id": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "the hub's number for a file, a view or a page it keeps for this screen, or a widget's; 0: none"
+    },
+    "ref": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "lent screens (1.5): the event `showed` says under this number how it went; 0: nobody asks",
+      "default": 0
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "what": "text",
+      "text": "Dinner",
+      "color": 16764928,
+      "emoji": "🍲"
+    },
+    {
+      "what": "clock"
+    }
+  ]
+}

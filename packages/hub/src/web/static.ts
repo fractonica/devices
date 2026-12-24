@@ -16,6 +16,9 @@
 // - `/captures/<path>.jpg` (DEVICE-SPEC §3.2): a photo or a recorded frame under FR_HOME/captures, read-only, so the
 //   dashboard can show what camera_snap and camera_stream wrote: only .jpg files whose real path is inside the
 //   captures root (no `..`, no symlink out, no directory, no listing).
+// - `/records/blobs/<sha256>` (design feed-f1): a file a live record names, or with `?thumb=<px>` its picture at most that
+//   large, for the Feed page. Read-only, as the hub's own client sees it. Only pictures, sound and video are named as
+//   what they are; anything else is a download.
 // The guard (web/guard.ts) has checked Host, Origin and the method before any of these routes runs, and
 // gives HTML its CSP and X-Frame-Options unless a route sets its own (the app index does).
 
@@ -43,6 +46,8 @@ import { guarded } from '../crash.ts';
 const STALE_CHECK_MS = 30_000;
 /** Vite's content-hashed output: cached for a year. */
 const IMMUTABLE = { immutable: true, maxAge: 365 * 24 * 3600 * 1000 };
+/** The files of records a page shows in place: no SVG and nothing else that can run. */
+const INLINE_TYPES = /^(?:image\/(?:jpeg|png|gif|webp|avif|heic|heif)|(?:video|audio)\/[a-z0-9.+-]+)$/;
 /** An app's directory name under web/. */
 const APP_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
@@ -302,6 +307,36 @@ export function createStaticSite(hub: () => HubContext, run: HubRunOptions, opts
         return reply
           .headers({ ...fileHeaders(file), 'cross-origin-resource-policy': 'same-origin', 'content-type': 'image/jpeg' })
           .sendFile(basename(file), dirname(file), { cacheControl: false });
+      });
+
+      // ---- the files of records (design feed-f1): what the client port serves to a token, for this machine's page ----
+      app.get<{ Params: { hash: string }; Querystring: { thumb?: string } }>('/records/blobs/:hash', async (req, reply) => {
+        const { hash } = req.params;
+        const records = hub().records;
+        const none = () => notFound(reply, `no file ${hash.slice(0, 64)}`);
+        if (!/^[0-9a-f]{64}$/.test(hash) || records?.status().state !== 'open') {
+          return none();
+        }
+        const blob = records.store().blobAccess(records.store().local(), hash);
+        if (!blob || !records.blobs().exists(hash)) {
+          return none();
+        }
+        const px = Math.max(64, Math.min(2048, Math.round(Number(req.query.thumb)) || 0));
+        const file = req.query.thumb === undefined ? records.blobs().path(hash) : await records.blobs().thumb(hash, px, blob.type);
+        if (!file) {
+          return none(); // no picture can be made of it
+        }
+        const type = req.query.thumb !== undefined ? 'image/jpeg' : INLINE_TYPES.test(blob.type) ? blob.type : null;
+        return reply
+          .headers({
+            'cache-control': 'private, max-age=31536000, immutable',
+            'x-content-type-options': 'nosniff',
+            'cross-origin-resource-policy': 'same-origin',
+            'content-security-policy': "default-src 'none'; script-src 'none'",
+            'content-type': type ?? 'application/octet-stream',
+            ...(type ? {} : { 'content-disposition': 'attachment' }),
+          })
+          .sendFile(basename(file), dirname(file), { cacheControl: false, contentType: false });
       });
     },
   };

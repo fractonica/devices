@@ -10,7 +10,7 @@ import { Command, CommanderError, InvalidArgumentError, Option } from 'commander
 import { z } from 'zod';
 
 import { runDoctor, type HubSelfTests } from '@fractonica/host';
-import { cliFlag, findOp, LOCAL_TIME_OPS, MAX_WAIT_S, OPS, REGISTRY_HASH, type ErrorCode, type OpDef, type Result } from '@fractonica/protocol';
+import { cliFlag, findOp, LOCAL_TIME_OPS, MAX_WAIT_S, OPS, REGISTRY_HASH, type ErrorCode, type HttpsStatus, type OpDef, type Result } from '@fractonica/protocol';
 
 import { callTimeoutMs, hubCall, hubHealth, setAtHub, takeAtHub } from './client.ts';
 import { addAudioCommands, AUDIO_CLI_OPS } from './audio.ts';
@@ -26,9 +26,12 @@ import { addAppDevCommands, APP_CLI_OPS } from './app-dev.ts';
 import { addMcpCommand } from './mcp.ts';
 import { cliExitCode, renderChecks, renderResult } from './render.ts';
 import { pairingQr } from './render-records.ts';
+import { addScreenCommand, SCREEN_CLI_OPS } from './screen.ts';
+import { addWidgetCommands, WIDGET_CLI_OPS } from './widget.ts';
 import { addSerialCommands, SERIAL_OPS } from './serial.ts';
 import { resolveSourceDir, sourceDirFor } from './source.ts';
 import { addTimeCommands } from './time.ts';
+import { trustCert } from './trust.ts';
 
 const program = new Command('fr')
   .description('Fractonica: build, flash, monitor and drive ESP32 device networks')
@@ -179,7 +182,7 @@ async function readStdin(): Promise<string> {
  * Generated commands whose fields are paths on the Mac: a relative one is taken from the shell's directory (the hub needs
  * them absolute, and its working directory is not yours), as the hand-written audio and csi commands do.
  */
-const MAC_PATH_FIELDS: Record<string, readonly string[]> = { storage_put: ['file'], storage_get: ['out'] };
+const MAC_PATH_FIELDS: Record<string, readonly string[]> = { storage_put: ['file'], storage_get: ['out'], sensor_record: ['out'] };
 
 async function invoke(op: OpDef, input: Record<string, unknown>, follow: boolean): Promise<never> {
   const shape = op.input.shape as Record<string, z.ZodType>;
@@ -289,6 +292,9 @@ function addOp(op: OpDef): void {
   if (op.name === 'logs_read') {
     cmd.option('--follow', 'keep printing new lines until interrupted');
   }
+  if (op.name === 'client_cert') {
+    cmd.option('--trust', "have this Mac trust it, so its browsers open the hub's https pages without a warning (on the hub's own Mac; macOS asks for your password)");
+  }
   cmd.action(async (...args: unknown[]) => {
     const opts = cmd.opts() as Record<string, unknown>;
     const input: Record<string, unknown> = {};
@@ -319,6 +325,10 @@ function addOp(op: OpDef): void {
     }
     if (opts.passwordStdin) {
       input.password = await readStdin();
+    }
+    if (op.name === 'client_cert' && opts.trust) {
+      const r = await hubCall(op.name, input, 10_000);
+      return emit(r.ok ? await trustCert(r.data as HttpsStatus) : r, op.name);
     }
     await invoke(op, input, Boolean(opts.follow));
   });
@@ -384,7 +394,7 @@ hub
   .action(async () => emit(await compactHub(), 'hub_compact'));
 
 // Ops whose commands are hand-written (design c6 §3.3) get none generated. The time ops are computed locally (time.ts).
-const handWritten = new Set<string>([...SERIAL_OPS, ...CODEGEN_CLIENT_OPS, ...AUDIO_CLI_OPS, ...CSI_CLI_OPS, ...APP_CLI_OPS, ...VIEW_CLI_OPS, ...LOCAL_TIME_OPS]);
+const handWritten = new Set<string>([...SERIAL_OPS, ...CODEGEN_CLIENT_OPS, ...AUDIO_CLI_OPS, ...CSI_CLI_OPS, ...APP_CLI_OPS, ...VIEW_CLI_OPS, ...SCREEN_CLI_OPS, ...WIDGET_CLI_OPS, ...LOCAL_TIME_OPS]);
 addTimeCommands(program, { json: isJson, exit });
 for (const op of OPS) {
   if (!handWritten.has(op.name)) {
@@ -410,6 +420,8 @@ addDisplayWindowCommand(group(['display']), kit);
 addAudioCommands(group(['audio']), kit);
 addCsiCommands(group(['csi']), kit);
 addViewCommand(program, kit);
+addScreenCommand(program, kit);
+addWidgetCommands(program, group(['widget']), kit);
 addAppDeployCommand(group(['app']), kit);
 addAppDevCommands(group(['app']), kit);
 addMcpCommand(program, kit);

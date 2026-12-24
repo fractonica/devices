@@ -105,6 +105,7 @@ describe('loading the committed schema', () => {
       [0x0013, 'fr.buzzer', 'Buzzer', 'standard'],
       [0x0014, 'fr.face', 'Face', 'standard'],
       [0x0015, 'fr.pixels', 'Pixels', 'standard'],
+      [0x0016, 'fr.sensor', 'Sensor', 'standard'],
       [0x00f0, 'fr.node', 'Node', 'system'],
       [0x00f1, 'fr.ota', 'Ota', 'system'],
       [0x00f2, 'fr.diag', 'Diag', 'system'],
@@ -158,7 +159,7 @@ describe('loading the committed schema', () => {
     expect(cap(m, 'fr.button').commands[0].fields[0].presence).toBe('implicit');
     expect(cap(m, 'fr.node').commands.find((c) => c.name === 'reboot')!.fields[0].presence).toBe('implicit');
     expect(cap(m, 'fr.button').traits.map((t) => t.presence)).toEqual(['always', 'always']);
-    expect(led.traits.map((t) => t.presence)).toEqual(['implicit', 'implicit']);
+    expect(led.traits.map((t) => t.presence)).toEqual(['implicit', 'implicit', 'implicit']);
   });
 
   it('computes worst-case sizes from max and range', () => {
@@ -415,6 +416,15 @@ describe('validation errors name the file and path', () => {
     expectIssue(issues, PROTOCOL, 'types.Descriptor.again.type', /unknown array element type 'Descriptor'/);
   });
 
+  it('a measured property is a number, named in a few words, and moves no hash', () => {
+    const BATTERY = 'schema/capabilities/battery.cap.yaml';
+    const named = buildModel(edited(BATTERY, (y) => { y.properties.mv.measure = 'cell voltage'; }));
+    expect(named.ok && cap(named.model, 'fr.battery').properties.find((p) => p.name === 'mv')!.measure).toBe('cell voltage');
+    expect(named.ok && catalogHash(named.model)).toBe(catalogHash(model()));
+    expectIssue(issuesOf(edited(BATTERY, (y) => { y.properties.mv.measure = 'Voltage (mV)'; })), BATTERY, 'properties.mv.measure', /a few lowercase words/);
+    expectIssue(issuesOf(edited(BUTTON, (y) => { y.properties.pressed.measure = 'the button'; })), BUTTON, 'properties.pressed.measure', /a measured property is a number/);
+  });
+
   it('loadModel throws a SchemaError listing every problem', () => {
     const r = buildModel(edited(BUTTON, (y) => (y.events.up.id = 1)));
     expect(r.ok).toBe(false);
@@ -455,7 +465,7 @@ describe('catalog', () => {
 
   it('describes members as agents need them', () => {
     const led = (buildCatalog(model()).capabilities as any[]).find((c) => c.name === 'fr.led');
-    expect(led.types).toEqual({ ColorMode: { mono: 0, rgb: 1 }, Effect: { none: 0, blink: 1 } });
+    expect(led.types).toEqual({ Access: { open: 0, off: 1, taken: 2 }, ColorMode: { mono: 0, rgb: 1 }, Effect: { none: 0, blink: 1 } });
     expect(led.commands.find((c: any) => c.name === 'blink').fields[0]).toEqual({
       name: 'on_ms',
       id: 1,
@@ -551,7 +561,7 @@ describe('capability message types and bulk commands (design m2-c5-display D1, D
   it('fr.display: UiWidget, then UiLayout holding array<UiWidget> of 24, which ui_load holds directly', () => {
     const d = cap(model(), 'fr.display');
     // 1.1: trait round (design scale-round-c1 D5); 1.2: config max_brightness (design lcd-clock-c1 D4).
-    expect(d).toMatchObject({ id: 0x0003, section: 'standard', version: { major: 1, minor: 3 }, ordered: false }); // 1.3: e-paper (design epaper-e1 D2)
+    expect(d).toMatchObject({ id: 0x0003, section: 'standard', version: { major: 1, minor: 5 }, ordered: false }); // 1.4: a screen that is a page (design web-device-w1 D4); 1.5: widgets, a lent screen (design screen-s1)
     expect(d.types.map((t) => [t.name, t.scope])).toEqual([
       ['UiWidget', 'fr.display'],
       ['UiLayout', 'fr.display'],
@@ -566,7 +576,7 @@ describe('capability message types and bulk commands (design m2-c5-display D1, D
     // BULK: the worst case is far over the realtime budget (and over one BULK frame: a layout must fit one).
     expect(load).toMatchObject({ delivery: 'reliable', bulk: true, realtime: false, maxArgs: 1 + 2 + layout.maxSize });
     expect(load.maxArgs).toBeGreaterThan(200);
-    expect(d.commands.filter((c) => c.bulk).map((c) => c.name)).toEqual(['ui_load', 'snapshot', 'snapshot_read', 'bitmap']); // bitmap: design epaper-e1 D2
+    expect(d.commands.filter((c) => c.bulk).map((c) => c.name)).toEqual(['ui_load', 'snapshot', 'snapshot_read', 'bitmap', 'show']); // bitmap: design epaper-e1 D2
     expect(d.commands.filter((c) => c.visibility === 'test').map((c) => c.name)).toEqual(['snapshot', 'snapshot_read']);
     expect(d.commands.map((c) => [c.name, c.id])).toEqual([
       ['clear', 1],
@@ -581,15 +591,18 @@ describe('capability message types and bulk commands (design m2-c5-display D1, D
       ['bitmap', 9],
       ['refresh', 10],
       ['hold', 11],
+      // fr.display 1.4 (design web-device-w1 D4).
+      ['show', 12],
     ]);
-    expect(d.traits.map((t) => t.name)).toEqual(['width', 'height', 'color', 'ui', 'touch', 'round', 'epaper']);
+    expect(d.traits.map((t) => t.name)).toEqual(['width', 'height', 'color', 'ui', 'touch', 'round', 'epaper', 'page', 'lent']);
     expect(d.events).toEqual([
       expect.objectContaining({ name: 'ui', priority: 'normal', requires: { trait: 'ui' } }),
       expect.objectContaining({ name: 'refreshed', priority: 'normal', requires: { trait: 'epaper' } }),
+      expect.objectContaining({ name: 'showed', priority: 'normal', requires: { trait: 'lent' } }),
     ]);
-    expect(d.properties.map((p) => p.name)).toEqual(['brightness', 'partials', 'shown_crc', 'refresh_ms']);
-    // Every other command still fits the realtime budget (bitmap's 1,200 B of pixels is BULK, design epaper-e1 D2).
-    expect(d.commands.filter((c) => c.name !== 'ui_load' && c.name !== 'bitmap').every((c) => c.maxArgs <= 200)).toBe(true);
+    expect(d.properties.map((p) => p.name)).toEqual(['brightness', 'partials', 'shown_crc', 'refresh_ms', 'showing', 'shown', 'access']);
+    // Every other command still fits the realtime budget (bitmap's 1,200 B of pixels and show's text are BULK).
+    expect(d.commands.filter((c) => !['ui_load', 'bitmap', 'show'].includes(c.name)).every((c) => c.maxArgs <= 200)).toBe(true);
     // The other bulk commands: fr.camera's sd_list (design camera-c1 D7: a page of 64 recordings, over one realtime
     // frame), and fr.pixels' pixels and bitmap (design pixels-p1 D3: raw colours and a picture).
     expect(model().capabilities.filter((c) => c.name !== 'fr.display').flatMap((c) => c.commands.filter((x) => x.bulk).map((x) => `${c.name}.${x.name}`))).toEqual(['fr.camera.sd_list', 'fr.pixels.pixels', 'fr.pixels.bitmap']);

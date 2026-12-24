@@ -21,7 +21,7 @@ import { type CsiBlock, connect, encodeCsiBlock, encodeCsiFile, type Hub, parseC
 import { createAppServer } from '../src/apps/server.ts';
 import type { AppLimits } from '../src/apps/socket.ts';
 import type { HubContext, HubEvent, HubRunOptions, StaticSite, WsServer } from '../src/context.ts';
-import { csiReasonOfPost } from '../src/csi/ops.ts';
+import { reasonOfPost } from '../src/streams/job.ts';
 import { DB_SCHEMA_VERSION, openDb } from '../src/db.ts';
 import { buildServer } from '../src/http.ts';
 import { fleetNetId, listNetworks, readNetwork, readWifiPassword } from '../src/network.ts';
@@ -627,8 +627,8 @@ describe('csi_stream and csi_status against a fake board, with /app/stream (D12,
     expect(job.error).toBeUndefined();
     expect(job.result).toMatchObject({ reason: 'done', records: 150 });
     expect(job.result).not.toHaveProperty('device_records');
-    expect(csiReasonOfPost('net_lost')).toBe('net_lost');
-    expect(csiReasonOfPost('revoked')).toBe('error');
+    expect(reasonOfPost('net_lost')).toBe('net_lost');
+    expect(reasonOfPost('revoked')).toBe('error');
   });
 
   it('refuses a bad token (4401), an unknown device or a device without fr.csi (error, then 4400)', async () => {

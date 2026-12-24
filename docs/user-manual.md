@@ -32,6 +32,8 @@ Contents:
 24. [Haptics: a solenoid and a vibration motor](#24-haptics-a-solenoid-and-a-vibration-motor)
 25. [An e-paper panel](#25-an-e-paper-panel)
 26. [Records and the client port](#26-records-and-the-client-port)
+27. [Captures and flows](#27-captures-and-flows)
+28. [Sensors](#28-sensors)
 
 `fr` runs from any directory once `fr doctor --fix` has written its shim (section 1); commands that build use the checkout around the current directory, or else the one the shim points at. Add `--json` to any of them for machine-readable output, and `--help` to see all options.
 
@@ -263,6 +265,7 @@ Without `--via wifi` the hub picks the USB route for a board on a USB bridge, an
 | No `ch340` port in `fr ports ls` | Try another micro-USB cable: many carry power only. |
 | `sd none` in the status | The card is checked at boot only. Insert it, then `fr devices reset cam-esp32`. |
 | "Wrong boot mode detected (0xb)" when flashing over USB | The SD card holds a boot pin high once used. Unplug the board, take the card out, plug it back in, flash, then put the card back. Over Wi-Fi this never happens. |
+| An update over Wi-Fi fails with `device_offline`, and the log says "Cache disabled but cached memory region accessed" | Firmware from before 2026-12-23 can crash while an update is written. Update once over USB with the card out: `fr deploy cam-esp32 --via serial`. Later updates can go over Wi-Fi again. |
 | Low frame rate | Use a smaller frame size or more light; check the board's Wi-Fi signal in `fr devices get cam-esp32` (`rssi_ap`). |
 | "BUSY" | One stream at a time: stop the live view (**STOP** on the camera's page), **STOP THAT STREAM** or **STOP RECORDING** there (a recording started elsewhere shows there too), or `fr jobs cancel <job id>`. A view open in another tab is not busy: the page says *watched in another place* and **WATCH** joins it. |
 | "The camera is busy with a stream this hub does not know of" | The board kept a stream going after its link dropped. **STOP IT ON THE BOARD** on the camera's page ends it; if the page cannot name the stream, restart the board (`fr devices reset cam-esp32`). |
@@ -625,6 +628,8 @@ csi-c5 joins the hub's `5ghz` network. Its source can also be a second board tra
    ```
 
    Or render it once to a PNG: `fr display render s3t-pad`.
+
+An old tablet or a laptop can be a display too, and shows much more: [A browser as a device](#a-browser-as-a-device).
 
 4. **Touch:** a tap on pad-s3t arrives as `touch.*` events (`fr events pad-s3t --types 'touch.*'`); simulate a tap with `fr input pad-s3t touch --x 100 --y 80` (or the gesture `long_press`, `swipe_up`, … before the flags).
 
@@ -1102,11 +1107,11 @@ The SDK gives you the devices by alias, their commands and events, and live stre
 
 Every `fr` command is also an MCP tool, served by `fr mcp`.
 
-- **Claude Code:** run `claude --plugin-dir <checkout>/plugin`, or install it once with `/plugin marketplace add <checkout>` then `/plugin install fractonica@fractonica`. Its skills teach the agent each area: fleet-ops, build-deploy, e2e-verify, hil-rig, audio, camera and scale.
+- **Claude Code:** run `claude --plugin-dir <checkout>/plugin`, or install it once with `/plugin marketplace add <checkout>` then `/plugin install fractonica@fractonica`. Its skills teach the agent each area: fleet-ops, build-deploy, e2e-verify, hil-rig, audio, camera, scale and screens.
 - **Other agents:** [`plugin/AGENTS.md`](../plugin/AGENTS.md) has the same guidance with CLI equivalents.
 - **The hub:** `fr mcp` starts no hub by itself; start it from Terminal first (`fr hub start`). To let the first tool call start it, run the server as `fr mcp --autostart`, or set `FR_MCP_AUTOSTART=1`, or `"mcp": {"autostart": true}` in `~/.fractonica/config.json`.
 - **Safety:** tools that flash, provision, update over the air, reset or delete are marked destructive, so the agent's client asks you before running them. A Wi-Fi password never goes through an agent: you type it into `fr net set --password-stdin`.
-- Ask in plain words, for example "take a photo with cam-esp32 and show it to me" or "record ten seconds from mic-s3".
+- Ask in plain words, for example "take a photo with cam-esp32 and show it to me" "record ten seconds from mic-s3", or "ask my phone what to cook, and for a photo of the fridge".
 
 ---
 
@@ -1271,7 +1276,7 @@ written.
 | Page | What it is for |
 |---|---|
 | **Hub** | The present moment as a small instrument computed by the temporal core, the fleet as beads (one per device, lit when online) with each device's last word, one line of hub health (the hub's last checks at once, with when they ran, and **Run fixes** for what the hub can fix itself), a banner for what **needs you** (an agent's prompt, a port lent to a program) and, quietly, what is **running**. At most ten devices are listed, those that need a look first; all of them are on Devices. |
-| **Devices** | Every registered board on one line: presence, profile and chip, signal, firmware, its last event, Identify. **PROVISION A BOARD** starts a new one. |
+| **Devices** | Every registered board on one line: presence, profile and chip, signal, firmware, its last event, Identify. **PROVISION A BOARD** starts a new one; **PAIR** shows a QR code for a phone with the app ([section 26](#pair-an-app-a-script-or-a-worker)), or for any browser ([section 26](#a-browser-as-a-device)). |
 | **Device** (open one) | One device in four sub-pages, **INSTRUMENTS · ACTIVITY · FACTS · ENGINEERING**, under its name, presence, Identify and Rename. **Instruments** has one row per instrument (a light, the camera, a button, …) with its reading and at most one quick control, beside a glance (link, last word, clock) and its last events; a row opens that instrument's own page. **Activity** holds its events (filter by instrument) and its log; **Facts** its link, clock sync, running state, build and registry; **Engineering** diagnostics, bindings, OTA history, every raw command and the raw record. See *The device page* below. |
 | **Wall** | Instruments live, side by side: cameras, a microphone's level, a scale's trace. **ARRANGE** adds, moves and removes them. See *Windows and the wall* below. |
 | **Provision** | **New board**: six steps (plug in · network · board · name · flash · done), with a ring of nine arcs that light as the hub's stages complete; the flash arc fills with the bytes written. **Firmware**: profiles with Build, the builds kept, recent jobs. **Over the air**: preview, then deploy. A job page, `#/provision/<job>`, survives a reload. |
@@ -1884,6 +1889,7 @@ fr records status
 # record store: open, 2 records, 0 deleted, 0 files (0 B), rev 2
 #   folder ~/.fractonica/records
 #   client port: 7424, http://192.0.2.10:7424, advertised as "Fractonica lab-mac"
+#   https: 7425, https://lab-mac.local:7425, certificate until 2029-03-22
 #   clients: 1
 #   worker: not connected, model google/embeddinggemma-2, 0 queued, 0 parked, 0 vectors of 2 records
 ```
@@ -1916,7 +1922,32 @@ fr records rm entry-1               # every copy learns of the delete
 - A kind is a dotted lowercase name you choose (`sensor.temperature`). The hub stores any kind.
 - Files (photos, recordings) are sent over the client port, not by `fr`.
 
+### The Feed: one timeline of everything
+
+FEED on the dashboard shows the store as one timeline, newest first: journal entries and stories, and what your boards
+were asked to send. Thin lines mark the clock's own moments: a Helion begins, its Peak, its Node, its Valley. **Nothing a
+board does comes here by itself**: you say what to take, and when ([section 27](#27-captures-and-flows)).
+
+**Filters.** On the page, press the words: types, boards, parts, how far back; or type words. In the shell:
+
+```sh
+fr feed ls                                       # the newest
+fr feed ls --type photo,video --device cam-esp32-2
+fr feed ls --type journal --q "night walk"
+fr feed sources                                  # which types and boards there are
+```
+
+`fr records rm <id>` removes one entry. The Fractonica app shows the same entries
+in JOURNAL once it is paired.
+
 ### Pair an app, a script or a worker
+
+**With the dashboard:** open **DEVICES**, press **PAIR** and choose **THE APP**. Scan the QR code with the Fractonica app (**Settings › Hub ›
+Scan code**), or type the address and the code there. The page says who paired as soon as it has, and takes the code away.
+A code works once, for 10 minutes. Whoever has it can use your boards and read and write your records, so show it only to
+your own devices.
+
+**In a terminal,** also for scripts and workers, with the rights you choose:
 
 ```sh
 fr records pair --name "Phone"
@@ -1947,7 +1978,9 @@ fr records client revoke <id>                       # its token stops working; i
 An app paired with the scopes `devices` and `node` does two more things.
 
 **It shows and drives the boards**, with the hub's own list, presence and values. It can send commands, change
-bindings and rename a device. It cannot flash, build, use a USB port, or reach a file on the hub's disk; those stay
+bindings and rename a device. It can watch any camera and listen to any microphone of the fleet, also of another phone
+that lends its own, and take a photo, a film or a recording from there; what it takes is its own entry, so it can delete
+it. It cannot flash, build, use a USB port, or reach a file on the hub's disk; those stay
 with `fr` and the dashboard on the hub's machine. Deleting files on a board's card, updating firmware over the air and
 the like also need the scope `admin`, which a code never gives by itself. [Spec 13a](spec/13a-lan-ops.md) lists every
 operation.
@@ -1967,6 +2000,21 @@ fr records clients                                  # the column DEVICE names it
   being built; [design phone-p1](design/phone-p1.md)). Each has a switch in the app and starts **off**. Switched on, it can be
   watched from the hub without a question each time: `fr view iphone back mic`. The app shows on every screen what is
   live, with STOP.
+- Its sensors (motion, compass, air, light, whether something is near, place) and a button it shows on its screen are
+  instruments too, in the apps that have them: [section 28](#28-sensors).
+- **Its flashlight and its vibration**, `torch` and `haptic`, are driven as a board's LED and motor, by a command, a binding or a
+  flow, and from their pages on the dashboard:
+
+  ```sh
+  fr send iphone torch.set '{"on":true,"brightness":80}'
+  fr send iphone torch.blink '{"count":3}'
+  fr haptic pulse iphone --instance haptic --ms 400 --level 60
+  fr haptic tap iphone --instance haptic --hz 2 --ms 40 --count 10
+  fr send iphone haptic.stop
+  ```
+
+  Each has a switch in the app. Off, the answer is `switched off on the device`. The light goes out and the vibration ends
+  when somebody presses STOP on the phone, when the app leaves the screen, and 10 s after the phone lost the hub.
 - **Streams are not encrypted**, as a board's are not: somebody on the same Wi-Fi who records its traffic can see and
   hear them.
 - `fr ota all` and `fr deploy all` leave it out and say so: an app updates through its store.
@@ -1974,6 +2022,155 @@ fr records clients                                  # the column DEVICE names it
 - An app paired before this existed has neither right. Look its id up in `fr records clients`, then give it both:
   `fr records client set <id> --scopes read,write,search,devices,node`.
 - `fr records client revoke <id>` takes the phone out of the fleet at once. Its address is kept for it.
+
+### A browser as a device
+
+Any tablet, phone or laptop with a browser can be a screen, a button and a speaker of your fleet, and a camera and a microphone
+if you like. No app is installed.
+
+**Pair it.** Open **DEVICES**, press **PAIR** and choose **A BROWSER**. Give it a name if you like. Then either
+
+- point the device's own camera at the QR code and open the link, or
+- press **COPY THE LINK** and open it on the device, or
+- press **OPEN IT HERE** to try it in this browser.
+
+The page opens, pairs by itself and shows the Fractonica clock. Press **START** once: a browser makes no sound before
+somebody has touched the page. If the device does not find the address (an old Android does not know names that end in
+`.local`), choose **By number**. In a terminal: `fr records pair --kind browser --name "Kitchen"`.
+
+**Show something on it:**
+
+```sh
+fr screen kitchen text Dinner is ready --color FFD000 --emoji 🍲
+fr screen kitchen image porch.jpg                   # also video, sound
+fr screen kitchen view cam-esp32-2/cam              # another board's camera, live; also a microphone or a battery
+fr screen kitchen page lights.html                  # a page you made
+fr screen kitchen page http://192.0.2.7:8080        # or an address
+fr screen kitchen text Back soon --for 600          # ten minutes, then the clock
+fr screen kitchen clock                             # the clock again
+fr screen kitchen clock earth-phase                 # another face: instrument, reading, earth-phase
+```
+
+The dashboard does the same without a terminal, except files: open the device, then **screen**, then **SHOW**.
+
+**Use it as a button.** A press anywhere on the screen is `button.click` (Space and Enter too), and a finger is
+`touch.gesture`. So this takes a photo when you touch the tablet, and shows it there:
+
+```sh
+fr flow set look '{
+  "press": { "trigger": { "event": "kitchen.button.click" } },
+  "shot":  { "capture": { "device": "cam-esp32-2", "take": "photo" }, "after": "press" },
+  "show":  { "show": { "on": "kitchen", "entry": "{shot.entry}", "for_s": 30 }, "after": "shot" } }'
+```
+
+**Play on it:** `fr send kitchen speaker.tone '{"freq_hz":880,"ms":300}'`, or `fr audio play kitchen bell.wav`.
+
+**Good to know**
+
+- It is a device while its page is open. Reload it, or restart the hub, and it is back by itself with what it showed. After
+  a reload press START again for sound.
+- Touch the name in the corner for its panel: volume, Earth time, full screen, **FORGET** (it leaves the hub).
+- Open the page twice and the second window takes over; the first has **USE HERE**.
+- It can show and press, and nothing else: it cannot read your journal or drive your boards, so a tablet on the wall is safe to
+  touch for anybody.
+- A phone that is locked, or shows another app, is offline.
+- Some websites refuse to be shown inside another page. The screen then stays empty; a page of your own always works.
+- **A page you wrote**: draw on the event `resize` too, not only while it loads. It can find itself 0 by 0 for a moment.
+
+**Its camera and microphone.** A browser lends them only to a secure page (`https`). The hub has one, with a certificate it
+made itself. Install that once on each device, and there is no warning, now or later:
+
+1. On the device's page touch its name in the corner, then **CAMERA AND MICROPHONE**. The page shows the steps for this kind of
+   device: iPhone and iPad, Mac, Windows, Android.
+   On the hub's own Mac one command does it. macOS asks for your password:
+
+   ```sh
+   fr records cert --trust
+   ```
+2. Press **OPEN THE SECURE PAGE**. It opens as the same device, with its name. Switch **CAMERA** or **MICROPHONE** on, and say yes
+   to the browser. The microphone also needs START.
+
+From then on every way leads to the secure page by itself: the QR code of **PAIR**, and the plain address too.
+
+In a hurry, or on somebody else's computer? **GO ON WITHOUT IT**: the browser warns you, and you go on past the warning's details.
+Chrome asks again after some days. The page then has **NO MORE WARNINGS** in its panel, with the same steps. An iPhone always
+needs the certificate.
+
+Then it is a camera like any other:
+
+```sh
+fr view kitchen cam                                 # live, in a window; also mic
+fr capture take kitchen photo --wait 30
+fr audio record kitchen heard.wav --seconds 10
+fr screen hall view kitchen/cam                     # on the screen in the hall
+```
+
+- Both start **off**. What is off, the hub cannot start; what is on, it may start whenever it likes. While one runs the page
+  says **CAMERA LIVE** with **STOP**.
+- On the hub's own computer, at `http://127.0.0.1:7424/device`, both are there without any of this.
+- A phone runs one camera at a time, and none while its page is hidden. A computer's goes on behind other windows.
+- **Without internet** all of this works. A device with the certificate keeps the page in its browser as well: it opens while the
+  hub is off, and finds the hub when its address has changed.
+- The certificate is good for this hub alone: the key that signed it is thrown away. It ends after about two years. `fr hub
+  status` says so a month before, and what installed the old one then installs the new one.
+- `fr records cert` shows it with its fingerprint. `fr records cert --renew` makes another at once, if you ever fear for it.
+- A secure page shows no plain `http` address (`fr screen kitchen page http://…`): browsers forbid it. A page of your own
+  (a file) always works. A tablet that is there to show such addresses: open `http://<hub>:7424/device#plain` on it once, and
+  it stays plain.
+- To take the certificate off a Mac: Keychain Access › login › Certificates › "Fractonica hub …" › delete.
+
+### Ask something on a screen
+
+A **widget** is something to see and to answer: a question, a form, a quiz, a chart. It appears over what the screen shows and stays until
+somebody answers. It works on every screen that is a page: a browser as above, and a phone with an app of Fractonica.
+
+**One question** waits for its answer and prints it:
+
+```sh
+fr ask kitchen "What shall we cook?" --options "Soup,Risotto,Tacos" --other
+fr ask kitchen "Water the plants?" --yes-no
+fr ask kitchen "Show me the fridge" --photo         # prints the path of the photo
+fr ask kitchen "Tell me about your day" --voice
+```
+
+Also `--number`, `--film`, `--file`, `--sketch`; with nothing, whoever answers types. Ctrl+C takes the question off again.
+
+**More than one** is a small file. Save this as `dinner.json`:
+
+```json
+{
+  "title": "Dinner",
+  "from": "Kitchen",
+  "parts": [
+    { "choice": "cook", "ask": "What shall we cook?", "options": ["Soup", "Risotto", "Tacos"], "many": true },
+    { "scale": "hungry", "ask": "How hungry are you?", "low": "A little", "high": "Very" },
+    { "photo": "fridge", "ask": "Show me the fridge", "optional": true }
+  ]
+}
+```
+
+```sh
+fr widget show kitchen dinner.json --wait 600       # ten minutes at most
+fr widget parts                                     # everything a widget can be made of, with examples
+fr widget check dinner.json                         # what is wrong with it, without showing it
+fr widget ls                                        # what was asked; get, wait, end, rm take its id
+```
+
+An HTML page of your own works the same way: `fr widget show kitchen game.html`. In it `fractonica.answer(…)` is the answer.
+
+**An agent does this for you.** Say "ask my phone three questions about the workshop, and show me the answers", or "make a quiz about the
+planets for the kitchen tablet". The dashboard has it too: the device, then **screen**, then **SHOW**, **A QUESTION**; the answers stand
+under it.
+
+**Good to know**
+
+- **NOT NOW** is always there. Then the state is `declined`.
+- A device that is away gets the question when it is back. A second question waits until the first is over.
+- Nothing is lost when the page is reloaded or the hub restarted: the answers given so far are there.
+- Answers and photos stay on the hub for 30 days, in no log and not in the Feed. `--feed` puts them into the Feed.
+- A voice answer needs the secure page in a browser (above). On a plain one you pick a file instead.
+- For a screen that belongs to another hub, the pictures you name have to be on that hub's machine, and the photos of the
+  answers are there too.
 
 ### Bring the journal hub's data over
 
@@ -1984,12 +2181,14 @@ fr records import <its data folder> --dry-run       # reads and counts; writes n
 fr records import <its data folder>                 # into an empty store: this hub becomes that hub
 ```
 
-- The folder is only read. Files are cloned on an APFS disk (no extra space), copied elsewhere.
+- The folder is only read. Files are cloned when both folders are on one APFS disk (no extra space), copied elsewhere;
+  without room for the copy the import is refused at once.
 - Into an empty store the import keeps that hub's id, its change numbers, its vectors and its clients, so a paired
   app goes on once it is given this hub's address (port 7424 in place of 8787).
 - Stop the journal hub first for an exact copy. If it was running, import again later with `--merge` for what it
   wrote in between.
-- Into a store that already has records, add `--merge`.
+- Into a store that already has records, add `--merge`. Its own records stay, and what the journal's worker had made for
+  the search comes along. Run it again whenever you like: it takes only what is new.
 
 | You see | Do this |
 |---|---|
@@ -2005,4 +2204,137 @@ fr records import <its data folder>                 # into an empty store: this 
 | The phone is not in `fr devices ls` | It lacks the scope `node`, or the hub has no network stored (`fr net set`), so it has no address to give. |
 
 The client port is plain HTTP for a network you trust: tokens and records are not encrypted
-([spec 13 §13.7](spec/13-clients.md)).
+([spec 13 §13.7](spec/13-clients.md)). Its `https` side (7425) is used by a browser's secure page.
+
+| You see | Do this |
+|---|---|
+| `fr hub status` warns that there is no `https` | It says why: another program holds 7425, or the machine's clock is not set. All else works; a browser has no camera meanwhile. |
+| An iPhone's secure page opens but never comes online | The certificate is downloaded but not trusted yet: Settings › General › About › Certificate Trust Settings. |
+| The certificate is installed, and the browser still warns | Close the browser completely and open it again. Then look at the address: it must be one `fr records cert` lists under "good for". Firefox on Android does not take certificates a person installs unless told to in its own settings (*inferred*): use Chrome there. |
+
+## 27. Captures and flows
+
+A **capture** says what to take from a board: a photo, a timelapse, a video, a recording, a value or a curve. A **flow** says when, and
+what else should happen. What a capture takes becomes an entry in the Feed. No board needs new firmware for it. Films need
+ffmpeg on the hub's machine (`fr doctor` says so): `brew install ffmpeg`.
+
+### Take something
+
+```sh
+fr capture set cam-esp32-2 photo --take photo --size uxga --emoji random --title 'Photo at {stamp}'
+fr capture set cam-esp32-2 lapse --take timelapse --every-s 60 --length-s 3600 --size svga
+fr capture set cam-esp32-2 clip --take video --length-s 20 --size svga
+fr capture set desk battery --take curve --from battery.mv --over Helion --title 'The battery over {helion}'
+
+fr capture set mic-s3 minute --take audio --length-s 60
+
+fr capture run cam-esp32-2 photo --wait 30        # now, by hand
+fr capture ls                                     # all of them, in words
+```
+
+Something once, without setting it up first:
+
+```sh
+fr capture take cam-esp32-2 photo --wait 30
+fr capture take mic-s3 audio                      # says its job, and records until you end it (10 minutes at most)
+fr jobs finish <job>                              # ends it and keeps it; fr jobs cancel throws it away
+```
+
+- A board can have as many as you like, each with its name. `set` with a name it has replaces that one whole.
+- `--type porch` makes entries of your own type: they can be filtered by it, and drawn in their own way later.
+- `--keep 100` keeps the last hundred it made and deletes older ones. Without it all stay.
+- A camera gives as many pictures as it manages: a small ESP32-CAM about 7 to 12 a second at 800 × 600. Films have no sound.
+- A recording is an M4A of about half a megabyte a minute, with a line that shows how loud it was. Without ffmpeg it stays a WAV,
+  four times as large.
+- A long timelapse ends when the hub stops, and leaves nothing.
+
+### Say when
+
+By the clock, at each Helion's beginning (ascent) and Node (descent):
+
+```sh
+fr flow set helion-turns '{
+  "turn": { "trigger": { "schedule": "Helion", "at": ["ascent", "descent"] } },
+  "shot": { "capture": "cam-esp32-2/photo", "after": "turn" } }'
+```
+
+By a button, with one beep when it worked and three when it did not:
+
+```sh
+fr flow set photo-on-press '{
+  "press": { "trigger": { "event": "big-button-one.button.click" } },
+  "there": { "if": { "device": "cam-esp32-2", "is": "online" }, "after": "press" },
+  "shot":  { "capture": "cam-esp32-2/photo", "after": "there.yes" },
+  "good":  { "command": "big-button-one.buzzer.beep", "args": { "count": 1 }, "after": "shot" },
+  "bad":   { "command": "big-button-one.buzzer.beep", "args": { "count": 3 }, "after": ["there.no", "shot.failed"] } }'
+```
+
+By a value, with a note in the Feed:
+
+```sh
+fr flow set battery-low '{
+  "low": { "trigger": { "value": "desk.battery.mv", "below": 3500, "hold_s": 60, "back": 100 } },
+  "say": { "entry": { "type": "alarm", "emoji": "🪫", "title": "{low.device}: {low.reading}" }, "after": "low" } }'
+```
+
+By a program: `fr trigger set door --api`, a flow that begins with `"trigger": "door"`, then `fr trigger fire door`, or
+`POST /api/v1/op/trigger_fire {"name": "door"}`. A paired client with the scope `devices` can call it over the network.
+
+- The moments of a period: `ascent`, `peak`, `descent`, `valley`. Any period: `Preon`, `Nuclide`, …
+- `"once": true` in a trigger: it fires one time.
+- Conditions: a board online or offline, where in a period it is, a value, and `all`, `any`, `not` of these.
+- Everything that can be used on your network, with examples: `fr flow blocks`. All the rules: [spec 14](spec/14-flows.md).
+
+### Look after them
+
+```sh
+fr flow ls                          # each in words, when it is next due, and what is wrong with it if anything
+fr flow test photo-on-press         # what it would do now; does none of it
+fr flow run photo-on-press          # do it now
+fr flow runs photo-on-press         # what happened, block by block
+fr flow set photo-on-press --turn off
+fr flow rm photo-on-press
+```
+
+| You see | Do this |
+|---|---|
+| A flow does nothing | `fr flow ls`: is it on, and does it name a problem? Then `fr flow runs <name>`. Is the board online? The press that wakes a sleeping button is not a click. |
+| `skipped` counts up | It was set off while it still ran, or within its `--min-gap-s`. `--busy wait` lets it take turns, `--busy restart` starts over. |
+| It switched itself off | It would have run more than 300 times in a minute. Mend what sets it off or give it `--min-gap-s`, then `--turn on`. |
+| A run is `interrupted` | The hub stopped while it ran. It is not repeated. |
+| `ffmpeg is not installed` | Install it on the hub's machine and restart the hub. Photos, values and curves work without. |
+| `… is on the hub …, which has kept its values` | Make that curve on the hub the board is connected to: `fr --at <hub> capture set …`. |
+
+---
+
+## 28. Sensors
+
+A **sensor** measures a few numbers at the same moment and says them slowly by itself, or all of them live. A phone has
+several when an app lends them to the fleet: `motion`, `compass`, `air`, `near`, `light`, `place`. No board has one yet.
+
+```sh
+fr devices get iphone                             # which sensors it has
+fr sensor read iphone motion                      # what it measures now, a line a channel
+fr view iphone motion compass                     # live, each in a window
+fr sensor record iphone motion --seconds 60 --wait 70    # every sample to a CSV under ~/.fractonica/sensors
+```
+
+- **In a window or on its page** each channel has a line of its last moments and its value. A heading has a needle, an
+  attitude a horizon. Point at a line and every row says what it was then. HOLD keeps the picture still while the stream goes
+  on. RECORD saves what this page sees as a CSV when you stop it.
+- **The recording of the hub** (`fr sensor record`) needs no page open. Its CSV has the time, the seconds since the first
+  sample, and a column a channel with its unit. An empty field is a value the phone could not say.
+- **Units** show in the dashboard's Earth mode. The bare numbers are the same in both modes.
+- **In flows** a channel is a value like any other: `"value": "iphone.air.pressure", "below": 1000`, or
+  `fr capture set iphone tilt --take curve --from motion.roll --over Helion`.
+
+**Where the phone is stays with the phone.** `place` says nothing until you press READ or START, or ask
+`fr sensor read iphone place`. The hub does not keep the answer. A track exists only where you record one, in that file.
+
+| You see | Do this |
+|---|---|
+| `switched off` or OFF ON THE PHONE | Its switch in the app is off. Some start off, because iOS asks the person first. |
+| `place` takes some seconds | The phone starts looking when it is asked. Indoors it may know no height: `-`. |
+| `light` is only roughly right | A phone tells no app its light sensor's values. It is worked out from the front camera's exposure. |
+| The screen goes dark at `near` | iOS does that while something is close to the screen. |
+| A jump in the CSV's time | The phone's Wi-Fi was too slow for a moment. The lost samples are counted, not made up. |

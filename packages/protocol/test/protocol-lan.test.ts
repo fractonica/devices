@@ -12,10 +12,11 @@ const words = (text: string) => text.split(/\s+/).filter(Boolean).sort();
 
 const DEVICES = words(`
   audio_level audio_monitor battery_calibrate battery_status binding_list binding_set camera_sd_list camera_set camera_status capability_list
+  capture_list capture_run capture_take
   cell_list cell_show command_send csi_status device_get device_hubs_get device_list device_pins device_update display_refresh display_text
-  events_read haptic_play haptic_pulse haptic_stop haptic_tap hub_peers job_cancel job_get job_logs job_wait latency_stats logs_assert logs_read
+  events_read haptic_play haptic_pulse haptic_stop haptic_tap hub_peers job_cancel job_finish job_get job_logs job_wait latency_stats logs_assert logs_read
   message_send ota_status rtc_read rtc_set rtc_sync scale_calibrate scale_read scale_status scale_tare storage_info storage_ls
-  time_convert time_ladder time_next time_now wait_for_device wait_for_event wait_for_log`);
+  time_convert time_ladder time_next time_now trigger_fire wait_for_device wait_for_event wait_for_log`);
 const ADMIN = words(`
   app_list app_logs app_logs_wait app_remove app_restart app_start app_stop battery_load battery_reset_calibration binding_clear camera_sd_delete
   device_adopt device_hubs_set ota_deploy rtc_aging scale_reset_calibration storage_mkdir storage_rm`);
@@ -46,7 +47,7 @@ describe('who on the LAN may call an op (lan)', () => {
       expect(o.mcp?.hide, o.name).toBeUndefined();
     }
     // The ones that would read the hub's disk or answer a token, by name: closed whatever else changes.
-    for (const name of words('audio_play storage_put display_image display_render display_html record_import client_generate app_dev_env app_env app_upload app_deploy hub_status hub_doctor device_enroll')) {
+    for (const name of words('audio_play storage_put screen_show display_image display_render display_html record_import client_generate app_dev_env app_env app_upload app_deploy hub_status hub_doctor device_enroll')) {
       expect(ops.find((o) => o.name === name)!.lan, name).toBeUndefined();
     }
   });
@@ -72,7 +73,8 @@ describe('which commands a client may send', () => {
     expect(by(null)).toEqual(
       words(`analog_in.inject audio_in.stream_start audio_in.stream_stop audio_out.play battery.inject button.inject camera.sd_fetch camera.stream_start
         camera.stream_stop csi.stream_start csi.stream_stop diag.exec display.snapshot display.snapshot_read node.bind_clear node.bind_set node.hubs_set
-        node.net_set node.reboot node.set_alias node.set_groups radio_tx.start radio_tx.stop rtc.inject scale.inject stepper.inject_fault touch.inject`),
+        node.net_set node.reboot node.set_alias node.set_groups radio_tx.start radio_tx.stop rtc.inject scale.inject sensor.read sensor.stream_start
+        sensor.stream_stop stepper.inject_fault touch.inject`), // sensor.read: a phone's place is not a client's to ask for
     );
   });
 
@@ -106,7 +108,8 @@ describe('which commands a client may send', () => {
 
   it('a capability this hub does not know: the strictest answer over the ones with such a command', () => {
     expect(lanCommand(null, 'toggle', caps)).toBe('devices');
-    expect(lanCommand(null, 'read', caps)).toBe('devices');
+    expect(lanCommand(null, 'read', caps)).toBeNull(); // open on fr.scale, closed on fr.sensor
+    expect(lanCommand(null, 'tare', caps)).toBe('devices');
     expect(lanCommand(null, 'remove', caps)).toBe('admin');
     expect(lanCommand(null, 'play', caps)).toBeNull(); // fr.haptic's is open, fr.audio_out's is not
     expect(lanCommand(null, 'stop', caps)).toBeNull(); // fr.radio_tx

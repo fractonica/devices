@@ -1,20 +1,15 @@
 // The csi sink of the generic stream route (design csi-c1 D11, §12; stream H): each chunk is parsed as a csi1 block
 // (whole records, at least one), counted (records, blocks, and the records the board dropped: a jump of first_index
 // past the previous block's first_index + its record count, counted and never filled), written to an optional .csi
-// file (§12: the head `FRCSI1\0\0` + version u32 LE, then each block as its length u32 LE and its exact bytes), and handed to the live fan-out (streams/live.ts). The file is written into
-// `<path>.<pid>-<random>.tmp` beside `path`, flushed to disk (fsync) and renamed when the stream ends, so a reader
-// never sees half a file, nor (after a power cut) a renamed one whose blocks never reached the disk; a
-// revoked stream (its op failed) leaves none. A hub killed mid-stream leaves the temp, removed at the next start.
-
-import { randomBytes } from 'node:crypto';
-import { closeSync, fsyncSync, openSync, readdirSync, renameSync, rmSync, writeSync } from 'node:fs';
-import { join } from 'node:path';
+// file (§12: the head `FRCSI1\0\0` + version u32 LE, then each block as its length u32 LE and its exact bytes), and handed to the live fan-out (streams/live.ts). The file is whole
+// or not there (temp-file.ts); a revoked stream (its op failed) leaves none.
 
 import { type CsiBlock, csiFileHead, CsiParseError, parseCsiBlock } from '@fractonica/sdk/csi';
 
 import { FramingError } from '../audio/chunked.ts';
 import type { StreamCounts } from './live.ts';
 import type { StreamEndReason, StreamSink } from './route.ts';
+import { sweepTemps, TempFile } from './temp-file.ts';
 
 /** The largest block taken: §12 closes a block before 8,192 B; this leaves room and still bounds a bad node. */
 export const CSI_BLOCK_MAX_BYTES = 64 * 1024;
@@ -25,69 +20,24 @@ export const CSI_TEMP_RE = /\.csi\.\d+-[0-9a-f]{8}\.tmp$/i;
 /** A csi stream's counts (streams/live.ts StreamCounts): `records` csi records, `dropped` first_index jumps, `bytes` block bytes. */
 export type CsiCounts = StreamCounts;
 
-/** A .csi file written into a temp file (head, then length-prefixed blocks), renamed to `path` by finish(). Writes are synchronous, in order. */
-export class CsiFile {
-  readonly path: string;
-  #tmp: string;
-  #fd: number | null;
-  bytes = 0;
-
+/** A .csi file (head, then length-prefixed blocks): whole or not there (temp-file.ts). */
+export class CsiFile extends TempFile {
   constructor(path: string) {
-    this.path = path;
-    this.#tmp = `${path}.${process.pid}-${randomBytes(4).toString('hex')}.tmp`;
-    this.#fd = openSync(this.#tmp, 'wx', 0o644);
+    super(path);
     try {
-      this.#put(csiFileHead());
+      this.put(csiFileHead());
     } catch (e) {
       this.abort();
       throw e;
     }
   }
 
-  #put(b: Uint8Array): void {
-    let off = 0;
-    while (off < b.length) {
-      off += writeSync(this.#fd!, b, off, b.length - off);
-    }
-    this.bytes += b.length;
-  }
-
-  get tempPath(): string {
-    return this.#tmp;
-  }
-
   /** One block: its length u32 LE, then its exact bytes. */
   write(b: Uint8Array): void {
     const len = Buffer.alloc(4);
     len.writeUInt32LE(b.length, 0);
-    this.#put(len);
-    this.#put(b);
-  }
-
-  /** Flushes the temp to disk, closes it and renames it into place (the rename must never land before the bytes). */
-  finish(): void {
-    if (this.#fd !== null) {
-      const fd = this.#fd;
-      this.#fd = null;
-      try {
-        fsyncSync(fd);
-      } finally {
-        closeSync(fd);
-      }
-      renameSync(this.#tmp, this.path);
-    }
-  }
-
-  abort(): void {
-    if (this.#fd !== null) {
-      try {
-        closeSync(this.#fd);
-      } catch {
-        // already gone
-      }
-      this.#fd = null;
-    }
-    rmSync(this.#tmp, { force: true });
+    this.put(len);
+    this.put(b);
   }
 }
 
@@ -187,30 +137,5 @@ export class CsiSink implements StreamSink {
   }
 }
 
-/** Removes CsiFile temps (regular files only, symlinks not followed) under `root`: what a hub killed mid-stream left. */
-export function sweepCsiTemps(root: string, maxDepth = 8): string[] {
-  const removed: string[] = [];
-  const walk = (dir: string, depth: number) => {
-    let entries;
-    try {
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const e of entries) {
-      const p = join(dir, e.name);
-      if (e.isDirectory() && depth < maxDepth) {
-        walk(p, depth + 1);
-      } else if (e.isFile() && CSI_TEMP_RE.test(e.name)) {
-        try {
-          rmSync(p);
-          removed.push(p);
-        } catch {
-          // gone meanwhile
-        }
-      }
-    }
-  };
-  walk(root, 0);
-  return removed;
-}
+/** Removes CsiFile temps under `root`: what a hub killed mid-stream left. */
+export const sweepCsiTemps = (root: string): string[] => sweepTemps(root, CSI_TEMP_RE);

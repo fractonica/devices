@@ -1,0 +1,14 @@
+schema: fractonica/part@1
+id: rocker-switch
+name: Mini rocker switch (SPST, KCD1 style)
+category: misc
+summary: A two-pin on/off rocker switch for a panel cutout, rated several amps (KCD1 6 A 250 VAC; about 13 x 19 mm).
+specs:
+  contacts: SPST, 6 A at 250 VAC (KCD1)
+  cutout: 13 x 19 mm (KCD1; measure yours)
+inferred: [cutout]
+pins:
+  - { name: a, desc: one leg }
+  - { name: b, desc: the other leg }
+notes:
+  - "Skip the tiny slide switches sold for breadboards: they are rated about 0.3 A, and a boost feeding an amplifier draws amps."

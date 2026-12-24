@@ -150,11 +150,11 @@ const auto kEncode = [](const auto &x, fr::wire::Writer &w) { return encode(x, w
     {                                                                                           \
         roundtrip<T>(data, d, kEncode, decode, T::kMaxSize);                                    \
     }
-#define FR_GEN_STATE_DECODER(ident, type, V, encode_fn, decode_fn, max_size)                    \
+#define FR_GEN_STATE_DECODER(ident, type, encode_fn, decode_fn, max_size, ...)                  \
     static std::vector<frf::Bytes> corpus_##ident() { return corpus_for(type); }                \
     FUZZ_TARGET(gen_##ident, "gen." type, corpus_##ident)                                       \
     {                                                                                           \
-        roundtrip<V>(data, d, encode_fn, decode_fn, max_size);                                  \
+        roundtrip<__VA_ARGS__>(data, d, encode_fn, decode_fn, max_size);                        \
     }
 #include "decoders.inc"
 #undef FR_GEN_DECODER
@@ -198,7 +198,7 @@ void message_body(uint8_t cls, uint8_t kind, std::span<const uint8_t> body, frf:
 {
     bool hit = false;
 #define FR_GEN_DECODER(ident, type, T, decode) hit = hit || try_message<T>(cls, kind, body, decode, d);
-#define FR_GEN_STATE_DECODER(ident, type, V, encode_fn, decode_fn, max_size)
+#define FR_GEN_STATE_DECODER(ident, type, encode_fn, decode_fn, max_size, ...)
 #include "decoders.inc"
 #undef FR_GEN_DECODER
 #undef FR_GEN_STATE_DECODER
@@ -231,7 +231,7 @@ void serial_body(uint8_t type, std::span<const uint8_t> body, frf::Digest &d)
 {
     bool hit = false;
 #define FR_GEN_DECODER(ident, type_name, T, decode) hit = hit || try_serial<T>(type, body, decode, d);
-#define FR_GEN_STATE_DECODER(ident, type_name, V, encode_fn, decode_fn, max_size)
+#define FR_GEN_STATE_DECODER(ident, type_name, encode_fn, decode_fn, max_size, ...)
 #include "decoders.inc"
 #undef FR_GEN_DECODER
 #undef FR_GEN_STATE_DECODER

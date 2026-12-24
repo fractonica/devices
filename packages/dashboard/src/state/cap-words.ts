@@ -43,6 +43,7 @@ const MEMBERS: Readonly<Record<string, Partial<MemberWords>>> = {
   'fr.camera.from_frame': { words: 'from frame' },
   'fr.camera.from': { words: 'from recording' },
   'fr.led.on': { words: 'state' },
+  'fr.led.access': { words: 'use' },
   'fr.led.on_ms': { words: 'lit for' },
   'fr.led.off_ms': { words: 'dark for' },
   'fr.led.count': { words: 'times' },
@@ -66,6 +67,7 @@ const MEMBERS: Readonly<Record<string, Partial<MemberWords>>> = {
   'fr.haptic.accent': { words: 'accent every' },
   'fr.haptic.accent_level': { words: 'accent strength' },
   'fr.haptic.active': { words: 'running' },
+  'fr.haptic.access': { words: 'use' },
   'fr.haptic.program': { words: 'what ran' },
   'fr.haptic.reason': { words: 'how it ended' },
   'fr.storage.total_mb': { words: 'size', unit: 'MB' },
@@ -140,7 +142,14 @@ const MEMBERS: Readonly<Record<string, Partial<MemberWords>>> = {
   'fr.pixels.len': { words: 'LEDs' },
   'fr.pixels.bg': { words: 'background' },
   'fr.pixels.max_brightness': { words: 'brightest allowed' },
+  'fr.sensor.names': { words: 'its values' },
+  'fr.sensor.quantities': { words: 'what they measure' },
+  'fr.sensor.age_ms': { words: 'taken before' },
+  'fr.sensor.rate_hz': { words: 'samples' },
 };
+
+/** A lent instrument's `access` (a phone's lamp and vibration), as state/access.ts says it. */
+const ACCESS_WORDS = { open: 'allowed', off: 'off on the device', taken: 'in use on the device' };
 
 /** Enum member words, by `<cap>.<Type>`: a member the table leaves out is its name with spaces. */
 const ENUMS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
@@ -188,6 +197,8 @@ const ENUMS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'fr.buzzer.DoneReason': { done: 'played out', stopped: 'stopped', replaced: 'replaced', hub_lost: 'hub went quiet', error: 'failed' },
   'fr.pixels.ColorOrder': { grb: 'GRB', rgb: 'RGB' },
   'fr.pixels.Effect': { none: 'none', rainbow_chase: 'rainbow chase', test: 'test pattern' },
+  'fr.led.Access': ACCESS_WORDS,
+  'fr.haptic.Access': ACCESS_WORDS,
   'fr.haptic.Kind': { erm: 'vibration motor', solenoid: 'solenoid' },
   'fr.haptic.Program': { pulse: 'pulse', play: 'pattern', tap: 'taps' },
   'fr.haptic.DoneReason': { done: 'ran out', stopped: 'stopped', replaced: 'replaced', hub_lost: 'hub went quiet', cut: 'cut' },
@@ -272,6 +283,7 @@ const COMMANDS: Readonly<Record<string, CommandWords>> = {
   'fr.button.inject': { verb: 'simulate', does: 'Plays a gesture on {inst} as if a finger made it (a test build only).' },
   'fr.analog_in.read': { verb: 'read', does: 'Asks {inst} for a fresh reading.' },
   'fr.analog_in.inject': { verb: 'simulate a value', does: 'Holds {inst} at the value chosen, as if the input read it (a test build only).' },
+  'fr.sensor.read': { verb: 'read', does: 'Asks {inst} what it measures now.' },
   'fr.display.clear': { verb: 'clear', does: 'Fills {inst} with one colour.' },
   'fr.display.text': { verb: 'write text', does: 'Writes the text on {inst} at the place chosen.' },
   'fr.display.fill_rect': { verb: 'fill a box', does: 'Fills a box on {inst} with one colour.' },

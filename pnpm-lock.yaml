@@ -124,6 +124,31 @@ importers:
         specifier: 8.3.4
         version: 8.3.4(@types/node@26.6.5)(jiti@2.7.0)(yaml@2.9.1)
 
+  packages/device-page:
+    dependencies:
+      '@fractonica/dashboard':
+        specifier: workspace:*
+        version: link:../dashboard
+      '@fractonica/node':
+        specifier: workspace:*
+        version: link:../node
+      '@fractonica/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@fractonica/sdk':
+        specifier: workspace:*
+        version: link:../sdk
+      '@fractonica/time':
+        specifier: workspace:*
+        version: link:../time
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.5
+        version: 26.6.5
+      vite:
+        specifier: 8.3.4
+        version: 8.3.4(@types/node@26.6.5)(jiti@2.7.0)(yaml@2.9.1)
+
   packages/host:
     dependencies:
       '@fractonica/protocol':
@@ -178,6 +203,12 @@ importers:
       '@types/ws':
         specifier: 8.18.2
         version: 8.18.2
+
+  packages/node:
+    dependencies:
+      '@fractonica/protocol':
+        specifier: workspace:*
+        version: link:../protocol
 
   packages/protocol:
     dependencies:

@@ -1,0 +1,329 @@
+/*
+ * feed.css - the Feed page (pages/feed.tsx): the filters as chips, the rows on hairlines (time, who, what), and the
+ * clock's moments as quiet engraved lines. Tokens only (styles/base.css header).
+ */
+
+.feed-filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.feed-filter {
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  align-items: baseline;
+  gap: var(--sp-3);
+}
+
+.feed-filter-label {
+  color: var(--c-ash);
+}
+
+.feed-list {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--sp-4);
+}
+
+/* ------------------------------------------------------------------ a row */
+
+.feed-row {
+  display: grid;
+  grid-template-columns: 11em minmax(6rem, 9rem) minmax(0, 1fr);
+  column-gap: var(--sp-4);
+  align-items: baseline;
+  padding: 10px 0 9px;
+  border-bottom: var(--hair) solid var(--c-etch2);
+  font-size: var(--fs-data);
+}
+
+/* a picture alone has no line of text to stand on: its foot would pull the time down */
+.feed-row:has(> .feed-entry > .feed-media:first-child) {
+  align-items: start;
+}
+
+html[data-mode='earth'] .feed-row {
+  grid-template-columns: 15em minmax(6rem, 9rem) minmax(0, 1fr);
+}
+
+.feed-time {
+  color: var(--c-bone);
+  white-space: nowrap;
+}
+
+.feed-time .ui-ftime-stack {
+  align-items: flex-start;
+}
+
+.feed-who {
+  color: var(--c-bone);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.feed-entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.feed-title {
+  font-size: var(--fs-value);
+  color: var(--c-bone);
+  overflow-wrap: anywhere;
+}
+
+.feed-text {
+  color: var(--c-ash);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 68ch;
+}
+
+.feed-said {
+  color: var(--c-ash);
+  overflow-wrap: anywhere;
+}
+
+/* the type of an entry, when its owner gave it one, under who sent it */
+.feed-type {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--c-ash);
+}
+
+.feed-value {
+  font-size: var(--fs-value);
+  color: var(--c-bone);
+}
+
+.feed-value .earth {
+  margin-left: 0.6em;
+}
+
+.feed-value-what {
+  margin-right: 0.8em;
+  font-size: var(--fs-data);
+  color: var(--c-ash);
+}
+
+/* ---------------------------------------------------------------- pictures */
+
+.feed-media {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--sp-2);
+}
+
+.feed-still {
+  position: relative;
+  padding: 0;
+  border: var(--hair) solid var(--c-etch2);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--c-etch1);
+}
+
+.feed-still:hover {
+  border-color: var(--c-etch3);
+}
+
+.feed-still img {
+  display: block;
+  max-width: 100%;
+  height: 148px;
+  object-fit: cover;
+}
+
+.feed-still[data-open] {
+  width: 100%;
+}
+
+.feed-still[data-open] img {
+  width: 100%;
+  height: auto;
+  max-height: 78vh;
+  object-fit: contain;
+}
+
+.feed-still-word {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 5px 8px;
+  text-align: center;
+  color: var(--c-bone);
+  background: color-mix(in srgb, var(--c-void) 62%, transparent);
+}
+
+.feed-media video {
+  max-width: 100%;
+  max-height: 78vh;
+  border-radius: var(--radius);
+}
+
+.feed-file {
+  color: var(--c-ash);
+  font-size: var(--fs-earth);
+}
+
+/* ------------------------------------------------------------------ curves */
+
+.feed-curve {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  max-width: 420px;
+  margin: 0;
+}
+
+.feed-curve figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--sp-2);
+  font-size: var(--fs-earth);
+  line-height: 17px;
+}
+
+.feed-curve-what {
+  color: var(--c-ash);
+}
+
+.feed-curve svg {
+  display: block;
+  width: 100%;
+  height: 44px;
+  overflow: visible;
+  touch-action: pan-y;
+}
+
+.feed-curve path,
+.feed-curve line {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.feed-curve .base {
+  stroke: var(--c-etch2);
+  stroke-width: 0.75px;
+}
+
+.feed-curve .span {
+  stroke: var(--c-lumen-dim);
+  stroke-width: 2px;
+}
+
+.feed-curve .line {
+  stroke: var(--c-lumen);
+  stroke-width: 1.25px;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.feed-curve .now {
+  stroke: var(--c-etch3);
+  stroke-width: 1px;
+}
+
+.feed-curve-value {
+  min-height: 17px;
+  font-size: var(--fs-earth);
+  line-height: 17px;
+  color: var(--c-bone);
+}
+
+.feed-curve-value .earth {
+  margin-left: 0.6em;
+}
+
+/* ------------------------------------------------------------------- sound */
+
+.feed-levels {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  height: 36px;
+}
+
+.feed-levels path {
+  fill: none;
+  stroke: var(--c-lumen-dim);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+/* ---------------------------------------------------------------- a moment */
+
+.feed-moment {
+  display: grid;
+  grid-template-columns: 11em minmax(var(--sp-3), 1fr) auto minmax(var(--sp-3), 1fr);
+  align-items: center;
+  column-gap: var(--sp-4);
+  padding: 11px 0 10px;
+  font-size: var(--fs-data);
+}
+
+html[data-mode='earth'] .feed-moment {
+  grid-template-columns: 15em minmax(var(--sp-3), 1fr) auto minmax(var(--sp-3), 1fr);
+}
+
+.feed-moment .feed-time {
+  color: var(--c-ash);
+}
+
+.feed-moment-rule {
+  height: 0;
+  border-top: var(--hair) solid var(--c-etch2);
+}
+
+/* ------------------------------------------------------------------- phone */
+
+@media (max-width: 699.98px) {
+  /* five filters above the timeline: each stays one line that scrolls sideways, fading where it is cut */
+  .feed-filter {
+    grid-template-columns: 58px minmax(0, 1fr);
+    gap: var(--sp-2);
+  }
+
+  .feed-filters .ui-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .feed-filters .ui-chips[data-more] {
+    -webkit-mask-image: linear-gradient(to right, var(--c-bone) calc(100% - 36px), transparent);
+    mask-image: linear-gradient(to right, var(--c-bone) calc(100% - 36px), transparent);
+  }
+
+  .feed-filters .ui-chip {
+    flex: none;
+  }
+
+  .feed-row,
+  html[data-mode='earth'] .feed-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--sp-2);
+  }
+
+  .feed-entry {
+    grid-column: 1 / -1;
+  }
+
+  .feed-moment,
+  html[data-mode='earth'] .feed-moment {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 4px;
+  }
+
+  .feed-moment-rule {
+    display: none;
+  }
+}

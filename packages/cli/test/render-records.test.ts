@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Job } from '@fractonica/protocol';
 
-import { bytes, recordLine, utc } from '../src/render-records.ts';
+import { bytes, pairingQr, recordLine, utc } from '../src/render-records.ts';
 import { renderResult } from '../src/render.ts';
 
 const ok = (data: unknown) => ({ ok: true as const, cursor: '', data });
@@ -131,6 +131,12 @@ describe('fr records output', () => {
       '  client port: not listening (listen EADDRINUSE)\n  clients: 7\n  worker: not connected, model m, 0 queued, 0 parked',
     );
     expect(out('record_status', { ...status, advert: { state: 'off' } })).toContain('http://192.0.2.10:7424, not advertised');
+    const https = { port: 7425, url: 'https://desk.local:7425', names: ['desk.local', '192.0.2.10'], until: '2029-03-24T00:00:00.000Z', fingerprint: 'AB:CD' };
+    expect(out('record_status', { ...status, https })).toContain('\n  https: 7425, https://desk.local:7425, certificate until 2029-03-24\n  clients: 7');
+    expect(out('record_status', { ...status, https: { port: null, url: null, error: 'the clock is not set' } })).toContain('\n  https: not listening (the clock is not set)\n');
+    expect(out('client_cert', https)).toBe('https: 7425, https://desk.local:7425, certificate until 2029-03-24\n  good for: desk.local, 192.0.2.10\n  SHA-256 of the root a device installs: AB:CD');
+    expect(out('client_cert', { ...https, trusted: 'now' })).toMatch(/this Mac trusts it now[^]*to undo it: Keychain Access/);
+    expect(out('client_cert', { ...https, trusted: 'before' })).toMatch(/already: nothing was changed/);
     expect(out('record_status', { state: 'failed', error: 'file is not a database', dir: '/h/records', port: null, url: null })).toBe('record store: failed (file is not a database)\n  folder /h/records');
     expect(out('record_retry', { requeued: 1 })).toBe('1 parked job put back in the queue');
     expect(out('record_retry', { requeued: 0 })).toBe('0 parked jobs put back in the queue');
@@ -157,6 +163,13 @@ describe('fr records output', () => {
     );
     expect(out('pairing_make', { code: 'ABCD-EFGH', expires: now + 86400 * 2, url: 'u', link })).toContain('(good for 48 h)');
     expect(out('pairing_make', { code: 'ABCD-EFGH', expires: now + 30, url: 'u', link })).toContain('(good for 30 s)');
+    // for a browser (design web-device-w1): the address that opens and pairs it, and the same by number
+    const page = 'http://hub.local:7424/device#code=ABCD-EFGH';
+    const browser = out('pairing_make', { code: 'ABCD-EFGH', expires: now + 600, url: 'u', link, page, page_addr: 'http://192.0.2.10:7424/device#code=ABCD-EFGH' });
+    expect(browser).toContain(`  open ${page}\n  or   http://192.0.2.10:7424/device#code=ABCD-EFGH`);
+    expect(browser).not.toContain('fractonica://');
+    expect(pairingQr({ code: 'ABCD-EFGH', link, page })).not.toBe(pairingQr({ code: 'ABCD-EFGH', link }));
+    expect(pairingQr({ code: 'ABCD-EFGH', link, page })).toContain('camera');
   });
 
   it('prints record_import as the job head and its report', () => {

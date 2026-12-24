@@ -35,6 +35,8 @@ std::string trace(const RecordingSink &sink)
             std::snprintf(buf, sizeof(buf), "on=%llu", static_cast<unsigned long long>(v));
         } else if (e.id == 2) {
             std::snprintf(buf, sizeof(buf), "bri=%llu", static_cast<unsigned long long>(v));
+        } else if (e.id == fr::cap::Led::kPropAccess) {
+            std::snprintf(buf, sizeof(buf), "access=%llu", static_cast<unsigned long long>(v));
         } else {
             std::snprintf(buf, sizeof(buf), "color=%llx", static_cast<unsigned long long>(v));
         }
@@ -364,4 +366,73 @@ TEST(led_dispatch_blink_uses_schema_defaults)
     CHECK(r.svc.dispatch(2, {}, reply));
     CHECK(!r.svc.on());
     CHECK(r.svc.dispatch(4, {}, reply));
+}
+
+// ---- 1.1: a lent light (design phone-p1 stage B) ----
+
+TEST(led_on_a_board_is_nobodys_to_switch_off)
+{
+    Rig r(kRgb);
+    REQUIRE(r.init());
+    CHECK(!r.svc.traits().lent);
+    r.svc.report_all();
+    CHECK_EQ(trace(r.sink), "on=0 bri=255 color=ffffff");  // no access
+}
+
+TEST(led_lent_is_refused_and_dark_while_it_is_not_open)
+{
+    Rig r({.rgb = false, .dimmable = true});
+    r.light.is_lent = true;
+    r.light.switched = fr::hal::Access::off;
+    REQUIRE(r.init());
+    CHECK(r.svc.traits().lent);
+    r.svc.report_all();
+    CHECK_EQ(trace(r.sink), "on=0 bri=255 access=1");
+    r.sink.clear();
+    const auto refused = [&r](fr::Err why) {
+        CHECK(r.svc.set(set_on(true)).error() == why);
+        CHECK(r.svc.toggle().error() == why);
+        CHECK(r.svc.blink(blink_args(100, 100, 0)).error() == why);
+        CHECK(r.svc.stop());
+        CHECK(!r.svc.lit());
+    };
+    refused(fr::Err::unsupported);
+    CHECK_EQ(writes(r.light), "0");
+
+    r.light.switched = fr::hal::Access::open;
+    r.svc.access_changed();
+    auto a = set_on(true);
+    a.has_brightness = true;
+    a.brightness = 40;
+    CHECK(r.svc.set(a));
+    CHECK(r.svc.blink(blink_args(100, 100, 0)));
+    CHECK_EQ(trace(r.sink), "access=0 on=1 bri=40");
+    r.sink.clear();
+
+    // Taken while it blinks over a light that is on: both end, and it stays dark once it is given back.
+    r.light.switched = fr::hal::Access::taken;
+    r.svc.access_changed();
+    CHECK_EQ(trace(r.sink), "access=2 on=0 done(1)");
+    CHECK_EQ(level(r.light.last()), "0");
+    refused(fr::Err::busy);
+    r.light.switched = fr::hal::Access::open;
+    r.svc.access_changed();
+    r.core.advance_ms(1000);
+    CHECK_EQ(level(r.light.last()), "0");
+    CHECK_EQ(r.svc.brightness(), 40);  // the next set {on} shines as before
+}
+
+TEST(led_put_out_ends_a_light_and_a_blink)
+{
+    Rig r(kMono);
+    REQUIRE(r.init());
+    r.svc.put_out();
+    CHECK_EQ(writes(r.light), "0");  // it was dark: nothing written, nothing said
+    CHECK(r.svc.blink(blink_args(100, 100, 0)));
+    CHECK(r.svc.lit());
+    r.svc.put_out();
+    CHECK(!r.svc.lit());
+    CHECK_EQ(trace(r.sink), "done(1)");
+    r.core.advance_ms(500);
+    CHECK_EQ(writes(r.light), "0 1/255/ffffff 0");
 }

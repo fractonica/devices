@@ -52,6 +52,7 @@ import { sendMessage } from '../bindings/ops.ts';
 import { artifactGet, blobFile, ensureArtifact, hasArtifact } from './firmware.ts';
 import { hubName } from './identity.ts';
 import { netPresence, type PeerHub } from './index.ts';
+import { widgetsOf } from '../widgets/index.ts';
 import { markPulled, pruneRemoteJobs, rememberJob, remoteJob, type RemoteJob, unpulledJobs } from './remote-jobs.ts';
 import { adoptRow } from './rows.ts';
 import type { CallMsg } from './wire.ts';
@@ -62,7 +63,8 @@ export const LINK_MARGIN_MS = 20_000;
 const FOLLOW_MS = 6 * 3600 * 1000;
 
 const TERMINAL = new Set(['completed', 'failed', 'cancelled']);
-const JOB_REF_OPS: ReadonlySet<string> = new Set(['job_get', 'job_wait', 'job_logs', 'job_cancel']);
+/** The ops that name a job, or a widget (design screen-s1 D5): it is asked at the hub that has it. */
+const JOB_REF_OPS: ReadonlySet<string> = new Set(['job_get', 'job_wait', 'job_logs', 'job_cancel', 'job_finish', 'widget_wait', 'widget_get', 'widget_end', 'widget_remove']);
 /** Selector ops over this hub's log and event stores, where the selector `all` is no filter at all. */
 const STORE_READERS: ReadonlySet<string> = new Set(['logs_read', 'events_read', 'latency_stats', 'wait_for_log', 'wait_for_event', 'logs_assert']);
 /** The ops that read from a cursor (`since`): each runs at the hub whose cursor it is. */
@@ -318,7 +320,14 @@ async function received(hub: HubContext, to: PeerHub, op: OpDef, answer: CallAns
         warnings.push(w);
       }
     }
-    if (isJob(r.data)) {
+    const widget = (r.data as { widget_id?: unknown } | null | undefined)?.widget_id;
+    if (typeof widget === 'string') {
+      rememberJob(hub.db, { job_id: widget, hub_id: to.id, hub_name: to.name, op: op.name });
+      const { answers } = r.data as { answers?: Record<string, unknown> };
+      if (Object.values(answers ?? {}).some((v) => Array.isArray(v) && typeof v[0] === 'object' && v[0] !== null && 'file' in v[0])) {
+        warnings.push(`the files among the answers are at hub ${to.name}, under these paths`);
+      }
+    } else if (isJob(r.data)) {
       const row = rememberJob(hub.db, { job_id: r.data.job_id, hub_id: to.id, hub_name: to.name, op: op.name, ...(wanted && answer.spool ? { wants, spool: answer.spool } : {}) });
       r.data = await settleJob(hub, row, r.data, warnings);
       if (row.wants && !TERMINAL.has((r.data as Job).status)) {
@@ -735,6 +744,9 @@ export async function messageAnywhere(hub: HubContext, dev: Device, topic: strin
 // ---- jobs ----
 
 function localJob(hub: HubContext, jobId: string): boolean {
+  if (jobId.startsWith('w_')) {
+    return widgetsOf(hub).has(jobId);
+  }
   try {
     hub.jobs.get(jobId);
     return true;
@@ -743,9 +755,12 @@ function localJob(hub: HubContext, jobId: string): boolean {
   }
 }
 
-/** job_get, job_wait, job_logs, job_cancel for a job that runs at another hub; null for one of this hub (or of none). */
+/** An op that names a job (or a widget) of another hub; null for one of this hub (or of none). */
 async function jobOp(hub: HubContext, op: OpDef, input: Record<string, unknown>): Promise<Result | null> {
-  const id = typeof input.job_id === 'string' ? input.job_id : '';
+  const named = input.job_id ?? input.widget_id;
+  const id = typeof named === 'string' ? named : '';
+  const widget = id.startsWith('w_');
+  const what = widget ? 'widget' : 'job';
   if (!id || localJob(hub, id)) {
     return null;
   }
@@ -758,9 +773,10 @@ async function jobOp(hub: HubContext, op: OpDef, input: Record<string, unknown>)
       if (p.self || !p.reachable || p.registry_hash !== mine) {
         continue;
       }
-      const a = await peers.call(p.id, 'job_get', { job_id: id }, { mode: 'at', timeoutMs: 8000, repeatable: true });
-      if (a.result.ok && isJob(a.result.data)) {
-        row = rememberJob(hub.db, { job_id: id, hub_id: p.id, hub_name: p.name, op: 'job_get' });
+      const ask = widget ? 'widget_get' : 'job_get';
+      const a = await peers.call(p.id, ask, widget ? { widget_id: id } : { job_id: id }, { mode: 'at', timeoutMs: 8000, repeatable: true });
+      if (a.result.ok && (widget || isJob(a.result.data))) {
+        row = rememberJob(hub.db, { job_id: id, hub_id: p.id, hub_name: p.name, op: ask });
         break;
       }
     }
@@ -771,10 +787,10 @@ async function jobOp(hub: HubContext, op: OpDef, input: Record<string, unknown>)
   const name = nameOf(hub, row);
   const to = peers.hubs().find((h) => h.id === row!.hub_id);
   if (!to || !to.reachable) {
-    return away(to ?? { name, last_error: 'it is no longer in the member list' }, `${op.name} for job ${id}, which runs there,`);
+    return away(to ?? { name, last_error: 'it is no longer in the member list' }, `${op.name} for ${what} ${id}, which is there,`);
   }
   if (to.registry_hash !== mine) {
-    return mismatch(hub, to, `${op.name} for job ${id}`);
+    return mismatch(hub, to, `${op.name} for ${what} ${id}`);
   }
   const a = await peers.call(to.id, op.name, input, { mode: 'at', timeoutMs: opWaitMs(input) + LINK_MARGIN_MS, repeatable: opRepeatable(op) });
   const r: Result = { ...a.result, at: to.name };

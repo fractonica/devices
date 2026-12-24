@@ -106,8 +106,16 @@ public:
         writes.push_back({d, core_.now()});
         return {};
     }
+    void lasts(uint32_t ms) override { told.push_back({ms, core_.now()}); }
+    bool lent() const override { return is_lent; }
+    fr::hal::Access access() const override { return switched; }
     fr::hal::Selftest selftest() override { return {true, "fake"}; }
 
+    struct Told {
+        uint32_t ms;
+        TimeUs at;
+        bool operator==(const Told &) const = default;
+    };
     struct Write {
         uint16_t duty;
         TimeUs at;
@@ -116,6 +124,9 @@ public:
     bool is_pwm;
     uint16_t duty = 0;
     std::vector<Write> writes;
+    std::vector<Told> told;
+    bool is_lent = false;
+    fr::hal::Access switched = fr::hal::Access::open;
     int inits = 0;
 };
 
@@ -1432,3 +1443,89 @@ TEST(haptic_tap_busy_on_a_low_supply_but_a_change_is_not_a_start)
 }
 
 }  // namespace
+
+// ---- 1.2: a lent vibration (design phone-p1 stage B) ----
+
+TEST(haptic_tells_its_output_how_long_each_step_is_to_last)
+{
+    HapRig h({}, false);
+    REQUIRE(h.start());
+    const TimeUs t0 = h.core().now();
+    using Told = std::vector<FakeHapticOut::Told>;
+    CHECK(h.svc.pulse({.ms = 200, .level = 40}).has_value());
+    h.core().advance_ms(250);
+    CHECK(h.out.told == Told({{200, t0}}));  // once, not at every tick
+    CHECK_EQ(h.out.writes.front().duty, 400);
+
+    // A pattern: each on-step, the one that runs into the step before it too (a repeat's first).
+    h.out.told.clear();
+    const TimeUs t1 = h.core().now();
+    CHECK(h.svc.play({.steps = {100, 50, 30}, .level = 100, .repeat = 2}).has_value());
+    h.core().advance_ms(500);
+    CHECK(h.out.told == Told({{100, t1}, {30, t1 + 150'000}, {100, t1 + 180'000}, {30, t1 + 330'000}}));
+
+    // A train, and a tap that is on when its length is changed: told anew, counted from now.
+    h.out.told.clear();
+    const TimeUs t2 = h.core().now();
+    fr::cap::HapticTapArgs a{};
+    a.period_ms = 100;
+    a.ms = 40;
+    a.count = 2;
+    CHECK(h.svc.tap(a).has_value());
+    h.core().advance_ms(10);
+    a.ms = 60;
+    CHECK(h.svc.tap(a).has_value());
+    h.core().advance_ms(300);
+    CHECK(h.out.told == Told({{40, t2}, {50, t2 + 10'000}, {60, t2 + 100'000}}));
+    CHECK_EQ(h.out.duty, 0);
+}
+
+TEST(haptic_lent_is_refused_and_ends_while_it_is_not_open)
+{
+    HapRig h({}, false);
+    h.out.is_lent = true;
+    CHECK(h.svc.traits().lent);  // before init() too: the description is made first
+    h.out.switched = fr::hal::Access::off;
+    REQUIRE(h.start());
+    CHECK(h.svc.traits().lent);
+    CHECK(h.svc.access() == fr::cap::HapticAccess::off);
+    const auto accesses = [&h] {
+        std::vector<uint64_t> o;
+        for (const auto &e : h.bat.sink.properties()) {
+            if (e.port == kHapPort && e.id == fr::cap::Haptic::kPropAccess) {
+                o.push_back(frt::field_u(e.bytes, 1));
+            }
+        }
+        return o;
+    };
+    fr::cap::HapticTapArgs tap{};
+    tap.period_ms = 200;
+    tap.ms = 20;
+    tap.count = 0;
+    const auto refused = [&](fr::Err why) {
+        CHECK(h.svc.pulse({.ms = 50}).error() == why);
+        CHECK(h.svc.play({.steps = {50}}).error() == why);
+        CHECK(h.svc.tap(tap).error() == why);
+        CHECK(h.svc.stop().has_value());
+        CHECK(!h.svc.active());
+    };
+    refused(fr::Err::unsupported);
+    CHECK(h.out.told.empty());
+
+    h.out.switched = fr::hal::Access::open;
+    h.svc.access_changed();
+    CHECK(h.svc.tap(tap).has_value());
+    h.core().advance_ms(10);
+    CHECK(h.out.duty > 0);
+
+    // Taken in the middle of a train: refused at once, even as a change of the train; ended with the node's next turn.
+    h.out.switched = fr::hal::Access::taken;
+    CHECK(h.svc.tap(tap).error() == fr::Err::busy);
+    h.svc.access_changed();
+    CHECK_EQ(h.out.duty, 0);
+    refused(fr::Err::busy);
+    const DoneList want = {{u(HapticProgram::tap), u(HapticDoneReason::stopped)}};
+    CHECK(h.dones() == want);
+    h.svc.access_changed();  // nothing new
+    CHECK(accesses() == std::vector<uint64_t>({0, 2}));
+}

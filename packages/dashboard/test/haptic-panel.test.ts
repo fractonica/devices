@@ -34,6 +34,7 @@ import {
   tapCheck,
   tapCheckWords,
 } from '../src/state/haptic.ts';
+import { visibleMembers } from '../src/state/caps.ts';
 import { capWord } from '../src/state/instruments.ts';
 import { pureSafe } from '../src/state/pure-text.ts';
 
@@ -403,5 +404,40 @@ describe('the haptic panel', () => {
       expect(away).toMatch(new RegExp(`data-haptic="${k}"[^>]*disabled=""|disabled=""[^>]*data-haptic="${k}"`));
     }
     expect(away).toMatch(/data-pattern="double"[^>]*disabled=""|disabled=""[^>]*data-pattern="double"/);
+  });
+
+  it('takes a phone\'s vibration for a motor, and says and holds back what its person switched off there', () => {
+    const PHONE = { name: 'haptic', port: 12, cap: 'fr.haptic', cap_id: 0x0e, v: '1.2', traits: { pwm: true, lent: true } } as never;
+    const at = (mirror: Record<string, unknown>, presence = 'online') => ({ ...props({ inst: PHONE, mirror, presence }), instances: [PHONE] }) as never;
+    expect(hapticLimits(undefined, { pwm: true, lent: true })).toMatchObject({ kind: 'erm', max_on_ms: 10_000, cooldown_pct: 100, supply: null });
+    const open = visible(render(createElement(haptic.HAPTIC_PANEL.Lens, at({ active: false, supply_mv: 0, access: 'open' }))));
+    expect(open).toContain('Vibration motor');
+    expect(open).toContain('allowed');
+    expect(open).toContain('not measured'); // it has no supply: no 0 V
+    expect(render(createElement(haptic.HAPTIC_PANEL.Quick!, at({ active: false, access: 'open' })))).not.toContain('disabled');
+    for (const [access, says] of [['off', 'off on the device'], ['taken', 'in use on the device']] as const) {
+      const m = { active: false, supply_mv: 0, access };
+      expect(visible(render(createElement(haptic.HAPTIC_PANEL.Headline!, at(m))))).toContain(says);
+      expect(render(createElement(haptic.HAPTIC_PANEL.Quick!, at(m)))).toContain('disabled');
+      const lens = render(createElement(haptic.HAPTIC_PANEL.Lens, at(m)));
+      expect(visible(lens)).toContain(says);
+      const buttons = lens.match(/<button[^>]*data-(?:haptic|pattern)="[^>]*>/g)!;
+      expect(buttons.length).toBeGreaterThan(4);
+      expect(buttons.every((b) => b.includes('disabled'))).toBe(true);
+    }
+    expect(visible(render(createElement(haptic.HAPTIC_PANEL.Headline!, at({ active: false, access: 'off' }, 'offline'))))).toContain('as last seen');
+  });
+
+  it('says the same of a phone\'s flashlight, and offers a board\'s LED no switch of a person\'s', () => {
+    const LED = CATALOG.capabilities.find((c) => c.name === 'fr.led')!;
+    const led = panels.panelFor('fr.led');
+    const at = (traits: Record<string, unknown>, mirror: Record<string, unknown>) =>
+      ({ ...props({ inst: { name: 'torch', port: 13, cap: 'fr.led', cap_id: 2, v: '1.1', traits } as never, mirror }), cap: LED, members: visibleMembers(LED, traits, null) }) as never;
+    const phone = { color: 'mono', dimmable: true, lent: true };
+    expect(visible(render(createElement(led.Headline!, at(phone, { on: false, brightness: 255, access: 'off' }))))).toContain('off on the device');
+    expect(render(createElement(led.Quick!, at(phone, { on: false, brightness: 255, access: 'off' })))).toContain('disabled');
+    expect(render(createElement(led.Quick!, at(phone, { on: true, brightness: 255, access: 'open' })))).not.toContain('disabled');
+    expect(render(createElement(led.Lens, at(phone, { on: true, brightness: 255, access: 'open' })))).toContain('torch.access');
+    expect(render(createElement(led.Lens, at({ color: 'mono', dimmable: true, lent: false }, { on: true, brightness: 255 })))).not.toContain('torch.access');
   });
 });

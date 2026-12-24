@@ -290,6 +290,10 @@ async function launchHub(opts: PrivateHubOptions, dir: string, home: string, tmp
   const lines: Record<string, unknown>[] = [];
   let err = '';
 
+  /** The client port of the run before (0 before any): a paired app or page comes back to it, as to the lab hub's. */
+  const clientPort = () => Number(lines.findLast((x) => x.event === 'listening')?.client_port ?? 0);
+  /** And its https port, for a page that is a device there. */
+  const clientTlsPort = () => Number(lines.findLast((x) => x.event === 'listening')?.client_tls_port ?? 0);
   /** The hubs' link port the hub last said it bound (`peer_link_listening`); 0 before any. A restart asks for it again. */
   const peerPort = () => Number(lines.findLast((x) => x.event === 'peer_link_listening')?.port ?? 0);
   /** The same while that listener is up: null once the hub said it closed it (`peer_link_closed`), or before any. */
@@ -308,6 +312,7 @@ async function launchHub(opts: PrivateHubOptions, dir: string, home: string, tmp
         '--node-port', String(ports.node),
         '--node-http-port', String(ports.http),
         '--peer-port', String(ports.peer ?? 0),
+        '--client-port', String(clientPort()), '--client-tls-port', String(clientTlsPort()),
         ...(opts.serialBridge ? ['--serial-bridge', opts.serialBridge] : ['--no-serial']),
         '--no-advert',
       ],

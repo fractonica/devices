@@ -5,6 +5,11 @@ import { Reader, Writer, type Decoded } from '../../wire/index.ts';
 
 import * as $ from '../support.ts';
 
+export const LedAccess = { open: 0, off: 1, taken: 2 } as const;
+export type LedAccess = keyof typeof LedAccess;
+
+const LedAccessNames = $.enumNames(LedAccess);
+
 export const LedColorMode = { mono: 0, rgb: 1 } as const;
 export type LedColorMode = keyof typeof LedColorMode;
 
@@ -21,6 +26,8 @@ export interface LedTraits {
   color: LedColorMode | number;
   /** (default false) */
   dimmable: boolean;
+  /** the device belongs to a person, who can switch it off there: it has `access` (1.1). Never on a board (default false) */
+  lent: boolean;
 }
 
 /** Absent fields take their defaults; throws RangeError on a value the field type cannot carry. */
@@ -30,12 +37,14 @@ export function encodeLedTraits(v: Partial<LedTraits> = {}): Uint8Array {
   if (f1 !== 0) w.fieldUint(1, f1);
   const f2 = $.bool(v.dimmable ?? false, 'dimmable');
   if (f2) w.fieldBool(2, f2);
+  const f3 = $.bool(v.lent ?? false, 'lent');
+  if (f3) w.fieldBool(3, f3);
   return w.finish();
 }
 
 export function decodeLedTraits(bytes: Uint8Array): Decoded<LedTraits> {
   const r = new Reader(bytes);
-  const v: LedTraits = { color: 'mono', dimmable: false };
+  const v: LedTraits = { color: 'mono', dimmable: false, lent: false };
   while (r.next()) {
     switch (r.field) {
       case 1:
@@ -43,6 +52,9 @@ export function decodeLedTraits(bytes: Uint8Array): Decoded<LedTraits> {
         break;
       case 2:
         v.dimmable = r.readBool();
+        break;
+      case 3:
+        v.lent = r.readBool();
         break;
       default:
         r.skip();
@@ -254,13 +266,42 @@ export function decodeLedColorState(bytes: Uint8Array): Decoded<LedColorState> {
   return $.done(r, v);
 }
 
+/** fr.led.access STATE body (property 4; the value is field 1). */
+export interface LedAccessState {
+  /** whether it may be used now (1.1): open; off, switched off on the device by the person who holds it; taken, the device uses it itself */
+  access: LedAccess | number;
+}
+
+/** Absent fields take their defaults; throws RangeError on a value the field type cannot carry. */
+export function encodeLedAccessState(v: Partial<LedAccessState> = {}): Uint8Array {
+  const w = new Writer();
+  const f1 = $.enumValue(LedAccess, v.access ?? 'open', 'access', 255);
+  if (f1 !== 0) w.fieldUint(1, f1);
+  return w.finish();
+}
+
+export function decodeLedAccessState(bytes: Uint8Array): Decoded<LedAccessState> {
+  const r = new Reader(bytes);
+  const v: LedAccessState = { access: 'open' };
+  while (r.next()) {
+    switch (r.field) {
+      case 1:
+        v.access = $.readEnum(r, LedAccessNames, 255);
+        break;
+      default:
+        r.skip();
+    }
+  }
+  return $.done(r, v);
+}
+
 /** fr.led: A single indicator light (mono or RGB, optionally dimmable) with on-device effects. */
 export const LED_CAP: $.CapInfo = {
   id: 0x0002,
   name: 'fr.led',
-  version: { major: 1, minor: 0 },
+  version: { major: 1, minor: 1 },
   section: 'standard',
-  traits: { fields: [{ name: 'color', members: LedColorMode }, { name: 'dimmable' }], maxSize: 5, encode: encodeLedTraits, decode: decodeLedTraits },
+  traits: { fields: [{ name: 'color', members: LedColorMode }, { name: 'dimmable' }, { name: 'lent' }], maxSize: 7, encode: encodeLedTraits, decode: decodeLedTraits },
   commands: [
     { id: 1, name: 'set', delivery: 'fast', idempotent: true, visibility: 'public', args: { fields: [{ name: 'on' }, { name: 'brightness' }, { name: 'color' }], maxSize: 11, encode: encodeLedSetArgs, decode: decodeLedSetArgs }, result: null },
     { id: 2, name: 'toggle', delivery: 'reliable', idempotent: false, visibility: 'public', args: $.EMPTY_CODEC, result: null },
@@ -274,5 +315,6 @@ export const LED_CAP: $.CapInfo = {
     { id: 1, name: 'on', codec: { fields: [{ name: 'on' }], maxSize: 2, encode: encodeLedOnState, decode: decodeLedOnState } },
     { id: 2, name: 'brightness', requires: { trait: 'dimmable' }, codec: { fields: [{ name: 'brightness' }], maxSize: 3, encode: encodeLedBrightnessState, decode: decodeLedBrightnessState } },
     { id: 3, name: 'color', requires: { trait: 'color', eq: 'rgb' }, codec: { fields: [{ name: 'color' }], maxSize: 6, encode: encodeLedColorState, decode: decodeLedColorState } },
+    { id: 4, name: 'access', requires: { trait: 'lent' }, codec: { fields: [{ name: 'access', members: LedAccess }], maxSize: 3, encode: encodeLedAccessState, decode: decodeLedAccessState } },
   ],
 };

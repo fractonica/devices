@@ -5,6 +5,36 @@
 
 namespace fr::cap {
 
+const char *to_name(HapticAccess v)
+{
+    switch (v) {
+    case HapticAccess::open:
+        return "open";
+    case HapticAccess::off:
+        return "off";
+    case HapticAccess::taken:
+        return "taken";
+    }
+    return nullptr;
+}
+
+bool from_name(std::string_view s, HapticAccess &out)
+{
+    if (s == "open") {
+        out = HapticAccess::open;
+        return true;
+    }
+    if (s == "off") {
+        out = HapticAccess::off;
+        return true;
+    }
+    if (s == "taken") {
+        out = HapticAccess::taken;
+        return true;
+    }
+    return false;
+}
+
 const char *to_name(HapticKind v)
 {
     switch (v) {
@@ -137,6 +167,9 @@ size_t encode(const HapticTraits &v, fr::wire::Writer &w)
     if (v.pwm) {
         w.field_bool(1, v.pwm);
     }
+    if (v.lent) {
+        w.field_bool(2, v.lent);
+    }
     return w.size() - start;
 }
 
@@ -148,6 +181,9 @@ std::expected<HapticTraits, fr::wire::DecodeErr> decode_haptic_traits(std::span<
         switch (r.field()) {
         case 1:
             v.pwm = r.read_bool();
+            break;
+        case 2:
+            v.lent = r.read_bool();
             break;
         default:
             r.skip();
@@ -162,7 +198,7 @@ std::expected<HapticTraits, fr::wire::DecodeErr> decode_haptic_traits(std::span<
 
 bool operator==(const HapticTraits &a, const HapticTraits &b)
 {
-    return a.pwm == b.pwm;
+    return a.pwm == b.pwm && a.lent == b.lent;
 }
 
 bool valid(const HapticTraits &)
@@ -497,6 +533,35 @@ std::expected<uint16_t, fr::wire::DecodeErr> decode_haptic_supply_mv_state(std::
     return v;
 }
 
+size_t encode_haptic_access_state(HapticAccess v, fr::wire::Writer &w)
+{
+    const size_t start = w.size();
+    if (v != HapticAccess{}) {
+        w.field_uint(1, std::to_underlying(v));
+    }
+    return w.size() - start;
+}
+
+std::expected<HapticAccess, fr::wire::DecodeErr> decode_haptic_access_state(std::span<const uint8_t> in)
+{
+    HapticAccess v = HapticAccess::open;
+    fr::wire::Reader r(in);
+    while (r.next()) {
+        switch (r.field()) {
+        case 1:
+            v = static_cast<HapticAccess>(r.read_uint(0xFF));
+            break;
+        default:
+            r.skip();
+            break;
+        }
+    }
+    if (!r.ok()) {
+        return std::unexpected(r.error());
+    }
+    return v;
+}
+
 Status Haptic::dispatch(uint8_t cmd_id, std::span<const uint8_t> args, Reply &)
 {
     switch (cmd_id) {
@@ -534,8 +599,12 @@ Status Haptic::dispatch(uint8_t cmd_id, std::span<const uint8_t> args, Reply &)
 
 void Haptic::report_all()
 {
+    const HapticTraits t = traits();
     report_active(active());
     report_supply_mv(supply_mv());
+    if (t.lent) {
+        report_access(access());
+    }
 }
 
 void Haptic::encode_traits(fr::wire::Writer &w) const
@@ -585,6 +654,17 @@ void Haptic::report_supply_mv(uint16_t v, TimeUs at)
     fr::wire::Writer w(buf, sizeof(buf));
     encode_haptic_supply_mv_state(v, w);
     sink_->property(port_, kPropSupplyMv, w.bytes(), at);
+}
+
+void Haptic::report_access(HapticAccess v, TimeUs at)
+{
+    if (sink_ == nullptr) {
+        return;
+    }
+    uint8_t buf[kHapticAccessStateMaxSize];
+    fr::wire::Writer w(buf, sizeof(buf));
+    encode_haptic_access_state(v, w);
+    sink_->property(port_, kPropAccess, w.bytes(), at);
 }
 
 }  // namespace fr::cap

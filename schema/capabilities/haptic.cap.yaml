@@ -1,6 +1,6 @@
 capability: fr.haptic
 id: 0x000E
-version: "1.1"
+version: "1.2"
 summary: A vibration motor (ERM) or a solenoid on one switched output, compensated for and protected by the cell it draws from.
 doc: |
   Design power-p1 D6-D7, haptic-h1 D1-D3 (1.1). The duty is level% x rated_mv / supply_mv (capped at 100 %),
@@ -11,14 +11,20 @@ doc: |
   no fresh supply reading, or past the cooldown budget (cooldown_pct of any 10 s); a running one is stopped by the
   supply falling to critical or its floor, or by max_on_ms of on-time without a break, with `cut`. A program started
   while a hub session existed stops 10 s after that hub's newest frame or at a new hub run. 1.1: `tap` trains, and a
-  `done` at the end of every pulse, pattern and train.
+  `done` at the end of every pulse, pattern and train. 1.2: a vibration may be lent (design phone-p1 stage B): a phone's,
+  which belongs to a person; it is a motor with the defaults below. `access` says whether it may be used now: open; off,
+  switched off there (pulse, play and tap are UNSUPPORTED); taken, the device uses it itself (BUSY). What runs when it
+  stops being open ends `stopped`.
 types:
+  # Whether a lent vibration may be used now (1.2), as fr.camera's.
+  Access:    { enum: { open: 0, off: 1, taken: 2 } }
   Kind:      { enum: { erm: 0, solenoid: 1 } }
   CutReason: { enum: { low_supply: 0, floor: 1, max_on: 2 } }
   Program:   { enum: { pulse: 0, play: 1, tap: 2 } }
   DoneReason: { enum: { done: 0, stopped: 1, replaced: 2, hub_lost: 3, cut: 4 } }
 traits:
   pwm: { id: 1, type: bool, doc: "the output is PWM (level and compensation); else on/off only" }
+  lent: { id: 2, type: bool, default: false, doc: "the device belongs to a person, who can switch it off there: it has `access` (1.2). Never on a board" }
 config:
   kind:         { type: Kind, default: erm }
   rated_mv:     { type: u16, default: 3000, unit: mV, doc: "the load's rated voltage: 100 % level averages this" }
@@ -29,7 +35,8 @@ config:
   cooldown_pct: { type: u8, default: 0, range: [0, 100], doc: "most of any 10 s the load may be on; 0 = 100 for erm, 30 for solenoid" }
 properties:
   active:    { id: 1, type: bool }
-  supply_mv: { id: 2, type: u16, unit: mV, doc: "the supply's voltage, reported while active and at its end" }
+  supply_mv: { id: 2, type: u16, unit: mV, measure: supply voltage, doc: "the supply's voltage, reported while active and at its end" }
+  access:    { id: 3, type: Access, requires: { trait: lent }, doc: "whether it may be used now (1.2): open; off, switched off on the device by the person who holds it; taken, the device uses it itself" }
 events:
   cut:
     id: 1

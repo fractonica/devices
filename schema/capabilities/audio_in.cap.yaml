@@ -31,7 +31,7 @@ config:
   hpf_hz:    { type: u16, default: 20, range: [0, 500], unit: Hz, doc: "DC blocker corner; 0: off" }
   level_hz:  { type: u8,  default: 5,  range: [0, 20], unit: Hz, doc: "`level` reports per second while the microphone runs; 0: none" }
 properties:
-  level:      { id: 1, type: i16, unit: dBFS/10, doc: "RMS over the last 1/level_hz s, dBFS x 10 (-900 is silence); paused while monitoring" }
+  level:      { id: 1, type: i16, unit: dBFS/10, measure: loudness, doc: "RMS over the last 1/level_hz s, dBFS x 10 (-900 is silence); paused while monitoring" }
   streaming:  { id: 2, type: bool }
   monitoring: { id: 3, type: bool, doc: "a monitor runs (1.1): monitor_start to monitor_ended" }
   access:     { id: 4, type: Access, doc: "whether it may be started now (1.2): open; off, switched off on the device by the person who holds it; taken, the device uses it itself. Always open on a board" }

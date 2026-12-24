@@ -20,7 +20,7 @@ const PLUGIN = join(REPO, 'plugin');
 const OP_NAMES = OPS.map((o) => o.name as string);
 
 /** Commands with an action that are not ops (09 §9.5): local, hub-less or hand-written (design c6 §3.3). */
-const CLI_ONLY = ['ports', 'doctor', 'gen', 'gen firmware', 'hub start', 'hub stop', 'hub restart', 'hub compact', 'mcp', 'serial monitor', 'serial idf', 'display window', 'audio tone', 'app deploy', 'app new', 'time parse', 'time span', 'time sync'];  // ports: `fr ports` alone is `fr ports ls`; time parse|span|sync: the temporal core, CLI only; display window: the Mac preview with SDL, no hub (M2-C5); audio tone: audio_play's tone (A1); app deploy: packs a folder, then app_upload + app_deploy (UNOQ-2); app new: writes a new app's folder, no hub (APPS-2; `app dev` is app_dev_env's command)
+const CLI_ONLY = ['ports', 'doctor', 'gen', 'gen firmware', 'hub start', 'hub stop', 'hub restart', 'hub compact', 'mcp', 'serial monitor', 'serial idf', 'display window', 'audio tone', 'app deploy', 'app new', 'time parse', 'time span', 'time sync', 'widget parts', 'widget check', 'ask'];  // ports: `fr ports` alone is `fr ports ls`; time parse|span|sync: the temporal core, CLI only; display window: the Mac preview with SDL, no hub (M2-C5); audio tone: audio_play's tone (A1); app deploy: packs a folder, then app_upload + app_deploy (UNOQ-2); app new: writes a new app's folder, no hub (APPS-2; `app dev` is app_dev_env's command); widget parts|check: the box of parts, no hub; ask: widget_show with one part, then widget_wait (SCREEN-1)
 
 /** The 09 §9.3 remediation tools of M1 (confirm.resolved is M2). */
 const REMEDIATION_TOOLS_9_3 = [
@@ -171,7 +171,7 @@ describe('MCP limits (09 §9.4, §9.6)', () => {
 
 describe('the plugin (09 §9.8)', () => {
   const read = (p: string) => readFileSync(join(PLUGIN, p), 'utf8');
-  const skills = ['audio', 'build-deploy', 'camera', 'e2e-verify', 'fleet-ops', 'hil-rig', 'scale', 'storage-clock', 'wiring'];
+  const skills = ['audio', 'build-deploy', 'camera', 'e2e-verify', 'fleet-ops', 'hil-rig', 'scale', 'screens', 'storage-clock', 'wiring'];
   const docs = () => [...skills.map((s) => `skills/${s}/SKILL.md`), 'AGENTS.md'].map((p) => ({ p, text: read(p) }));
 
   it('defines one MCP server, the fr shim, and nothing in .mcp.json or bin/', () => {
@@ -184,7 +184,7 @@ describe('the plugin (09 §9.8)', () => {
     expect(market.plugins).toEqual([expect.objectContaining({ name: manifest.name, source: './plugin' })]);
   });
 
-  it('has the eight skills, with only name and description in their frontmatter', () => {
+  it('has these skills, with only name and description in their frontmatter', () => {
     expect(readdirSync(join(PLUGIN, 'skills')).sort()).toEqual(skills);
     for (const s of skills) {
       const m = /^---\n([\s\S]*?)\n---\n/.exec(read(`skills/${s}/SKILL.md`));

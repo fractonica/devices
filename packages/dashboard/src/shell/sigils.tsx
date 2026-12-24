@@ -1,6 +1,7 @@
 // The rail's marks (design README "Hub" 8), drawn in the site's hand (app/drawing/marks.js): 24 x 24 around the
 // centre, 1 px strokes in currentColor with round caps, no fill but beads, no background, bar or badge.
 //   Hub       ring with a planet (the present: the instrument lives here)
+//   Feed      a line of time with three things on it, one of them long (a curve)
 //   Devices   three beads on a carrier arc (the fleet)
 //   Wall      four small windows, one with something in it
 //   Provision the stage ring: four arcs with gaps, one lit
@@ -9,7 +10,7 @@
 //   Settings  a bezel: a ring with six ticks outside it
 // and the PURE / EARTH mark: an empty ring, which gains its cross (the Earth sign) in Earth mode.
 
-export type SigilName = 'hub' | 'devices' | 'wall' | 'provision' | 'live' | 'bench' | 'settings';
+export type SigilName = 'hub' | 'feed' | 'devices' | 'wall' | 'provision' | 'live' | 'bench' | 'settings';
 
 const ink = { fill: 'none', stroke: 'currentColor', strokeWidth: 1, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 const dot = { fill: 'currentColor', stroke: 'none' } as const;
@@ -35,6 +36,17 @@ export function Sigil({ name }: { name: SigilName }) {
       );
       break;
     }
+    case 'feed':
+      body = (
+        <>
+          <path d="M-6 -9V9" {...ink} />
+          <circle cx={-6} cy={-5.5} r={1.7} {...dot} />
+          <circle cx={-6} cy={5.5} r={1.7} {...dot} />
+          <path d="M-2 -5.5H8M-2 5.5H5" {...ink} opacity={0.7} />
+          <path d="M-2 1.2C0 -3 1.6 -3 3 0S6.4 3 8.5 -1" {...ink} />
+        </>
+      );
+      break;
     case 'devices':
       body = (
         <>

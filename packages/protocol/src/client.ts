@@ -7,7 +7,10 @@
 export * from './constants.ts';
 export * from './cursor.ts';
 export * from './epaper.ts';
+export * from './feed-words.ts';
 export * from './glob.ts';
 export * from './haptic.ts';
 export * from './names.ts';
+export * from './qr.ts';
+export * from './quantities.ts';
 export type * from './browser.ts';

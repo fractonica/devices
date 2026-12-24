@@ -1,23 +1,23 @@
 {
   "schema": "fractonica.time-lock/1",
   "core": "0.2.0",
-  "spec": "3.0.0",
+  "spec": "3.1.0",
   "web": {
     "repository": "https://github.com/fractonica/web",
-    "commit": "892997c3e6d4d15d2fa475fa13684e323797d999"
+    "commit": "73692fdd9921b8a604f4e14e0b4832d7ec8d799d"
   },
   "files": {
     "vendor/fractonica.wasm": {
       "from": "public/fractonica.wasm",
-      "sha256": "795cdfdfd3c6e3faa7a2cc60ff8b184e8d0b99653959c70f32ed56dd1f492d9d"
+      "sha256": "e111d118da0a8764a9dbd1773651c022a0def0a990d6acee2e311ebc5594a22a"
     },
     "vendor/lib/fractonica.js": {
       "from": "public/lib/fractonica.js",
-      "sha256": "52c46f4704be678f9efea4b8fd81bfb324c77132c52bb3ac652d51dacd6fc777"
+      "sha256": "a2a3c7b00f79a94ac2ce275b0576957cb109fbd0063477cb8f0a3464f7d91ec7"
     },
     "vendor/lib/fractonica.d.ts": {
       "from": "public/lib/fractonica.d.ts",
-      "sha256": "c629a20991f9a85a9b5cf9339849466d99af6efb15df09727324e5b36c537d42"
+      "sha256": "951cedc891d4ebb3f1ece02dc04fdce89f818b5d3ae10c43a9c50b164840061f"
     }
   }
 }

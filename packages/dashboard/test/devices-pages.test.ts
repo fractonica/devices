@@ -37,6 +37,7 @@ vi.mock('@tanstack/react-router', async () => {
 });
 // CSS imports are nothing in node
 vi.mock('../src/pages/devices.css', () => ({}));
+vi.mock('../src/pages/devices/pair.css', () => ({}));
 vi.mock('../src/pages/device.css', () => ({}));
 vi.mock('../src/pages/device/panels/camera/camera.css', () => ({}));
 
@@ -149,6 +150,9 @@ describe('the Devices page', () => {
     const html = render(createElement(devices.DevicesPage));
     expect(html).toContain('NO DEVICES YET');
     expect(html).toContain('href="#/provision"');
+    // PAIR waits for a press: no code is made by looking at the page
+    expect(html).toMatch(/aria-expanded="false"[^>]*data-action="pair"/);
+    expect(html).not.toContain('pair-qr');
   });
 
   it('adds the signal in dBm only in Earth mode', () => {

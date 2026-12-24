@@ -19,6 +19,7 @@ import { CoreError } from './core-types.ts';
 import { dateLine, dayMonthSeconds, duration, isoLocal, isoUtc, nextCivilSecond, signedDuration, when, zoneName } from './earth.ts';
 import { TimeError } from './errors.ts';
 import { type Clock, clockLevels, inCatalogue, nowOf, type ParsedInstant, parseLevel, parseQuarter, toInstant } from './instant.ts';
+import { CLOSING_MEANING, CLOSING_NAME, HELION_NAMES, helionMeaning } from './shim-helion-meaning.ts';
 import { quinaryAt, quinarySyncOdometer } from './shim-quinary-glyph.ts';
 
 const us = (t: bigint | null) => (t === null ? null : String(t));
@@ -55,6 +56,33 @@ function stampOf(core: Core, t: bigint): { stamp: string; terms: string[] } {
     stamp: frc.formatDate(date, DateForm.LETTERS, Unit.BLINK),
     terms: Object.values(Unit).map((unit) => frc.formatDateTerm(date, unit)),
   };
+}
+
+/** The Helion that runs at an instant, as the app's NOW names it. */
+export interface HelionReading {
+  /** Its number in its Nuclide, 1..77: the date's η. */
+  number: number;
+  /** The core's name of it, "Jesse"; of the last one the name the circle closes on. */
+  name: string;
+  /** What the name means, "gift" (the TEMPORARY SHIM shim-helion-meaning.ts); null for none. */
+  meaning: string | null;
+}
+
+/** The running Helion's name and meaning; null outside the catalogue, or where the core has no name. */
+export function readHelion(core: Core, t: bigint): HelionReading | null {
+  const { frc, cat } = core;
+  if (!cat.contains(t)) {
+    return null;
+  }
+  const number = cat.dateAt(t).eta;
+  if (number === HELION_NAMES) {
+    return { number, name: CLOSING_NAME, meaning: CLOSING_MEANING };
+  }
+  try {
+    return { number, name: frc.formatHelionName(number), meaning: helionMeaning(number) };
+  } catch {
+    return null;
+  }
 }
 
 /** "6ι 16λ": the span from t to `instant`, the core's wording ('' for null). */

@@ -5,6 +5,7 @@
 
 #include "fr/base.hpp"
 #include "fr/core/core.hpp"
+#include "fr/hal/access.hpp"
 #include "fr/hal/selftest.hpp"
 
 namespace fr::hal {
@@ -36,6 +37,10 @@ public:
     virtual Status init(Core &core) = 0;
     virtual LightFeatures features() const = 0;
     virtual Status write(const LightLevel &l) = 0;  // core task, < 1 ms
+    /** It belongs to a person who can switch it off (fr.led's trait `lent`): a phone's flashlight, never a board's LED. */
+    virtual bool lent() const { return false; }
+    /** Any task. */
+    virtual Access access() const { return Access::open; }
     /** Drive and read back where the hardware allows it. */
     virtual Selftest selftest() = 0;
 

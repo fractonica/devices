@@ -1,0 +1,41 @@
+schema: fractonica/part@1
+id: pcm5102a-module
+name: PCM5102A I2S DAC module (purple, GY-PCM5102 style)
+category: module
+summary: TI PCM5102A stereo I2S DAC with its own 3.3 V regulators, 2.1 Vrms line out on a 3.5 mm jack and on pins LROUT, AGND, ROUT; clocks itself from BCK when SCK is grounded.
+# Read on the owner's module (2026-12-14, the back's silkscreen, "V1328"): a 6-pin edge SCK BCK DIN LRCK GND VIN, a
+# 9-pin edge LROUT AGND ROUT AGND A3V3 FMT XSMT DEMP FLT, four 3-pad solder jumpers H1L-H4L (all open as sold) and
+# PCM5100/5101/5102 boxes (none ticked).
+specs:
+  line_out: 2.1 Vrms full scale, into 1–10 kΩ
+  supply: VIN 3.3–5 V into two 3.3 V LDOs (AVDD and DVDD/CPVDD need 3.0–3.46 V and 3.1–3.46 V)
+  format: I2S (FMT low) or left-justified (FMT high), 16–32 bit
+  three_wire_rates: "16 kHz (64 fs only), 32, 44.1, 48 kHz (32 or 64 fs) and up; no 8 kHz, no 22.05 kHz"
+  zero_data_mute: analog mute after 1024 frames of zeros (21 ms at 48 kHz)
+  config_jumpers: "H1L FLT, H2L DEMP, H3L XSMT, H4L FMT: three pads each, the middle one the pin, the left one H (3.3 V), the right one L (GND); open as sold"
+# Which jumper sets which pin: the sellers' usual table, and the traces on the photo run that way (FLT's into H1L);
+# the guide's meter check confirms it on the module before it matters.
+inferred: [config_jumpers]
+pins:
+  - { name: SCK, desc: "system clock: tie to GND (a bridge pad marked SCK on the front, or a wire to GND), so the PLL runs from BCK" }
+  - { name: BCK, desc: bit clock }
+  - { name: DIN, desc: data }
+  - { name: LRCK, desc: word select }
+  - { name: GND, desc: ground }
+  - { name: VIN, desc: "3.3–5 V" }
+  - { name: LROUT, desc: "line out, left (the silkscreen's LROUT)" }
+  - { name: AGND, desc: "analog ground for the line out (two pins, beside LROUT and beside ROUT)" }
+  - { name: ROUT, desc: "line out, right" }
+  - { name: A3V3, desc: "the analog 3.3 V rail (an output: a meter point, not a supply input)" }
+  - { name: FMT, desc: "format; also set by jumper H4L" }
+  - { name: XSMT, desc: "soft mute (low mutes); also set by jumper H3L, or driven by a GPIO with H3L left open" }
+  - { name: DEMP, desc: "de-emphasis; also set by jumper H2L" }
+  - { name: FLT, desc: "filter; also set by jumper H1L" }
+notes:
+  - "Set the four jumpers before the first power-up: H1L (FLT) to L, H2L (DEMP) to L, H3L (XSMT) to H, H4L (FMT) to L. Bridge the middle pad to the right-hand pad for L, to the left-hand pad for H. Open jumpers leave the pins floating: silence or noise."
+  - "A jumper and the matching header pin are the same net: bridge it, or drive the pin, never both."
+  - "SCK must not float: the chip only switches to its PLL after SCK has stayed low for 16 frames."
+  - "In 3-wire mode (SCK grounded) TI's table wants BCK at 64 x the sample rate for 16 kHz, and lists no 8 kHz or 22.05 kHz: driver pcm5102a clocks 64 fs and refuses those two rates."
+  - "Fed from 3.3 V its regulators drop toward the 3.1 V floor of DVDD; feed VIN from 3.5 V or more when you can."
+datasheets:
+  - https://www.ti.com/lit/ds/symlink/pcm5102a.pdf

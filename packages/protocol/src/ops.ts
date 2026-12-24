@@ -122,11 +122,28 @@ export {
   type PowerOpName,
 } from './ops/power.ts';
 export * from './ops/wiring.ts';
+export * from './ops/feed.ts';
+export * from './ops/flow.ts';
+export { WATCH_OPS } from './ops/watch.ts';
+export {
+  SCREEN_FILES,
+  SCREEN_FOR_MAX_S,
+  SCREEN_HTML_MAX,
+  SCREEN_OPS,
+  SCREEN_TEXT_MAX,
+  SCREEN_WHAT,
+  type ScreenOpName,
+  type ScreenShow,
+  type ScreenWhat,
+} from './ops/screen.ts';
+export { HTTPS_OPS, type HttpsOpName } from './ops/https.ts';
+export { WIDGET_FOR_MAX_S, WIDGET_OPS, WIDGET_WAIT_MAX_S, WidgetSchema, type WidgetOpName, type WidgetView } from './ops/widget.ts';
 export * from './ops/records.ts';
 export * from './ops/storage.ts';
 export * from './ops/clock.ts';
 export * from './ops/app-host.ts';
 import { CSI_OPS } from './ops/csi.ts';
+import { SENSOR_OPS } from './ops/sensor.ts';
 import { DISPLAY_OPS, PAPER_OPS } from './ops/display.ts';
 import { cursor, MAX_WAIT_S, op, portSel, sourceDir, waitS, type OpDef } from './ops/common.ts';
 import { HUB_OPS, HubStatusSchema } from './ops/hub.ts';
@@ -138,6 +155,12 @@ import { OTA_OPS } from './ops/ota.ts';
 import { PEER_OPS } from './ops/peers.ts';
 import { PORTS_OPS } from './ops/ports.ts';
 import { POWER_OPS } from './ops/power.ts';
+import { FEED_OPS } from './ops/feed.ts';
+import { FLOW_OPS } from './ops/flow.ts';
+import { WATCH_OPS } from './ops/watch.ts';
+import { SCREEN_OPS } from './ops/screen.ts';
+import { HTTPS_OPS } from './ops/https.ts';
+import { WIDGET_OPS } from './ops/widget.ts';
 import { RECORD_OPS } from './ops/records.ts';
 import { VIEW_OPS } from './ops/views.ts';
 import { DEVICE_PINS_OPS, WIRING_OPS } from './ops/wiring.ts';
@@ -212,6 +235,17 @@ export {
   type CsiStatus,
   type CsiStream,
 } from './ops/csi.ts';
+export {
+  SENSOR_END_REASONS,
+  SENSOR_OPS,
+  SENSOR_RECORD_MAX_S,
+  SensorReadSchema,
+  SensorRecordSchema,
+  type SensorEndReason,
+  type SensorOpName,
+  type SensorRead,
+  type SensorRecord,
+} from './ops/sensor.ts';
 export { DEFAULT_NETWORK, NETWORK_BAND_IDENT, NETWORK_BANDS, NetworkSchema, networkName, type Network, type NetworkBand } from './ops/network.ts';
 export { cliFlag, MAX_WAIT_S, OP_ACROSS, OP_LAN, OP_TARGETS, opBoardFields, opRepeatable, type OpAcross, type OpBoardField, type OpDef, type OpKind, type OpLan, type OpTarget, type OpTier } from './ops/common.ts';
 export { PAPER_OPS } from './ops/display.ts';
@@ -582,6 +616,20 @@ export const OPS = [
   ...RECORD_OPS,
   // PHONE-1 (design phone-p1 D11): view_open, a device's instruments live on the dashboard's walls and in windows.
   ...VIEW_OPS,
+  // FEED-1 (design feed-f1): feed_list, feed_sources: the record store as one timeline.
+  ...FEED_OPS,
+  // FLOW-1 (design flow-f1): capture_*, trigger_*, flow_*: what is taken from the boards and sent to the Feed, and when.
+  ...FLOW_OPS,
+  // WATCH-1 (design watch-w1 D3): capture_take, job_finish: a photo, a film or a recording of the board an app shows.
+  ...WATCH_OPS,
+  // WEB-1 (design web-device-w1 D4): screen_show, anything on a screen that is a page.
+  ...SCREEN_OPS,
+  // WEB-1 stage B (design web-device-w1 §2): client_cert, the certificate of the client port's https.
+  ...HTTPS_OPS,
+  // PHONE-1 stage B (design phone-p1 D2): sensor_read, sensor_record: what a device measures, now and over time.
+  ...SENSOR_OPS,
+  // SCREEN-1 (design screen-s1 D5): widget_*: something to see and to answer on a screen that is a page.
+  ...WIDGET_OPS,
 ] as const;
 
 export type OpName = (typeof OPS)[number]['name'];

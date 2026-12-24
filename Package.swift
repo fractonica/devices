@@ -10,7 +10,7 @@ let cjson = "test/host/third_party/cjson"
 
 let package = Package(
     name: "FractonicaNode",
-    platforms: [.iOS(.v17), .macOS(.v14)],
+    platforms: [.iOS(.v15), .macOS(.v14)],
     products: [
         .library(name: "FractonicaNodeCore", targets: ["FractonicaNodeCore"])
     ],

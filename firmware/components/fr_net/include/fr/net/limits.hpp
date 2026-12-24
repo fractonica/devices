@@ -1,6 +1,6 @@
 // Table and queue sizes a profile's memory class sets (fr_net's Kconfig, spec 05 §5.17): on target the sdkconfig
-// value (`memory: small` lowers them in sdkconfig.board), on the host the Kconfig default, so the host suite and every
-// other profile keep today's sizes. IDF-free: the host suite includes it through net.hpp and air_sched.hpp.
+// value (`memory: small` and `lean` lower them in sdkconfig.board), on the host the Kconfig default, so the host suite
+// and every other profile keep today's sizes. IDF-free: the host suite includes it through net.hpp and air_sched.hpp.
 #pragma once
 
 #include <cstddef>

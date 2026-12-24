@@ -7,7 +7,7 @@
 //   a length the board would refuse at the rate is held back with the longest that fits; the owner's named patterns
 //   (double, triple, heartbeat, knock-knock, a roll of ten), greyed with why when the board would refuse them; and the
 //   metronome (a tempo, the beats in a bar, the first beat's strength) on the same taps.
-// - Lens, a vibration motor: its strength and length, BUZZ, its patterns (short, double, long, heartbeat) and STOP.
+// - Lens, a vibration motor (a phone's is one: its trait `lent` says so, and whose switch it has): its strength and length, BUZZ, its patterns (short, double, long, heartbeat) and STOP.
 // The arithmetic and the words are state/haptic.ts. Lengths and rates are Fractonica spans, their Earth values on the
 // Earth line. No button says "Send".
 
@@ -16,6 +16,7 @@ import './haptic.css';
 import { useEffect, useRef, useState } from 'react';
 
 import { useAct, useLive } from '../../../hooks.ts';
+import { heldBack } from '../../../state/access.ts';
 import type { InstanceView } from '../../../state/caps.ts';
 import { commandDoes, memberValueText } from '../../../state/cap-words.ts';
 import {
@@ -76,13 +77,13 @@ function useDeviceProps(detail: CapPanelProps['detail']): Record<string, unknown
 
 /** The instance's limits and its supply's reading. */
 function useHaptic(props: CapPanelProps): { limits: HapticLimits; supply: SupplyView | null } {
-  const limits = hapticLimits(props.inst.config);
+  const limits = hapticLimits(props.inst.config, props.inst.traits);
   const all = useDeviceProps(props.detail);
   const supplyInst: InstanceView | undefined = limits.supply ? props.instances.find((i) => i.name === limits.supply) : undefined;
   return { limits, supply: supplyView(limits.supply, all, supplyInst?.config) };
 }
 
-/** command_send on this haptic; BUSY is said in words (its supply, or its budget), any other refusal as the LED panel's. */
+/** command_send on this haptic; BUSY is said in words (its supply, or its budget; the hub says when the device itself has it), any other refusal as the LED panel's. */
 function useHapticAct(inst: string, limits: HapticLimits, supply: SupplyView | null) {
   return useAct('command_send', {
     done: (r) => {
@@ -90,7 +91,7 @@ function useHapticAct(inst: string, limits: HapticLimits, supply: SupplyView | n
       if (res?.status === 'ok') {
         return undefined;
       }
-      if (res?.status === 'busy') {
+      if (res?.status === 'busy' && !res.error) {
         return { tone: 'warn', title: `${inst}: not now`, body: busyWords(limits.kind, supply) };
       }
       return { tone: 'warn', title: `${inst}: ${res?.status.replace(/_/g, ' ') ?? 'no answer'}`, ...(res?.error ? { body: res.error } : {}) };
@@ -133,7 +134,11 @@ function HapticHeadline({ detail, inst, mirror }: CapPanelProps) {
     return <span className="ash">not reported yet</span>;
   }
   const away = isAway(detail.presence);
-  const kind = hapticLimits(inst.config).kind;
+  const held = heldBack(mirror.access);
+  if (held && !away) {
+    return <span className="ash">{held}</span>;
+  }
+  const kind = hapticLimits(inst.config, inst.traits).kind;
   return (
     <span className={away ? 'dev-headline ash' : 'dev-headline'} data-stale={away ? 'true' : undefined} data-active={active ? 'true' : 'false'}>
       <span className={active && !away ? 'haptic-running-word' : 'ash'}>{active ? runningWord(kind) : 'still'}</span>
@@ -155,7 +160,7 @@ function HapticQuick(props: CapPanelProps) {
     <Button
       variant="quiet"
       busy={act.isPending}
-      disabled={isAway(detail.presence)}
+      disabled={isAway(detail.presence) || heldBack(mirror.access) !== null}
       aria-label={`${running ? 'Stop' : erm ? 'Buzz' : 'Tap'} ${inst.name}`}
       data-haptic={`quick-${word}`}
       onClick={() => act.mutate({ selector: `id:${detail.device_id}`, command: `${inst.name}.${running ? 'stop' : 'pulse'}`, args })}
@@ -166,7 +171,7 @@ function HapticQuick(props: CapPanelProps) {
 }
 
 /** What it does now, how its last program ended, and its supply. */
-function Now({ deviceId, name, limits, supply, active }: { deviceId: string; name: string; limits: HapticLimits; supply: SupplyView | null; active: boolean | null }) {
+function Now({ deviceId, name, limits, supply, active, held }: { deviceId: string; name: string; limits: HapticLimits; supply: SupplyView | null; active: boolean | null; held: string | null }) {
   const done = useLive((s) => lastEvent(s.events, deviceId, name, 'done'));
   const cut = useLive((s) => lastEvent(s.events, deviceId, name, 'cut'));
   const ended = hapticDoneWords(done?.fields, cut?.fields);
@@ -174,7 +179,7 @@ function Now({ deviceId, name, limits, supply, active }: { deviceId: string; nam
   return (
     <div className="haptic-now">
       <p className="haptic-now-line" data-active={active === null ? undefined : String(active)}>
-        <span className={active ? 'haptic-running-word' : 'ash'}>{active === null ? 'not reported yet' : active ? runningWord(limits.kind) : 'still'}</span>
+        <span className={active ? 'haptic-running-word' : 'ash'}>{active === null ? 'not reported yet' : active ? runningWord(limits.kind) : (held ?? 'still')}</span>
         {ended ? (
           <span className="ash" data-haptic="last-done">
             {ended}
@@ -363,13 +368,14 @@ function HapticBlock(props: CapPanelProps) {
   const { detail, inst, mirror } = props;
   const { limits, supply } = useHaptic(props);
   const act = useHapticAct(inst.name, limits, supply);
-  const away = isAway(detail.presence);
+  const held = heldBack(mirror.access);
+  const away = isAway(detail.presence) || held !== null;
   const active = activeOf(mirror.active);
   const title = limits.kind === 'erm' ? 'Vibration motor' : limits.kind === 'solenoid' ? 'Solenoid' : 'Haptic';
   return (
     <Section title={title}>
       <div className="haptic" data-haptic-block={inst.name} data-kind={limits.kind ?? 'unknown'}>
-        <Now deviceId={detail.device_id} name={inst.name} limits={limits} supply={supply} active={active} />
+        <Now deviceId={detail.device_id} name={inst.name} limits={limits} supply={supply} active={active} held={held} />
         {limits.kind === 'erm' ? (
           <MotorControls deviceId={detail.device_id} name={inst.name} limits={limits} away={away} act={act} />
         ) : (

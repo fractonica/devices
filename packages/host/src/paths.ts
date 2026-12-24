@@ -16,6 +16,12 @@ export const paths = {
   artifacts: () => join(frHome(), 'artifacts'),
   /** The record store (design unify-u1 D2): records.db, blobs/, thumbs/. */
   records: () => join(frHome(), 'records'),
+  /** The certificates of the client port's https (design web-device-w1 §2): one file a host name, with its key. */
+  https: () => join(frHome(), 'https'),
+  /** What each screen that is a page shows (design web-device-w1 D4): a folder a device, the file it gets among them. */
+  screens: () => join(frHome(), 'screens'),
+  /** What screens asked (design screen-s1 D5): a folder a widget, with its answers and the files among them. */
+  widgets: () => join(frHome(), 'widgets'),
   pytoolsVenv: () => join(frHome(), 'pytools'),
   idfEnvCache: (commit: string) => join(frHome(), `idf-env-${commit.slice(0, 12)}.json`),
   shim: () => join(homedir(), '.local', 'bin', 'fr'),

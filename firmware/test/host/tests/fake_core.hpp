@@ -274,12 +274,16 @@ public:
         writes.push_back({.on = true});
         return {true, "readback ok"};
     }
+    bool lent() const override { return is_lent; }
+    fr::hal::Access access() const override { return switched; }
 
     const fr::hal::LightLevel &last() const { return writes.back(); }
 
     fr::hal::LightFeatures feat;
     std::vector<fr::hal::LightLevel> writes;
     bool fail_writes = false;
+    bool is_lent = false;
+    fr::hal::Access switched = fr::hal::Access::open;
     int inits = 0;
 };
 

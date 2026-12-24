@@ -5,7 +5,8 @@
 // profile and nothing it does reaches the hub).
 
 import { type ChildProcess, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -187,8 +188,14 @@ export async function capturePage(chrome: string, o: CaptureOptions): Promise<Ui
     } catch {
       // already closed
     }
-    child?.kill('SIGKILL');
-    rmSync(profile, { recursive: true, force: true });
+    if (child && child.exitCode === null && child.signalCode === null) {
+      const gone = new Promise((r) => child!.once('exit', r));
+      child.kill('SIGKILL');
+      await Promise.race([gone, new Promise((r) => setTimeout(r, 2000))]);
+    }
+    // Chrome's own children outlive it by a moment and still write there: the folder is tried again, and a picture that
+    // was taken is not lost over it.
+    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }).catch(() => undefined);
   }
 }
 

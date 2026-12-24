@@ -2,12 +2,14 @@
 // mono slots, the configured slot and framing, DMA 6 x 240, the clock start() sets, reads, overflows counted), i2s_amp's
 // TX channel (16-bit, both slots, the shutdown pin) and a share_with pair on one controller (one i2s_new_channel call,
 // the amplifier's slots and WS widened to the microphone's, MCLK 512 x rate, one rate retuned on both halves, the
-// duplex master kept running for its slave's clock).
+// duplex master kept running for its slave's clock), and pcm5102a over i2s_amp (design thumper-t1 D4: 32-bit slots for
+// BCLK at 64 x rate, the rates its PLL locks to, XSMT as the mute pin).
 #include <vector>
 
 #include "esp_sim.hpp"
 #include "fr/drv/i2s_amp.hpp"
 #include "fr/drv/i2s_mic.hpp"
+#include "fr/drv/pcm5102a.hpp"
 #include "i2s_sim.hpp"
 #include "tests/fake_core.hpp"
 #include "tests/test.hpp"
@@ -140,6 +142,51 @@ TEST(i2s_amp_tx_channel_and_shutdown_pin)
     REQUIRE(bare.init(core));
     REQUIRE(bare.start(16000));
     REQUIRE(bare.stop(0));
+}
+
+TEST(pcm5102a_64fs_slots_pll_rates_and_xsmt)
+{
+    FakeCore core;
+    I2sScope scope(core);
+    fr::drv::Pcm5102a dac({.bclk = 8, .ws = 10, .dout = 9, .xsmt = 5, .port = 0});
+    REQUIRE(dac.init(core));
+    CHECK(esp_sim::output_enabled(5));
+    CHECK(!esp_sim::out(5));  // soft-muted from init
+    const esp_sim::I2sChannel *c = esp_sim::i2s_channel(0, true);
+    REQUIRE(c != nullptr);
+    // 16-bit samples in 32-bit slots, WS 32 BCLKs wide: BCLK = 2 x 32 x rate.
+    CHECK_EQ(c->data_bits, 16);
+    CHECK_EQ(c->slot_bits, 32);
+    CHECK_EQ(c->ws_width, 32u);
+    CHECK_EQ(c->slot_mask, 3);
+    CHECK_EQ(c->bclk, 8);
+    CHECK_EQ(c->ws, 10);
+    CHECK_EQ(c->dout, 9);
+    // No PLL setting for 8 or 22.05 kHz: refused before the channel or XSMT moves.
+    for (const uint32_t hz : {8000u, 22050u}) {
+        CHECK(dac.start(hz).error() == fr::Err::invalid_args);
+        CHECK(!c->enabled);
+        CHECK(!esp_sim::out(5));
+    }
+    CHECK(dac.start(96000).error() == fr::Err::invalid_args);  // above max_sample_hz
+    for (const uint32_t hz : {16000u, 32000u, 44100u, 48000u}) {
+        REQUIRE(dac.start(hz));
+        CHECK(c->enabled);
+        CHECK(esp_sim::out(5));
+        CHECK_EQ(c->clock_hz, hz);
+        CHECK_EQ(dac.sample_hz(), hz);
+        REQUIRE(dac.stop(0));
+        CHECK(!esp_sim::out(5));
+        CHECK(!c->enabled);
+    }
+    CHECK(dac.selftest().ok);
+
+    // XSMT strapped high on the module: no pin to drive.
+    fr::drv::Pcm5102a strapped({.bclk = 4, .ws = 5, .dout = 6, .xsmt = -1, .port = 1});
+    REQUIRE(strapped.init(core));
+    REQUIRE(strapped.start(44100));
+    REQUIRE(strapped.stop(0));
+    // (i2s_amp's own default, 16-bit slots, is i2s_amp_tx_channel_and_shutdown_pin's slot_bits 0.)
 }
 
 TEST(i2s_share_with_pair_one_controller_one_rate)

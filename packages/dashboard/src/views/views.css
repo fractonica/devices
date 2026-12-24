@@ -81,7 +81,8 @@
   border: var(--hair) solid var(--c-etch2);
 }
 
-.view[data-view='plain'] .view-body {
+.view[data-view='plain'] .view-body,
+.view[data-view='sensor'] .view-body {
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--c-etch2) var(--c-void);
@@ -192,6 +193,131 @@
   margin-left: var(--sp-2);
 }
 
+/* ---- a sensor: its dial, and a row a channel (its name, its last moments, its value) */
+
+.view-sensor {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3) var(--sp-4);
+  padding: var(--sp-3) 0;
+  color: var(--c-ash);
+}
+
+.view-sensor[data-fresh] {
+  color: var(--c-bone);
+}
+
+.view-dials {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+
+.view-dial {
+  width: 132px;
+  height: 132px;
+}
+
+.view-dial-ring,
+.view-dial-tick {
+  fill: none;
+  stroke: var(--c-etch3);
+  stroke-width: 0.75;
+}
+
+.view-dial-word {
+  fill: var(--c-ash);
+  font-family: var(--font-caps);
+  font-size: 8px;
+  text-anchor: middle;
+}
+
+.view-dial-ground {
+  fill: var(--c-etch1);
+  stroke: none;
+}
+
+.view-dial-mark {
+  fill: none;
+  stroke: var(--c-bone);
+  stroke-width: 1.2;
+}
+
+.view-dial-hand {
+  fill: none;
+  stroke: var(--c-ash);
+  stroke-width: 1.4;
+}
+
+.view-sensor[data-fresh] .view-dial-hand {
+  stroke: var(--c-lumen);
+}
+
+.view-dial-hand[data-none] {
+  visibility: hidden;
+}
+
+.view-channels {
+  display: grid;
+  flex: 1 1 250px;
+  grid-template-columns: minmax(44px, max-content) minmax(0, 1fr) minmax(76px, max-content);
+  align-content: start;
+  gap: 0 var(--sp-3);
+  min-width: 0;
+  touch-action: pan-y;
+}
+
+/* one set of columns for all the rows */
+.view-group,
+.view-channel,
+.view-span {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.view-group + .view-group {
+  margin-top: var(--sp-2);
+}
+
+.view-group-head {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: baseline;
+  gap: var(--sp-2);
+  color: var(--c-ash);
+}
+
+.view-channel-name {
+  color: var(--c-ash);
+}
+
+.view-channel-trace .view-trace {
+  height: 28px;
+}
+
+/* what is held is not now: its line is as dim as one whose stream stopped */
+.view-sensor[data-held] .view-trace {
+  color: var(--c-ash);
+}
+
+.view-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.view-unit {
+  margin-left: var(--sp-1);
+}
+
+.view-span {
+  color: var(--c-ash);
+  font-size: var(--fs-earth);
+}
+
 /* what the instrument's page draws, in a window's width; its column about the capability stays on that page */
 .view-panel {
   padding: var(--sp-3) 0;
@@ -265,4 +391,10 @@
 
 .view-inline[data-low] {
   height: 260px;
+}
+
+/* as high as its rows */
+.view-inline[data-free],
+.view-inline[data-free] > .view {
+  height: auto;
 }

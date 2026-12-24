@@ -38,4 +38,7 @@ sdkconfig:
   # The camera's DMA task on core 0 with Wi-Fi, lwIP and fr_net: the core task owns core 1 on dual-core targets (spec 03
   # §3.4, as fr_net's and the audio tasks' pinning), so a frame's DMA never preempts a command's dispatch.
   - CONFIG_CAMERA_CORE0=y
+  # Wi-Fi's fixed receive buffers, 1.6 KB each from boot: six (its block-ack window) instead of ten. A camera board
+  # hears little and sends much, and its frames leave through the internal RAM the camera's 32 KB of DMA buffers shares.
+  - CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=6
 dependencies: { espressif/esp32-camera: "==2.1.8" }   # must match idf_component.yml (+ its esp_jpeg)

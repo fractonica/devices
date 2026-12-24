@@ -35,6 +35,21 @@ export type DisplayRefreshMode = keyof typeof DisplayRefreshMode;
 
 const DisplayRefreshModeNames = $.enumNames(DisplayRefreshMode);
 
+export const DisplayShow = { clock: 0, text: 1, image: 2, video: 3, sound: 4, view: 5, page: 6, drawing: 7, widget: 8 } as const;
+export type DisplayShow = keyof typeof DisplayShow;
+
+const DisplayShowNames = $.enumNames(DisplayShow);
+
+export const DisplayAccess = { open: 0, off: 1, taken: 2 } as const;
+export type DisplayAccess = keyof typeof DisplayAccess;
+
+const DisplayAccessNames = $.enumNames(DisplayAccess);
+
+export const DisplayShowHow = { up: 0, unsupported: 1, busy: 2, failed: 3, not_found: 4, invalid_args: 5 } as const;
+export type DisplayShowHow = keyof typeof DisplayShowHow;
+
+const DisplayShowHowNames = $.enumNames(DisplayShowHow);
+
 const DISPLAY_UI_WIDGET_JSON: readonly $.JsonField[] = [{ name: 'id' }, { name: 'kind', members: DisplayUiWidgetKind }, { name: 'x' }, { name: 'y' }, { name: 'w' }, { name: 'h' }, { name: 'text' }, { name: 'value' }, { name: 'min' }, { name: 'max' }, { name: 'color' }, { name: 'bg' }, { name: 'font', range: [0, 2] }, { name: 'align', members: DisplayUiAlign }];
 
 /** fr.display UiWidget (message type). One widget: `id` names it for ui_set and ui events; button, slider and switch emit ui events when touched. */
@@ -223,6 +238,9 @@ export interface DisplayTraits {
   touch: boolean;
   round: boolean;
   epaper: boolean;
+  page: boolean;
+  /** the screen belongs to a person, who can switch it off there: it has `access`, and answers a `show` with the event `showed` (1.5). Never on a board (default false) */
+  lent: boolean;
 }
 
 /** Absent fields take their defaults; throws RangeError on a value the field type cannot carry. */
@@ -242,12 +260,16 @@ export function encodeDisplayTraits(v: Partial<DisplayTraits> = {}): Uint8Array 
   if (f6) w.fieldBool(6, f6);
   const f7 = $.bool(v.epaper ?? false, 'epaper');
   if (f7) w.fieldBool(7, f7);
+  const f8 = $.bool(v.page ?? false, 'page');
+  if (f8) w.fieldBool(8, f8);
+  const f9 = $.bool(v.lent ?? false, 'lent');
+  if (f9) w.fieldBool(9, f9);
   return w.finish();
 }
 
 export function decodeDisplayTraits(bytes: Uint8Array): Decoded<DisplayTraits> {
   const r = new Reader(bytes);
-  const v: DisplayTraits = { width: 0, height: 0, color: 'mono1', ui: false, touch: false, round: false, epaper: false };
+  const v: DisplayTraits = { width: 0, height: 0, color: 'mono1', ui: false, touch: false, round: false, epaper: false, page: false, lent: false };
   while (r.next()) {
     switch (r.field) {
       case 1:
@@ -270,6 +292,12 @@ export function decodeDisplayTraits(bytes: Uint8Array): Decoded<DisplayTraits> {
         break;
       case 7:
         v.epaper = r.readBool();
+        break;
+      case 8:
+        v.page = r.readBool();
+        break;
+      case 9:
+        v.lent = r.readBool();
         break;
       default:
         r.skip();
@@ -877,6 +905,75 @@ export function decodeDisplayHoldArgs(bytes: Uint8Array): Decoded<DisplayHoldArg
   return $.done(r, v);
 }
 
+/** fr.display.show arguments (command 12, reliable). Puts something on a screen that is a page, instead of what is there (UNSUPPORTED where trait page is false). clock: the Fractonica clock, which is there when nothing else is; `text` is its face (1.5; empty: the usual one). text: `text`, large and centred, in `color`, under `emoji`. page: the address in `text`. image, video, sound, view and a page of your own: `show_id` names what the hub keeps for this screen (screen_show makes it), and `text` is its name. INVALID_ARGS for one of those without it. widget (1.5): `show_id` is the widget's number at the hub; it lies over what is there, stays until it is answered or taken away, and leaves it as it was; the same number again changes nothing; 0 takes the widget away. */
+export interface DisplayShowArgs {
+  what: DisplayShow | number;
+  /** the words, the address, or the name of what is shown (<= 1000 UTF-8 bytes) */
+  text: string;
+  /** text: its colour (default 16777215) */
+  color: number;
+  /** text: one emoji above it; alone when there is no text (<= 40 UTF-8 bytes) */
+  emoji: string;
+  /** how long, then the clock; 0: until the next (ms) */
+  for_ms: number;
+  /** the hub's number for a file, a view or a page it keeps for this screen, or a widget's; 0: none */
+  show_id: number;
+  /** lent screens (1.5): the event `showed` says under this number how it went; 0: nobody asks (default 0) */
+  ref: number;
+}
+
+/** Absent fields take their defaults; throws RangeError on a value the field type cannot carry. */
+export function encodeDisplayShowArgs(v: Partial<DisplayShowArgs> = {}): Uint8Array {
+  const w = new Writer();
+  const f1 = $.enumValue(DisplayShow, v.what ?? 'clock', 'what', 255);
+  if (f1 !== 0) w.fieldUint(1, f1);
+  const f2 = $.str(v.text ?? '', 1000, 'text');
+  if (f2.length > 0) w.fieldBytes(2, f2);
+  w.fieldUint(3, $.int(v.color ?? 0xffffff, 0, 0xffffffff, 'color'));
+  const f4 = $.str(v.emoji ?? '', 40, 'emoji');
+  if (f4.length > 0) w.fieldBytes(4, f4);
+  const f5 = $.int(v.for_ms ?? 0, 0, 0xffffffff, 'for_ms');
+  if (f5 !== 0) w.fieldUint(5, f5);
+  const f6 = $.int(v.show_id ?? 0, 0, 0xffffffff, 'show_id');
+  if (f6 !== 0) w.fieldUint(6, f6);
+  const f7 = $.int(v.ref ?? 0, 0, 0xffffffff, 'ref');
+  if (f7 !== 0) w.fieldUint(7, f7);
+  return w.finish();
+}
+
+export function decodeDisplayShowArgs(bytes: Uint8Array): Decoded<DisplayShowArgs> {
+  const r = new Reader(bytes);
+  const v: DisplayShowArgs = { what: 'clock', text: '', color: 0xffffff, emoji: '', for_ms: 0, show_id: 0, ref: 0 };
+  while (r.next()) {
+    switch (r.field) {
+      case 1:
+        v.what = $.readEnum(r, DisplayShowNames, 255);
+        break;
+      case 2:
+        v.text = r.readString(1000);
+        break;
+      case 3:
+        v.color = r.readUint(0xffffffff);
+        break;
+      case 4:
+        v.emoji = r.readString(40);
+        break;
+      case 5:
+        v.for_ms = r.readUint(0xffffffff);
+        break;
+      case 6:
+        v.show_id = r.readUint(0xffffffff);
+        break;
+      case 7:
+        v.ref = r.readUint(0xffffffff);
+        break;
+      default:
+        r.skip();
+    }
+  }
+  return $.done(r, v);
+}
+
 /** fr.display.ui event (id 1, normal). A widget was touched (or an injected touch hit it); `value` is the slider's or switch's new value. */
 export interface DisplayUi {
   /** (<= 16 UTF-8 bytes) */
@@ -991,6 +1088,40 @@ export function decodeDisplayRefreshed(bytes: Uint8Array): Decoded<DisplayRefres
         break;
       case 9:
         v.crc = r.readUint(0xffffffff);
+        break;
+      default:
+        r.skip();
+    }
+  }
+  return $.done(r, v);
+}
+
+/** fr.display.showed event (id 3, normal). 1.5. How the `show` with this `ref` went: up, it is on the screen; else what the RESULT would have said, and what was there before is still there. */
+export interface DisplayShowed {
+  ref: number;
+  how: DisplayShowHow | number;
+}
+
+/** Absent fields take their defaults; throws RangeError on a value the field type cannot carry. */
+export function encodeDisplayShowed(v: Partial<DisplayShowed> = {}): Uint8Array {
+  const w = new Writer();
+  const f1 = $.int(v.ref ?? 0, 0, 0xffffffff, 'ref');
+  if (f1 !== 0) w.fieldUint(1, f1);
+  const f2 = $.enumValue(DisplayShowHow, v.how ?? 'up', 'how', 255);
+  if (f2 !== 0) w.fieldUint(2, f2);
+  return w.finish();
+}
+
+export function decodeDisplayShowed(bytes: Uint8Array): Decoded<DisplayShowed> {
+  const r = new Reader(bytes);
+  const v: DisplayShowed = { ref: 0, how: 'up' };
+  while (r.next()) {
+    switch (r.field) {
+      case 1:
+        v.ref = r.readUint(0xffffffff);
+        break;
+      case 2:
+        v.how = $.readEnum(r, DisplayShowHowNames, 255);
         break;
       default:
         r.skip();
@@ -1115,13 +1246,100 @@ export function decodeDisplayRefreshMsState(bytes: Uint8Array): Decoded<DisplayR
   return $.done(r, v);
 }
 
+/** fr.display.showing STATE body (property 5; the value is field 1). */
+export interface DisplayShowingState {
+  /** what is on the screen now */
+  showing: DisplayShow | number;
+}
+
+/** Absent fields take their defaults; throws RangeError on a value the field type cannot carry. */
+export function encodeDisplayShowingState(v: Partial<DisplayShowingState> = {}): Uint8Array {
+  const w = new Writer();
+  const f1 = $.enumValue(DisplayShow, v.showing ?? 'clock', 'showing', 255);
+  if (f1 !== 0) w.fieldUint(1, f1);
+  return w.finish();
+}
+
+export function decodeDisplayShowingState(bytes: Uint8Array): Decoded<DisplayShowingState> {
+  const r = new Reader(bytes);
+  const v: DisplayShowingState = { showing: 'clock' };
+  while (r.next()) {
+    switch (r.field) {
+      case 1:
+        v.showing = $.readEnum(r, DisplayShowNames, 255);
+        break;
+      default:
+        r.skip();
+    }
+  }
+  return $.done(r, v);
+}
+
+/** fr.display.shown STATE body (property 6; the value is field 1). */
+export interface DisplayShownState {
+  /** the words for it: the text itself (its beginning), a file's name, `<device>/<instance>`, an address; for the clock its face, empty for the usual one (<= 96 UTF-8 bytes) */
+  shown: string;
+}
+
+/** Absent fields take their defaults; throws RangeError on a value the field type cannot carry. */
+export function encodeDisplayShownState(v: Partial<DisplayShownState> = {}): Uint8Array {
+  const w = new Writer();
+  const f1 = $.str(v.shown ?? '', 96, 'shown');
+  if (f1.length > 0) w.fieldBytes(1, f1);
+  return w.finish();
+}
+
+export function decodeDisplayShownState(bytes: Uint8Array): Decoded<DisplayShownState> {
+  const r = new Reader(bytes);
+  const v: DisplayShownState = { shown: '' };
+  while (r.next()) {
+    switch (r.field) {
+      case 1:
+        v.shown = r.readString(96);
+        break;
+      default:
+        r.skip();
+    }
+  }
+  return $.done(r, v);
+}
+
+/** fr.display.access STATE body (property 7; the value is field 1). */
+export interface DisplayAccessState {
+  /** whether it may be used now (1.5): open; off, switched off on the device by the person who holds it; taken, the person needs the screen for something else */
+  access: DisplayAccess | number;
+}
+
+/** Absent fields take their defaults; throws RangeError on a value the field type cannot carry. */
+export function encodeDisplayAccessState(v: Partial<DisplayAccessState> = {}): Uint8Array {
+  const w = new Writer();
+  const f1 = $.enumValue(DisplayAccess, v.access ?? 'open', 'access', 255);
+  if (f1 !== 0) w.fieldUint(1, f1);
+  return w.finish();
+}
+
+export function decodeDisplayAccessState(bytes: Uint8Array): Decoded<DisplayAccessState> {
+  const r = new Reader(bytes);
+  const v: DisplayAccessState = { access: 'open' };
+  while (r.next()) {
+    switch (r.field) {
+      case 1:
+        v.access = $.readEnum(r, DisplayAccessNames, 255);
+        break;
+      default:
+        r.skip();
+    }
+  }
+  return $.done(r, v);
+}
+
 /** fr.display: A pixel panel with drawing primitives everywhere and LVGL layouts where the panel's driver says so (trait ui). */
 export const DISPLAY_CAP: $.CapInfo = {
   id: 0x0003,
   name: 'fr.display',
-  version: { major: 1, minor: 3 },
+  version: { major: 1, minor: 5 },
   section: 'standard',
-  traits: { fields: [{ name: 'width' }, { name: 'height' }, { name: 'color', members: DisplayColorFormat }, { name: 'ui' }, { name: 'touch' }, { name: 'round' }, { name: 'epaper' }], maxSize: 19, encode: encodeDisplayTraits, decode: decodeDisplayTraits },
+  traits: { fields: [{ name: 'width' }, { name: 'height' }, { name: 'color', members: DisplayColorFormat }, { name: 'ui' }, { name: 'touch' }, { name: 'round' }, { name: 'epaper' }, { name: 'page' }, { name: 'lent' }], maxSize: 23, encode: encodeDisplayTraits, decode: decodeDisplayTraits },
   commands: [
     { id: 1, name: 'clear', delivery: 'reliable', idempotent: true, visibility: 'public', args: { fields: [{ name: 'color' }], maxSize: 6, encode: encodeDisplayClearArgs, decode: decodeDisplayClearArgs }, result: null },
     { id: 2, name: 'text', delivery: 'reliable', idempotent: false, visibility: 'public', args: { fields: [{ name: 'x' }, { name: 'y' }, { name: 'text' }, { name: 'color' }, { name: 'bg' }, { name: 'size', range: [1, 4] }], maxSize: 89, encode: encodeDisplayTextArgs, decode: decodeDisplayTextArgs }, result: null },
@@ -1134,15 +1352,20 @@ export const DISPLAY_CAP: $.CapInfo = {
     { id: 9, name: 'bitmap', delivery: 'reliable', idempotent: false, visibility: 'public', bulk: true, args: { fields: [{ name: 'x' }, { name: 'y' }, { name: 'w' }, { name: 'h' }, { name: 'data', json: 'bytes' }, { name: 'color' }, { name: 'bg' }], maxSize: 1231, encode: encodeDisplayBitmapArgs, decode: decodeDisplayBitmapArgs }, result: null },
     { id: 10, name: 'refresh', delivery: 'reliable', idempotent: false, visibility: 'public', args: { fields: [{ name: 'mode', members: DisplayRefreshMode }], maxSize: 3, encode: encodeDisplayRefreshArgs, decode: decodeDisplayRefreshArgs }, result: { fields: [{ name: 'mode', members: DisplayRefreshMode }, { name: 'changed' }], maxSize: 5, encode: encodeDisplayRefreshResult, decode: decodeDisplayRefreshResult } },
     { id: 11, name: 'hold', delivery: 'reliable', idempotent: true, visibility: 'public', args: { fields: [{ name: 'ms', range: [0, 10000] }], maxSize: 4, encode: encodeDisplayHoldArgs, decode: decodeDisplayHoldArgs }, result: null },
+    { id: 12, name: 'show', delivery: 'reliable', idempotent: false, visibility: 'public', bulk: true, args: { fields: [{ name: 'what', members: DisplayShow }, { name: 'text' }, { name: 'color' }, { name: 'emoji' }, { name: 'for_ms' }, { name: 'show_id' }, { name: 'ref' }], maxSize: 1072, encode: encodeDisplayShowArgs, decode: decodeDisplayShowArgs }, result: null },
   ],
   events: [
     { id: 1, name: 'ui', priority: 'normal', requires: { trait: 'ui' }, codec: { fields: [{ name: 'id' }, { name: 'kind', members: DisplayUiEventKind }, { name: 'value' }], maxSize: 27, encode: encodeDisplayUi, decode: decodeDisplayUi } },
     { id: 2, name: 'refreshed', priority: 'normal', requires: { trait: 'epaper' }, codec: { fields: [{ name: 'mode', members: DisplayRefreshMode }, { name: 'ok' }, { name: 'ms' }, { name: 'partials' }, { name: 'x' }, { name: 'y' }, { name: 'w' }, { name: 'h' }, { name: 'crc' }], maxSize: 34, encode: encodeDisplayRefreshed, decode: decodeDisplayRefreshed } },
+    { id: 3, name: 'showed', priority: 'normal', requires: { trait: 'lent' }, codec: { fields: [{ name: 'ref' }, { name: 'how', members: DisplayShowHow }], maxSize: 9, encode: encodeDisplayShowed, decode: decodeDisplayShowed } },
   ],
   properties: [
     { id: 1, name: 'brightness', codec: { fields: [{ name: 'brightness' }], maxSize: 3, encode: encodeDisplayBrightnessState, decode: decodeDisplayBrightnessState } },
     { id: 2, name: 'partials', requires: { trait: 'epaper' }, codec: { fields: [{ name: 'partials' }], maxSize: 3, encode: encodeDisplayPartialsState, decode: decodeDisplayPartialsState } },
     { id: 3, name: 'shown_crc', requires: { trait: 'epaper' }, codec: { fields: [{ name: 'shown_crc' }], maxSize: 6, encode: encodeDisplayShownCrcState, decode: decodeDisplayShownCrcState } },
     { id: 4, name: 'refresh_ms', requires: { trait: 'epaper' }, codec: { fields: [{ name: 'refresh_ms' }], maxSize: 4, encode: encodeDisplayRefreshMsState, decode: decodeDisplayRefreshMsState } },
+    { id: 5, name: 'showing', requires: { trait: 'page' }, codec: { fields: [{ name: 'showing', members: DisplayShow }], maxSize: 3, encode: encodeDisplayShowingState, decode: decodeDisplayShowingState } },
+    { id: 6, name: 'shown', requires: { trait: 'page' }, codec: { fields: [{ name: 'shown' }], maxSize: 98, encode: encodeDisplayShownState, decode: decodeDisplayShownState } },
+    { id: 7, name: 'access', requires: { trait: 'lent' }, codec: { fields: [{ name: 'access', members: DisplayAccess }], maxSize: 3, encode: encodeDisplayAccessState, decode: decodeDisplayAccessState } },
   ],
 };

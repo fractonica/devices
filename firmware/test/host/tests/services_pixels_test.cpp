@@ -200,6 +200,60 @@ TEST(pixels_configure_is_kept_and_reported)
     CHECK(again.order() == fr::cap::PixelsColorOrder::rgb);
 }
 
+// The ESP32-CAM's lesson (2026-12-22): 7 KB for 1024 LEDs on every board with a chain left a camera with 64 of them too
+// little RAM to send its pictures. The service itself stays small; the LEDs' colours are made for the driver's max.
+TEST(pixels_service_is_small_and_makes_room_for_the_drivers_leds)
+{
+    CHECK(sizeof(fr::PixelsService) < 512);
+    FakeCore core;
+    FakeSettings settings;
+    FakeChain chain({.max_count = 64});
+    fr::PixelsService svc(chain, settings, {.count = 64});
+    RecordingSink sink{core};
+    svc.attach(kPort, "ring", sink);
+    REQUIRE(svc.init(core));
+    fr::cap::PixelsFillArgs last;
+    last.start = 63;
+    last.len = 1;
+    last.color = 0x0000FF;
+    CHECK(svc.fill(last));
+    CHECK_EQ(chain.shown.size(), 64u);
+    CHECK(chain.shown[63] == (fr::hal::Rgb{0, 0, 255}));
+    fr::cap::PixelsPlayArgs p;  // rendered here, to the last LED
+    p.effect = fr::cap::PixelsEffect::fire;
+    p.period_ms = 1000;
+    CHECK(svc.play(p));
+    core.advance_ms(200);
+    CHECK_EQ(chain.shown.size(), 64u);
+}
+
+TEST(pixels_without_a_chain_refuses_every_command)
+{
+    FakeCore core;
+    FakeSettings settings;
+    FakeChain chain({.max_count = 0});
+    fr::PixelsService svc(chain, settings, {.count = 3});
+    RecordingSink sink{core};
+    svc.attach(kPort, "ring", sink);
+    CHECK(!svc.init(core));
+    CHECK(!svc.set(colour(0xFF0000)));
+    fr::cap::PixelsFillArgs f;
+    f.start = 0;
+    f.len = 1;
+    f.color = 1;
+    CHECK(!svc.fill(f));
+    const uint8_t rgb[3] = {1, 2, 3};
+    fr::cap::PixelsPixelsArgs px;
+    px.start = 0;
+    px.data = rgb;
+    CHECK(!svc.pixels(px));
+    CHECK(!svc.configure(matrix(8, 8, fr::cap::PixelsLayout::serpentine, fr::cap::PixelsOrigin::top_left)));
+    fr::cap::PixelsPlayArgs p;
+    p.effect = fr::cap::PixelsEffect::rainbow;
+    p.period_ms = 1000;
+    CHECK(!svc.play(p));
+}
+
 TEST(pixels_configure_refuses_what_does_not_fit)
 {
     Rig r;

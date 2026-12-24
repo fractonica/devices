@@ -9,7 +9,7 @@ import { viewClosed, viewOpened } from '../state/quiet-toasts.ts';
 
 export interface UseKeptOptions extends Pick<KeptStreamOptions, 'open' | 'hidden'> {
   deviceId: string;
-  /** Ask for the stream at once (a window, the wall); false: only when somebody presses START (the instrument's page). */
+  /** Ask for the stream at once (a window, the wall), or as soon as this turns true; false: only when somebody presses START (the instrument's page). */
   auto: boolean;
 }
 
@@ -28,10 +28,13 @@ export function useKept(o: UseKeptOptions): { kept: Kept; start: () => void; sto
     () => stream.state,
     () => stream.state,
   );
+  const { auto } = o;
   useEffect(() => {
-    if (latest.current.auto) {
+    if (auto) {
       stream.start();
     }
+  }, [stream, auto]);
+  useEffect(() => {
     document.addEventListener('visibilitychange', stream.look);
     return () => {
       document.removeEventListener('visibilitychange', stream.look);

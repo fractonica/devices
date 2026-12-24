@@ -71,8 +71,15 @@
 /* ------------------------------------------------------- the instrument */
 
 .hub-inst {
+  position: relative;
   width: 100%;
   margin: 0;
+}
+
+/* the Earth in the ring, and the two discs of the mirrored pair: squares, placed in percent of the drawing */
+.hub-inst canvas {
+  position: absolute;
+  height: auto;
 }
 
 .hub-inst svg {
@@ -98,10 +105,6 @@
   stroke: var(--c-etch3);
 }
 
-.hub-inst .i-bone {
-  stroke: var(--c-bone);
-}
-
 .hub-inst .i-lumen {
   stroke: var(--c-lumen);
 }
@@ -114,28 +117,8 @@
   stroke: var(--c-lumen-dim);
 }
 
-.hub-inst .i-lumen-etch {
-  stroke: var(--c-lumen-etch);
-}
-
-.hub-inst .i-lumen-ring {
-  stroke: var(--c-lumen-ring);
-}
-
 .hub-inst .i-now {
   stroke: var(--c-now);
-}
-
-.hub-inst .i-knock {
-  stroke: var(--c-void);
-}
-
-.hub-inst circle.i-fill-lumen {
-  fill: var(--c-lumen);
-}
-
-.hub-inst circle.i-fill-lumen-mid {
-  fill: var(--c-lumen-mid);
 }
 
 .hub-inst circle.i-fill-now {
@@ -164,48 +147,17 @@
   stroke: none;
 }
 
-.hub-inst .i-letter {
-  fill: var(--c-ash);
-  font-family: var(--font-reading);
-  font-weight: var(--w-value);
-  paint-order: stroke;
-  stroke: var(--c-void);
-  stroke-width: 3.5px;
-}
-
-.hub-inst .i-letter.major {
-  fill: var(--c-major-label);
-}
-
-.hub-inst .i-word {
-  fill: var(--c-etch3);
-  font-family: var(--font-caps);
-  font-weight: var(--w-caps);
-  letter-spacing: 0.2em;
-  transition: fill 600ms linear;
-}
-
-.hub-inst .i-word.next {
-  fill: var(--c-now);
-}
-
-.hub-inst .i-glyphs path {
-  stroke: var(--c-lumen);
-}
-
-.hub-inst .i-glyphs path.dot {
-  fill: var(--c-lumen);
-  stroke: none;
-}
-
 .hub-inst .i-name {
   fill: var(--c-bone);
   font-family: var(--font-reading);
-  font-weight: var(--w-value);
+  font-weight: var(--w-reading);
 }
 
-.hub-inst .i-name .u {
+.hub-inst .i-meaning {
   fill: var(--c-ash);
+  font-family: var(--font-caps);
+  font-weight: var(--w-caps);
+  letter-spacing: 0.3em;
 }
 
 /* ---------------------------------------------------------- the present */
@@ -434,8 +386,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hub-inst circle.i-bead,
-  .hub-inst .i-word {
+  .hub-inst circle.i-bead {
     transition: none;
   }
 }

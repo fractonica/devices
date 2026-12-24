@@ -5,7 +5,7 @@
 
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { constants, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { constants, copyFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statfsSync, statSync } from 'node:fs';
 import { copyFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Transform } from 'node:stream';
@@ -48,6 +48,10 @@ export interface BlobFiles {
    * makes one (APFS), else a copy. The caller vouches for the hash unless `verify`. Resolves false when it was there.
    */
   adopt(hash: string, src: string, opts?: { verify?: boolean }): Promise<boolean>;
+  /** Whether `adopt` can clone the file at `src` (no bytes move, no space is used); false: it would copy it. */
+  clones(src: string): boolean;
+  /** The free bytes of the disk the blobs are on. */
+  free(): number;
   /** Removes the bytes and every thumbnail of `hash`. */
   remove(hash: string): void;
   /** A cached JPEG whose long side is at most `px`, or null when none can be made. */
@@ -122,8 +126,14 @@ export function openBlobs(dir: string, opts: { maxSize?: number } = {}): BlobFil
     }
     const file = tmpFile(hash);
     try {
-      // COPYFILE_FICLONE: a copy-on-write clone when the file system has one, an ordinary copy otherwise.
-      await copyFile(src, file, constants.COPYFILE_FICLONE);
+      if (process.platform === 'darwin' && clones(src)) {
+        // Node's copyFile does not clone on macOS (measured on 24.22: COPYFILE_FICLONE copies every byte, _FORCE is
+        // ENOSYS); cp -c does (clonefile(2)).
+        await new Promise<void>((done, fail) => execFile('/bin/cp', ['-c', src, file], (e) => (e ? fail(e) : done())));
+      } else {
+        // A copy-on-write clone where the file system has one (btrfs, XFS), an ordinary copy otherwise.
+        await copyFile(src, file, constants.COPYFILE_FICLONE);
+      }
       if (o.verify) {
         const got = await hashFile(file);
         if (got !== hash) {
@@ -135,6 +145,27 @@ export function openBlobs(dir: string, opts: { maxSize?: number } = {}): BlobFil
       throw e;
     }
     return settle(hash, file);
+  }
+
+  function clones(src: string): boolean {
+    if (process.platform === 'darwin') {
+      // clonefile(2) works within one APFS volume; the system's own volume is always APFS.
+      return existsSync('/bin/cp') && statSync(src).dev === statSync(root).dev && statfsSync(root).type === statfsSync('/').type;
+    }
+    const file = tmpFile('clone-test');
+    try {
+      copyFileSync(src, file, constants.COPYFILE_FICLONE_FORCE);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      rmSync(file, { force: true });
+    }
+  }
+
+  function free(): number {
+    const s = statfsSync(root);
+    return s.bavail * s.bsize;
   }
 
   function remove(hash: string): void {
@@ -185,7 +216,7 @@ export function openBlobs(dir: string, opts: { maxSize?: number } = {}): BlobFil
     return job;
   }
 
-  return { path, exists, put, adopt, remove, thumb, tools, maxSize };
+  return { path, exists, put, adopt, clones, free, remove, thumb, tools, maxSize };
 }
 
 /** True for the errors `put` rejects with on purpose (the upload was refused, the connection may be reused or closed). */

@@ -1,7 +1,8 @@
 // The fr.led panel (DEVICE-SPEC §2.1): the generic instrument page, with a headline that says the light as it is (on
-// or off, and its colour) and the on/off ring as the Overview row's one quick control (`set {on}`). Builder PAGE.
+// or off, and its colour; or that the person who holds the device switched it off there) and the on/off ring as the Overview row's one quick control (`set {on}`). Builder PAGE.
 
 import { useAct } from '../../../hooks.ts';
+import { heldBack } from '../../../state/access.ts';
 import { ColourDisc, OnOff } from '../bits.tsx';
 import { PropSwitch } from '../controls.tsx';
 import type { CapPanel, CapPanelProps } from '../panels.ts';
@@ -17,6 +18,10 @@ function LedHeadline({ detail, mirror }: CapPanelProps) {
   }
   // while the device is away the mirror holds what it last said, not what the light does now
   const away = isAway(detail.presence);
+  const held = heldBack(mirror.access); // a phone's flashlight, switched off there: dark, and nobody here can light it
+  if (held && !away) {
+    return <span className="ash">{held}</span>;
+  }
   return (
     <span className={away ? 'dev-headline ash' : 'dev-headline'} data-stale={away ? 'true' : undefined}>
       <OnOff value={mirror.on} />
@@ -36,7 +41,7 @@ function LedQuick({ detail, inst, mirror }: CapPanelProps) {
       bare
       label={`${inst.name} on or off`}
       checked={typeof mirror.on === 'boolean' ? mirror.on : undefined}
-      disabled={isAway(detail.presence) || act.isPending}
+      disabled={isAway(detail.presence) || heldBack(mirror.access) !== null || act.isPending}
       onChange={(on) => act.mutate({ selector: `id:${detail.device_id}`, command: `${inst.name}.set`, args: { on } })}
     />
   );

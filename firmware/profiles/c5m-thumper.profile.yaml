@@ -1,0 +1,24 @@
+profile: c5m-thumper
+board: diymall-esp32c5-mini
+app: node
+net: { link_profile: default }
+# Thumper (design thumper-t1): a resonance speaker on an 18650. The C5 feeds a PCM5102A DAC module over I2S; its line out
+# goes to an HW-715B class-D amplifier on an MT3608 boost (12 V), which drives a 4 Ohm 25 W surface exciter on its left
+# channel. Wiring: hardware/wiring/thumper-c5.
+# As c5d-csi: no PSRAM and one 384 KB SRAM for code, data and Wi-Fi, so the small memory class. The play ring is then
+# the internal 16 KB (0.25 s at 32 kHz, the rate below).
+memory: small
+caps:
+  boot:    { cap: fr.button,    driver: button_gpio, bind: buttons.boot }
+  status:  { cap: fr.led,       driver: led_gpio,    bind: leds.status }
+  # D4: the DAC on its PLL (SCK to GND on the module), BCLK at 64 x rate. 32 kHz: what the exciter can play (it rolls
+  # off well below 16 kHz) with more of the 16 KB ring's time than 44.1 or 48 kHz. XSMT is strapped high on the module
+  # for now (no xsmt bind). GPIO10, 9, 8 sit in a row in the order of the module's BCK, DIN, LRCK: three straight wires.
+  spk:     { cap: fr.audio_out, driver: pcm5102a,    bind: { bclk: gpio.10, dout: gpio.9, ws: gpio.8 },
+             config: { sample_hz: 32000, volume: 50 } }
+  # D3: the 18650 on a protected TP4056, sensed after the power switch (1 MOhm / 1 MOhm + 100 nF on GPIO4). The owner's
+  # TP4056 module brings out no CHRG or STDBY pad (2026-12-15), so no status pins: GPIO1 and GPIO0 stay free. The board
+  # stops working near 3.4 V (a Schottky and the ME6211 between the cell and 3.3 V), so low, critical and floor sit
+  # above the chemistry's 3500/3300/3000.
+  battery: { cap: fr.battery,   driver: tp4056,      bind: { sense: gpio.4 },
+             config: { chemistry: liion, low_mv: 3600, critical_mv: 3450, floor_mv: 3350 } }

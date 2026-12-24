@@ -221,9 +221,13 @@ Fail cmd_info(std::string_view, Host &host, cJSON *res, size_t)
     cJSON_AddStringToObject(res, "fw_id", host.fw_id());
     cJSON_AddStringToObject(res, "idf", app->idf_ver);
     cJSON_AddNumberToObject(res, "uptime_ms", static_cast<double>(esp_timer_get_time() / 1000));
-    // heap: internal RAM free, in bytes (esp_get_free_heap_size() would add PSRAM, 8 MB on s3l/s3t, and hide an
-    // internal shortage); PSRAM free apart, 0 without PSRAM.
-    cJSON_AddNumberToObject(res, "heap", static_cast<double>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)));
+    // heap: internal RAM free for data, in bytes (esp_get_free_heap_size() would add PSRAM, 8 MB on s3l/s3t, and
+    // MALLOC_CAP_INTERNAL alone the classic ESP32's spare instruction RAM: both hide a shortage); heap_min: the least
+    // since boot; heap_block: the largest piece. PSRAM free apart, 0 without PSRAM.
+    constexpr uint32_t kDataRam = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+    cJSON_AddNumberToObject(res, "heap", static_cast<double>(heap_caps_get_free_size(kDataRam)));
+    cJSON_AddNumberToObject(res, "heap_min", static_cast<double>(heap_caps_get_minimum_free_size(kDataRam)));
+    cJSON_AddNumberToObject(res, "heap_block", static_cast<double>(heap_caps_get_largest_free_block(kDataRam)));
     cJSON_AddNumberToObject(res, "psram_free_kb", static_cast<double>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
     cJSON_AddStringToObject(res, "reset", reset_reason());
     cJSON_AddStringToObject(res, "slot", running != nullptr ? running->label : "?");

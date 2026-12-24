@@ -1,0 +1,55 @@
+schema: fractonica/board@1
+id: diymall-esp32c5-mini
+name: DIYMall ESP32-C5 Mini
+# Thumper's board (design thumper-t1 D2). Silkscreen on the back: "ESP32-C5_MINI_V1.0", www.diymalls.com. The same
+# board is sold as NiceMCU's "ESP32-C5 Mini" (CNX Software, 2026-04-28, with the maker's pinout and schematic images):
+# an ESP32-C5HF4 (4 MB flash in the package, no PSRAM, as doit-espc5-32), 27.9 x 17.8 mm, two 9-pin rows (through and
+# castellated holes), a ceramic antenna and an IPEX connector, USB-C on the chip's USB-Serial/JTAG. The schematic:
+# VUSB through a series diode to the 5V net (the 5V pin), an ME6211 3.3 V LDO from it; a red power LED on 5V; the user
+# LED from 3V3 through 1 kOhm into GPIO23 (on when low); BOOT on GPIO28 with 10 kOhm to 3V3; RST on EN.
+idf_target: esp32c5
+flash: { size: 4MB, mode: dio, part_profile: fr-4mb-v1 }
+psram: null
+# bcd_device: not read on a unit yet (doit-espc5-32's is not either).
+usb: { kind: usb_serial_jtag, vid: 0x303A, pid: 0x1001, bcd_device: null, serial_is_mac: true, pins: [13, 14] }
+console: usb_serial_jtag
+buttons:
+  boot: { gpio: 28, active_level: low, pull: up, strapping: true, deep_sleep_wake: false, confidence: H }   # no external pull-up: with external it read pressed (2026-12-15)
+leds:
+  status: { gpio: 23, kind: gpio, active_level: low, strapping: false, confidence: H }
+pins:
+  # 13/14: USB D-/D+; 11/12: U0TXD/U0RXD on the TXD and RXD header pins (the ROM log prints on 11 at every boot);
+  # 16-22: the HF4's in-package flash (not on the headers).
+  reserved: { usb: [13, 14], uart0: [11, 12], flash: [16, 17, 18, 19, 20, 21, 22] }
+  strapping: [2, 7, 25, 27, 28]
+  # As doit-espc5-32 (inferred from the C5 datasheet's boot table): GPIO28 low selects download boot; 2, 7, 25 and 27
+  # matter only with non-default eFuses or in download mode. 25-27 are not on the headers.
+  strapping_levels: { 2: none, 7: none, 25: none, 27: none, 28: high }
+  # On the headers: 0-10 and 15, less the strapping 2 and 7. 0/1 are the XTAL_32K pads (no 32 kHz crystal on the
+  # schematic); 15 is SPICS1, free on a chip without PSRAM. 24 and 26 are free on the chip but on no header.
+  free: [0, 1, 3, 4, 5, 6, 8, 9, 10, 15]
+  adc1: [1, 2, 3, 4, 5, 6]     # ADC1_CH0-5; the C5 has no ADC2
+# Component side up, USB-C at the top, pin 1 at the USB end of each row (the maker's schematic numbers H1 5V..IO0 and
+# H2 IO5..IO15 from the USB end; the owner's photo of the back agrees). RST is EN.
+headers:
+  confidence: H
+  left: [5, 6, 7, 8, 9, 10, 12, 11, 15]
+  right: [5V, GND, 3V3, EN, 4, 3, 2, 1, 0]
+boot_uart_tx: 11
+en_access: right-4
+rf: { max_tx_power_qdbm: null, antenna: ceramic }
+test_pin: null                # not on the HIL bench
+# As doit-espc5-32 (the same chip): IDF v6.1 soc_caps for esp32c5.
+resources: { rmt_tx: 2, rmt_rx: 2, ledc_timers: 4, ledc_channels: 6, i2c: 1, adc1_channel: 6, i2s: 1, sdm_channels: 4 }
+defaults:
+  boot:   { cap: fr.button, driver: button_gpio, bind: buttons.boot }
+  status: { cap: fr.led,    driver: led_gpio,    bind: leds.status }
+detection:
+  usb: { vid: 0x303A, pid: 0x1001 }
+  esptool: { chip_type: '^ESP32-C5', features: 'Embedded Flash 4MB', flash_size: 4MB }
+  # The same chip and USB as doit-espc5-32: esptool cannot tell them apart. Provisioning takes the profile the user names.
+  ambiguous_with: [doit-espc5-32]
+  probe: { leds: [status] }
+sources:
+  - https://documentation.espressif.com/esp32-c5_datasheet_en.pdf
+  - https://www.cnx-software.com/2026/04/28/esp32-c5-mini-usb-c-board-offers-dual-band-wifi-6-and-up-to-14x-gpio-pins-for-iot-projects/

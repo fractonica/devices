@@ -38,6 +38,7 @@
 #include "buzzer.hpp"
 #include "face.hpp"
 #include "pixels.hpp"
+#include "sensor.hpp"
 #include "node.hpp"
 #include "ota.hpp"
 #include "diag.hpp"
@@ -51,7 +52,7 @@ inline std::expected<fr::wire::SerialFrame, fr::wire::DecodeErr> decode_serial(s
     return fr::wire::decode_line({reinterpret_cast<const char *>(in.data()), in.size()}, scratch);
 }
 
-inline constexpr size_t kCount = 1289;
+inline constexpr size_t kCount = 1349;
 
 template <class V>
 void for_each(V &&v)
@@ -4310,6 +4311,7 @@ void for_each(V &&v)
         fr::cap::LedTraits x{};
         x.color = LedColorMode::mono;
         x.dimmable = false;
+        x.lent = false;
         v.value("fr.led.traits.defaults", "fr.led.traits", x, enc, fr::cap::decode_led_traits, "", true);
     }
     // fr.led.traits.sample (cap fr.led.traits)
@@ -4317,14 +4319,16 @@ void for_each(V &&v)
         fr::cap::LedTraits x{};
         x.color = LedColorMode::rgb;
         x.dimmable = true;
-        v.value("fr.led.traits.sample", "fr.led.traits", x, enc, fr::cap::decode_led_traits, "08011001", true);
+        x.lent = true;
+        v.value("fr.led.traits.sample", "fr.led.traits", x, enc, fr::cap::decode_led_traits, "080110011801", true);
     }
     // fr.led.traits.max (cap fr.led.traits)
     {
         fr::cap::LedTraits x{};
         x.color = LedColorMode::rgb;
         x.dimmable = true;
-        v.value("fr.led.traits.max", "fr.led.traits", x, enc, fr::cap::decode_led_traits, "08011001", true);
+        x.lent = true;
+        v.value("fr.led.traits.max", "fr.led.traits", x, enc, fr::cap::decode_led_traits, "080110011801", true);
     }
     // fr.led.set.args.defaults (cap fr.led.set.args)
     {
@@ -4480,6 +4484,24 @@ void for_each(V &&v)
         x = 0xFFFFFFFF;
         v.value("fr.led.color.state.max", "fr.led.color.state", x, fr::cap::encode_led_color_state, fr::cap::decode_led_color_state, "08ffffffff0f", true);
     }
+    // fr.led.access.state.defaults (cap fr.led.access.state)
+    {
+        LedAccess x = LedAccess::open;
+        x = LedAccess::open;
+        v.value("fr.led.access.state.defaults", "fr.led.access.state", x, fr::cap::encode_led_access_state, fr::cap::decode_led_access_state, "", true);
+    }
+    // fr.led.access.state.sample (cap fr.led.access.state)
+    {
+        LedAccess x = LedAccess::open;
+        x = LedAccess::taken;
+        v.value("fr.led.access.state.sample", "fr.led.access.state", x, fr::cap::encode_led_access_state, fr::cap::decode_led_access_state, "0802", true);
+    }
+    // fr.led.access.state.max (cap fr.led.access.state)
+    {
+        LedAccess x = LedAccess::open;
+        x = LedAccess::taken;
+        v.value("fr.led.access.state.max", "fr.led.access.state", x, fr::cap::encode_led_access_state, fr::cap::decode_led_access_state, "0802", true);
+    }
     // fr.display.traits.defaults (cap fr.display.traits)
     {
         fr::cap::DisplayTraits x{};
@@ -4490,6 +4512,8 @@ void for_each(V &&v)
         x.touch = false;
         x.round = false;
         x.epaper = false;
+        x.page = false;
+        x.lent = false;
         v.value("fr.display.traits.defaults", "fr.display.traits", x, enc, fr::cap::decode_display_traits, "", true);
     }
     // fr.display.traits.sample (cap fr.display.traits)
@@ -4502,7 +4526,9 @@ void for_each(V &&v)
         x.touch = true;
         x.round = true;
         x.epaper = true;
-        v.value("fr.display.traits.sample", "fr.display.traits", x, enc, fr::cap::decode_display_traits, "08b1f30110e2e60318012001280130013801", true);
+        x.page = true;
+        x.lent = true;
+        v.value("fr.display.traits.sample", "fr.display.traits", x, enc, fr::cap::decode_display_traits, "08b1f30110e2e6031801200128013001380140014801", true);
     }
     // fr.display.traits.max (cap fr.display.traits)
     {
@@ -4514,7 +4540,9 @@ void for_each(V &&v)
         x.touch = true;
         x.round = true;
         x.epaper = true;
-        v.value("fr.display.traits.max", "fr.display.traits", x, enc, fr::cap::decode_display_traits, "08ffff0310ffff0318012001280130013801", true);
+        x.page = true;
+        x.lent = true;
+        v.value("fr.display.traits.max", "fr.display.traits", x, enc, fr::cap::decode_display_traits, "08ffff0310ffff031801200128013001380140014801", true);
     }
     // fr.display.clear.args.defaults (cap fr.display.clear.args)
     {
@@ -5484,6 +5512,66 @@ void for_each(V &&v)
         x.ms = 5000;
         v.value("fr.display.hold.args.example_0", "fr.display.hold.args", x, enc, fr::cap::decode_display_hold_args, "088827", true);
     }
+    // fr.display.show.args.defaults (cap fr.display.show.args)
+    {
+        fr::cap::DisplayShowArgs x{};
+        x.what = DisplayShow::clock;
+        x.text = std::string_view("", 0);
+        x.color = 0xFFFFFF;
+        x.emoji = std::string_view("", 0);
+        x.for_ms = 0;
+        x.show_id = 0;
+        x.ref = 0;
+        v.value("fr.display.show.args.defaults", "fr.display.show.args", x, enc, fr::cap::decode_display_show_args, "18ffffff07", true);
+    }
+    // fr.display.show.args.sample (cap fr.display.show.args)
+    {
+        fr::cap::DisplayShowArgs x{};
+        x.what = DisplayShow::image;
+        x.text = std::string_view("text-2\302\267", 8);
+        x.color = 0xDAA66D13;
+        x.emoji = std::string_view("emoji-4\302\267", 9);
+        x.for_ms = 387276917;
+        x.show_id = 3041712678u;
+        x.ref = 1401181143;
+        v.value("fr.display.show.args.sample", "fr.display.show.args", x, enc, fr::cap::decode_display_show_args, "08021208746578742d32c2b71893da99d50d2209656d6f6a692d34c2b728f5c0d5b80130a6b4b3aa0b38d7a7919c05", true);
+    }
+    // fr.display.show.args.max (cap fr.display.show.args)
+    {
+        fr::cap::DisplayShowArgs x{};
+        x.what = DisplayShow::widget;
+        x.text = std::string_view("cdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123", 1000);
+        x.color = 0xFFFFFFFF;
+        x.emoji = std::string_view("efghijklmnopqrstuvwxyz0123456789abcdefgh", 40);
+        x.for_ms = 4294967295u;
+        x.show_id = 4294967295u;
+        x.ref = 4294967295u;
+        v.value("fr.display.show.args.max", "fr.display.show.args", x, enc, fr::cap::decode_display_show_args, "080812e807636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a3031323318ffffffff0f222865666768696a6b6c6d6e6f707172737475767778797a30313233343536373839616263646566676828ffffffff0f30ffffffff0f38ffffffff0f", true);
+    }
+    // fr.display.show.args.example_0 (cap fr.display.show.args)
+    {
+        fr::cap::DisplayShowArgs x{};
+        x.what = DisplayShow::text;
+        x.text = std::string_view("Dinner", 6);
+        x.color = 0xFFD000;
+        x.emoji = std::string_view("\360\237\215\262", 4);
+        x.for_ms = 0;
+        x.show_id = 0;
+        x.ref = 0;
+        v.value("fr.display.show.args.example_0", "fr.display.show.args", x, enc, fr::cap::decode_display_show_args, "0801120644696e6e65721880a0ff072204f09f8db2", true);
+    }
+    // fr.display.show.args.example_1 (cap fr.display.show.args)
+    {
+        fr::cap::DisplayShowArgs x{};
+        x.what = DisplayShow::clock;
+        x.text = std::string_view("", 0);
+        x.color = 0xFFFFFF;
+        x.emoji = std::string_view("", 0);
+        x.for_ms = 0;
+        x.show_id = 0;
+        x.ref = 0;
+        v.value("fr.display.show.args.example_1", "fr.display.show.args", x, enc, fr::cap::decode_display_show_args, "18ffffff07", true);
+    }
     // fr.display.ui.event.defaults (cap fr.display.ui.event)
     {
         fr::cap::DisplayUi x{};
@@ -5558,6 +5646,27 @@ void for_each(V &&v)
         x.crc = 4294967295u;
         v.value("fr.display.refreshed.event.max", "fr.display.refreshed.event", x, enc, fr::cap::decode_display_refreshed, "0803100118ffff0320ff0128ffff0330ffff0338ffff0340ffff0348ffffffff0f", true);
     }
+    // fr.display.showed.event.defaults (cap fr.display.showed.event)
+    {
+        fr::cap::DisplayShowed x{};
+        x.ref = 0;
+        x.how = DisplayShowHow::up;
+        v.value("fr.display.showed.event.defaults", "fr.display.showed.event", x, enc, fr::cap::decode_display_showed, "", true);
+    }
+    // fr.display.showed.event.sample (cap fr.display.showed.event)
+    {
+        fr::cap::DisplayShowed x{};
+        x.ref = 2654435761u;
+        x.how = DisplayShowHow::failed;
+        v.value("fr.display.showed.event.sample", "fr.display.showed.event", x, enc, fr::cap::decode_display_showed, "08b1f3ddf1091003", true);
+    }
+    // fr.display.showed.event.max (cap fr.display.showed.event)
+    {
+        fr::cap::DisplayShowed x{};
+        x.ref = 4294967295u;
+        x.how = DisplayShowHow::invalid_args;
+        v.value("fr.display.showed.event.max", "fr.display.showed.event", x, enc, fr::cap::decode_display_showed, "08ffffffff0f1005", true);
+    }
     // fr.display.brightness.state.defaults (cap fr.display.brightness.state)
     {
         uint8_t x = 0;
@@ -5629,6 +5738,60 @@ void for_each(V &&v)
         uint16_t x = 0;
         x = 65535;
         v.value("fr.display.refresh_ms.state.max", "fr.display.refresh_ms.state", x, fr::cap::encode_display_refresh_ms_state, fr::cap::decode_display_refresh_ms_state, "08ffff03", true);
+    }
+    // fr.display.showing.state.defaults (cap fr.display.showing.state)
+    {
+        DisplayShow x = DisplayShow::clock;
+        x = DisplayShow::clock;
+        v.value("fr.display.showing.state.defaults", "fr.display.showing.state", x, fr::cap::encode_display_showing_state, fr::cap::decode_display_showing_state, "", true);
+    }
+    // fr.display.showing.state.sample (cap fr.display.showing.state)
+    {
+        DisplayShow x = DisplayShow::clock;
+        x = DisplayShow::image;
+        v.value("fr.display.showing.state.sample", "fr.display.showing.state", x, fr::cap::encode_display_showing_state, fr::cap::decode_display_showing_state, "0802", true);
+    }
+    // fr.display.showing.state.max (cap fr.display.showing.state)
+    {
+        DisplayShow x = DisplayShow::clock;
+        x = DisplayShow::widget;
+        v.value("fr.display.showing.state.max", "fr.display.showing.state", x, fr::cap::encode_display_showing_state, fr::cap::decode_display_showing_state, "0808", true);
+    }
+    // fr.display.shown.state.defaults (cap fr.display.shown.state)
+    {
+        std::string_view x{};
+        x = std::string_view("", 0);
+        v.value("fr.display.shown.state.defaults", "fr.display.shown.state", x, fr::cap::encode_display_shown_state, fr::cap::decode_display_shown_state, "", true);
+    }
+    // fr.display.shown.state.sample (cap fr.display.shown.state)
+    {
+        std::string_view x{};
+        x = std::string_view("shown-1\302\267", 9);
+        v.value("fr.display.shown.state.sample", "fr.display.shown.state", x, fr::cap::encode_display_shown_state, fr::cap::decode_display_shown_state, "0a0973686f776e2d31c2b7", true);
+    }
+    // fr.display.shown.state.max (cap fr.display.shown.state)
+    {
+        std::string_view x{};
+        x = std::string_view("bcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxy", 96);
+        v.value("fr.display.shown.state.max", "fr.display.shown.state", x, fr::cap::encode_display_shown_state, fr::cap::decode_display_shown_state, "0a6062636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f70717273747576777879", true);
+    }
+    // fr.display.access.state.defaults (cap fr.display.access.state)
+    {
+        DisplayAccess x = DisplayAccess::open;
+        x = DisplayAccess::open;
+        v.value("fr.display.access.state.defaults", "fr.display.access.state", x, fr::cap::encode_display_access_state, fr::cap::decode_display_access_state, "", true);
+    }
+    // fr.display.access.state.sample (cap fr.display.access.state)
+    {
+        DisplayAccess x = DisplayAccess::open;
+        x = DisplayAccess::taken;
+        v.value("fr.display.access.state.sample", "fr.display.access.state", x, fr::cap::encode_display_access_state, fr::cap::decode_display_access_state, "0802", true);
+    }
+    // fr.display.access.state.max (cap fr.display.access.state)
+    {
+        DisplayAccess x = DisplayAccess::open;
+        x = DisplayAccess::taken;
+        v.value("fr.display.access.state.max", "fr.display.access.state", x, fr::cap::encode_display_access_state, fr::cap::decode_display_access_state, "0802", true);
     }
     // fr.audio_out.traits.defaults (cap fr.audio_out.traits)
     {
@@ -8562,19 +8725,22 @@ void for_each(V &&v)
     {
         fr::cap::HapticTraits x{};
         x.pwm = false;
+        x.lent = false;
         v.value("fr.haptic.traits.defaults", "fr.haptic.traits", x, enc, fr::cap::decode_haptic_traits, "", true);
     }
     // fr.haptic.traits.sample (cap fr.haptic.traits)
     {
         fr::cap::HapticTraits x{};
         x.pwm = true;
-        v.value("fr.haptic.traits.sample", "fr.haptic.traits", x, enc, fr::cap::decode_haptic_traits, "0801", true);
+        x.lent = true;
+        v.value("fr.haptic.traits.sample", "fr.haptic.traits", x, enc, fr::cap::decode_haptic_traits, "08011001", true);
     }
     // fr.haptic.traits.max (cap fr.haptic.traits)
     {
         fr::cap::HapticTraits x{};
         x.pwm = true;
-        v.value("fr.haptic.traits.max", "fr.haptic.traits", x, enc, fr::cap::decode_haptic_traits, "0801", true);
+        x.lent = true;
+        v.value("fr.haptic.traits.max", "fr.haptic.traits", x, enc, fr::cap::decode_haptic_traits, "08011001", true);
     }
     // fr.haptic.pulse.args.defaults (cap fr.haptic.pulse.args)
     {
@@ -8788,6 +8954,24 @@ void for_each(V &&v)
         uint16_t x = 0;
         x = 65535;
         v.value("fr.haptic.supply_mv.state.max", "fr.haptic.supply_mv.state", x, fr::cap::encode_haptic_supply_mv_state, fr::cap::decode_haptic_supply_mv_state, "08ffff03", true);
+    }
+    // fr.haptic.access.state.defaults (cap fr.haptic.access.state)
+    {
+        HapticAccess x = HapticAccess::open;
+        x = HapticAccess::open;
+        v.value("fr.haptic.access.state.defaults", "fr.haptic.access.state", x, fr::cap::encode_haptic_access_state, fr::cap::decode_haptic_access_state, "", true);
+    }
+    // fr.haptic.access.state.sample (cap fr.haptic.access.state)
+    {
+        HapticAccess x = HapticAccess::open;
+        x = HapticAccess::taken;
+        v.value("fr.haptic.access.state.sample", "fr.haptic.access.state", x, fr::cap::encode_haptic_access_state, fr::cap::decode_haptic_access_state, "0802", true);
+    }
+    // fr.haptic.access.state.max (cap fr.haptic.access.state)
+    {
+        HapticAccess x = HapticAccess::open;
+        x = HapticAccess::taken;
+        v.value("fr.haptic.access.state.max", "fr.haptic.access.state", x, fr::cap::encode_haptic_access_state, fr::cap::decode_haptic_access_state, "0802", true);
     }
     // fr.storage.traits.defaults (cap fr.storage.traits)
     {
@@ -11537,6 +11721,253 @@ void for_each(V &&v)
         PixelsOrigin x = PixelsOrigin::top_left;
         x = PixelsOrigin::bottom_right;
         v.value("fr.pixels.origin.state.max", "fr.pixels.origin.state", x, fr::cap::encode_pixels_origin_state, fr::cap::decode_pixels_origin_state, "0803", true);
+    }
+    // fr.sensor.traits.defaults (cap fr.sensor.traits)
+    {
+        fr::cap::SensorTraits x{};
+        x.max_hz = 0;
+        x.quiet = false;
+        v.value("fr.sensor.traits.defaults", "fr.sensor.traits", x, enc, fr::cap::decode_sensor_traits, "", true);
+    }
+    // fr.sensor.traits.sample (cap fr.sensor.traits)
+    {
+        fr::cap::SensorTraits x{};
+        x.max_hz = 31153;
+        x.quiet = true;
+        v.value("fr.sensor.traits.sample", "fr.sensor.traits", x, enc, fr::cap::decode_sensor_traits, "08b1f3011001", true);
+    }
+    // fr.sensor.traits.max (cap fr.sensor.traits)
+    {
+        fr::cap::SensorTraits x{};
+        x.max_hz = 65535;
+        x.quiet = true;
+        v.value("fr.sensor.traits.max", "fr.sensor.traits", x, enc, fr::cap::decode_sensor_traits, "08ffff031001", true);
+    }
+    // fr.sensor.read.args.empty (cap fr.sensor.read.args)
+    {
+        fr::proto::Empty x{};
+        v.value("fr.sensor.read.args.empty", "fr.sensor.read.args", x, enc, fr::proto::decode_empty, "", true);
+    }
+    // fr.sensor.read.result.defaults (cap fr.sensor.read.result)
+    {
+        fr::cap::SensorReadResult x{};
+        x.values = fr::proto::Array<int32_t, 16>{};
+        x.age_ms = 0;
+        v.value("fr.sensor.read.result.defaults", "fr.sensor.read.result", x, enc, fr::cap::decode_sensor_read_result, "", true);
+    }
+    // fr.sensor.read.result.sample (cap fr.sensor.read.result)
+    {
+        fr::cap::SensorReadResult x{};
+        x.values = fr::proto::Array<int32_t, 16>{506952113, -1133579422, 1520856339};
+        x.age_ms = 1013904226;
+        v.value("fr.sensor.read.result.sample", "fr.sensor.read.result", x, enc, fr::cap::decode_sensor_read_result, "0a0fe2e6bbe303bbb288b908a6b4b3aa0b10e2e6bbe303", true);
+    }
+    // fr.sensor.read.result.max (cap fr.sensor.read.result)
+    {
+        fr::cap::SensorReadResult x{};
+        x.values = fr::proto::Array<int32_t, 16>{2147483647, 2147483647, 2147483647, 2147483647, 2147483647, 2147483647, 2147483647, 2147483647, 2147483647, 2147483647, 2147483647, 2147483647, 2147483647, 2147483647, 2147483647, 2147483647};
+        x.age_ms = 4294967295u;
+        v.value("fr.sensor.read.result.max", "fr.sensor.read.result", x, enc, fr::cap::decode_sensor_read_result, "0a50feffffff0ffeffffff0ffeffffff0ffeffffff0ffeffffff0ffeffffff0ffeffffff0ffeffffff0ffeffffff0ffeffffff0ffeffffff0ffeffffff0ffeffffff0ffeffffff0ffeffffff0ffeffffff0f10ffffffff0f", true);
+    }
+    // fr.sensor.stream_start.args.defaults (cap fr.sensor.stream_start.args)
+    {
+        fr::cap::SensorStreamStartArgs x{};
+        x.stream_id = 0;
+        x.seconds = 0;
+        v.value("fr.sensor.stream_start.args.defaults", "fr.sensor.stream_start.args", x, enc, fr::cap::decode_sensor_stream_start_args, "", true);
+    }
+    // fr.sensor.stream_start.args.sample (cap fr.sensor.stream_start.args)
+    {
+        fr::cap::SensorStreamStartArgs x{};
+        x.stream_id = 2654435761u;
+        x.seconds = 62306;
+        x.has_rate_hz = true;
+        x.rate_hz = 27923;
+        v.value("fr.sensor.stream_start.args.sample", "fr.sensor.stream_start.args", x, enc, fr::cap::decode_sensor_stream_start_args, "08b1f3ddf10910e2e6031893da01", true);
+    }
+    // fr.sensor.stream_start.args.max (cap fr.sensor.stream_start.args)
+    {
+        fr::cap::SensorStreamStartArgs x{};
+        x.stream_id = 4294967295u;
+        x.seconds = 65535;
+        x.has_rate_hz = true;
+        x.rate_hz = 65535;
+        v.value("fr.sensor.stream_start.args.max", "fr.sensor.stream_start.args", x, enc, fr::cap::decode_sensor_stream_start_args, "08ffffffff0f10ffff0318ffff03", true);
+    }
+    // fr.sensor.stream_start.args.example_0 (cap fr.sensor.stream_start.args)
+    {
+        fr::cap::SensorStreamStartArgs x{};
+        x.stream_id = 1;
+        x.seconds = 60;
+        v.value("fr.sensor.stream_start.args.example_0", "fr.sensor.stream_start.args", x, enc, fr::cap::decode_sensor_stream_start_args, "0801103c", true);
+    }
+    // fr.sensor.stream_start.args.example_1 (cap fr.sensor.stream_start.args)
+    {
+        fr::cap::SensorStreamStartArgs x{};
+        x.stream_id = 2;
+        x.seconds = 0;
+        x.has_rate_hz = true;
+        x.rate_hz = 100;
+        v.value("fr.sensor.stream_start.args.example_1", "fr.sensor.stream_start.args", x, enc, fr::cap::decode_sensor_stream_start_args, "08021864", true);
+    }
+    // fr.sensor.stream_start.result.defaults (cap fr.sensor.stream_start.result)
+    {
+        fr::cap::SensorStreamStartResult x{};
+        x.rate_hz = 0;
+        v.value("fr.sensor.stream_start.result.defaults", "fr.sensor.stream_start.result", x, enc, fr::cap::decode_sensor_stream_start_result, "", true);
+    }
+    // fr.sensor.stream_start.result.sample (cap fr.sensor.stream_start.result)
+    {
+        fr::cap::SensorStreamStartResult x{};
+        x.rate_hz = 31153;
+        v.value("fr.sensor.stream_start.result.sample", "fr.sensor.stream_start.result", x, enc, fr::cap::decode_sensor_stream_start_result, "08b1f301", true);
+    }
+    // fr.sensor.stream_start.result.max (cap fr.sensor.stream_start.result)
+    {
+        fr::cap::SensorStreamStartResult x{};
+        x.rate_hz = 65535;
+        v.value("fr.sensor.stream_start.result.max", "fr.sensor.stream_start.result", x, enc, fr::cap::decode_sensor_stream_start_result, "08ffff03", true);
+    }
+    // fr.sensor.stream_stop.args.defaults (cap fr.sensor.stream_stop.args)
+    {
+        fr::cap::SensorStreamStopArgs x{};
+        x.stream_id = 0;
+        v.value("fr.sensor.stream_stop.args.defaults", "fr.sensor.stream_stop.args", x, enc, fr::cap::decode_sensor_stream_stop_args, "", true);
+    }
+    // fr.sensor.stream_stop.args.sample (cap fr.sensor.stream_stop.args)
+    {
+        fr::cap::SensorStreamStopArgs x{};
+        x.stream_id = 2654435761u;
+        v.value("fr.sensor.stream_stop.args.sample", "fr.sensor.stream_stop.args", x, enc, fr::cap::decode_sensor_stream_stop_args, "08b1f3ddf109", true);
+    }
+    // fr.sensor.stream_stop.args.max (cap fr.sensor.stream_stop.args)
+    {
+        fr::cap::SensorStreamStopArgs x{};
+        x.stream_id = 4294967295u;
+        v.value("fr.sensor.stream_stop.args.max", "fr.sensor.stream_stop.args", x, enc, fr::cap::decode_sensor_stream_stop_args, "08ffffffff0f", true);
+    }
+    // fr.sensor.stream_stop.args.example_0 (cap fr.sensor.stream_stop.args)
+    {
+        fr::cap::SensorStreamStopArgs x{};
+        x.stream_id = 1;
+        v.value("fr.sensor.stream_stop.args.example_0", "fr.sensor.stream_stop.args", x, enc, fr::cap::decode_sensor_stream_stop_args, "0801", true);
+    }
+    // fr.sensor.stream_ended.event.defaults (cap fr.sensor.stream_ended.event)
+    {
+        fr::cap::SensorStreamEnded x{};
+        x.stream_id = 0;
+        x.reason = SensorStreamEndReason::stopped;
+        x.samples = 0;
+        x.dropped = 0;
+        v.value("fr.sensor.stream_ended.event.defaults", "fr.sensor.stream_ended.event", x, enc, fr::cap::decode_sensor_stream_ended, "", true);
+    }
+    // fr.sensor.stream_ended.event.sample (cap fr.sensor.stream_ended.event)
+    {
+        fr::cap::SensorStreamEnded x{};
+        x.stream_id = 2654435761u;
+        x.reason = SensorStreamEndReason::overflow;
+        x.samples = 3668339987u;
+        x.dropped = 2027808452;
+        v.value("fr.sensor.stream_ended.event.sample", "fr.sensor.stream_ended.event", x, enc, fr::cap::decode_sensor_stream_ended, "08b1f3ddf10910031893da99d50d20c4cdf7c607", true);
+    }
+    // fr.sensor.stream_ended.event.max (cap fr.sensor.stream_ended.event)
+    {
+        fr::cap::SensorStreamEnded x{};
+        x.stream_id = 4294967295u;
+        x.reason = SensorStreamEndReason::interrupted;
+        x.samples = 4294967295u;
+        x.dropped = 4294967295u;
+        v.value("fr.sensor.stream_ended.event.max", "fr.sensor.stream_ended.event", x, enc, fr::cap::decode_sensor_stream_ended, "08ffffffff0f100518ffffffff0f20ffffffff0f", true);
+    }
+    // fr.sensor.values.state.defaults (cap fr.sensor.values.state)
+    {
+        fr::proto::Array<int32_t, 16> x{};
+        x = fr::proto::Array<int32_t, 16>{};
+        v.value("fr.sensor.values.state.defaults", "fr.sensor.values.state", x, fr::cap::encode_sensor_values_state, fr::cap::decode_sensor_values_state, "", true);
+    }
+    // fr.sensor.values.state.sample (cap fr.sensor.values.state)
+    {
+        fr::proto::Array<int32_t, 16> x{};
+        x = fr::proto::Array<int32_t, 16>{506952113, -1133579422, 1520856339};
+        v.value("fr.sensor.values.state.sample", "fr.sensor.values.state", x, fr::cap::encode_sensor_values_state, fr::cap::decode_sensor_values_state, "0a0fe2e6bbe303bbb288b908a6b4b3aa0b", true);
+    }
+    // fr.sensor.values.state.max (cap fr.sensor.values.state)
+    {
+        fr::proto::Array<int32_t, 16> x{};
+        x = fr::proto::Array<int32_t, 16>{2147483647, 2147483647, 2147483647, 2147483647, 2147483647, 2147483647, 2147483647, 2147483647, 2147483647, 2147483647, 2147483647, 2147483647, 2147483647, 2147483647, 2147483647, 2147483647};
+        v.value("fr.sensor.values.state.max", "fr.sensor.values.state", x, fr::cap::encode_sensor_values_state, fr::cap::decode_sensor_values_state, "0a50feffffff0ffeffffff0ffeffffff0ffeffffff0ffeffffff0ffeffffff0ffeffffff0ffeffffff0ffeffffff0ffeffffff0ffeffffff0ffeffffff0ffeffffff0ffeffffff0ffeffffff0ffeffffff0f", true);
+    }
+    // fr.sensor.names.state.defaults (cap fr.sensor.names.state)
+    {
+        std::string_view x{};
+        x = std::string_view("", 0);
+        v.value("fr.sensor.names.state.defaults", "fr.sensor.names.state", x, fr::cap::encode_sensor_names_state, fr::cap::decode_sensor_names_state, "", true);
+    }
+    // fr.sensor.names.state.sample (cap fr.sensor.names.state)
+    {
+        std::string_view x{};
+        x = std::string_view("names-1\302\267", 9);
+        v.value("fr.sensor.names.state.sample", "fr.sensor.names.state", x, fr::cap::encode_sensor_names_state, fr::cap::decode_sensor_names_state, "0a096e616d65732d31c2b7", true);
+    }
+    // fr.sensor.names.state.max (cap fr.sensor.names.state)
+    {
+        std::string_view x{};
+        x = std::string_view("bcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrst", 127);
+        v.value("fr.sensor.names.state.max", "fr.sensor.names.state", x, fr::cap::encode_sensor_names_state, fr::cap::decode_sensor_names_state, "0a7f62636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f707172737475767778797a303132333435363738396162636465666768696a6b6c6d6e6f7071727374", true);
+    }
+    // fr.sensor.quantities.state.defaults (cap fr.sensor.quantities.state)
+    {
+        fr::proto::Array<SensorQuantity, 16> x{};
+        x = fr::proto::Array<SensorQuantity, 16>{};
+        v.value("fr.sensor.quantities.state.defaults", "fr.sensor.quantities.state", x, fr::cap::encode_sensor_quantities_state, fr::cap::decode_sensor_quantities_state, "", true);
+    }
+    // fr.sensor.quantities.state.sample (cap fr.sensor.quantities.state)
+    {
+        fr::proto::Array<SensorQuantity, 16> x{};
+        x = fr::proto::Array<SensorQuantity, 16>{SensorQuantity::turn_rate, SensorQuantity::angle, SensorQuantity::magnetic_field};
+        v.value("fr.sensor.quantities.state.sample", "fr.sensor.quantities.state", x, fr::cap::encode_sensor_quantities_state, fr::cap::decode_sensor_quantities_state, "0a03020304", true);
+    }
+    // fr.sensor.quantities.state.max (cap fr.sensor.quantities.state)
+    {
+        fr::proto::Array<SensorQuantity, 16> x{};
+        x = fr::proto::Array<SensorQuantity, 16>{SensorQuantity::humidity, SensorQuantity::humidity, SensorQuantity::humidity, SensorQuantity::humidity, SensorQuantity::humidity, SensorQuantity::humidity, SensorQuantity::humidity, SensorQuantity::humidity, SensorQuantity::humidity, SensorQuantity::humidity, SensorQuantity::humidity, SensorQuantity::humidity, SensorQuantity::humidity, SensorQuantity::humidity, SensorQuantity::humidity, SensorQuantity::humidity};
+        v.value("fr.sensor.quantities.state.max", "fr.sensor.quantities.state", x, fr::cap::encode_sensor_quantities_state, fr::cap::decode_sensor_quantities_state, "0a100c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c", true);
+    }
+    // fr.sensor.streaming.state.defaults (cap fr.sensor.streaming.state)
+    {
+        bool x = false;
+        x = false;
+        v.value("fr.sensor.streaming.state.defaults", "fr.sensor.streaming.state", x, fr::cap::encode_sensor_streaming_state, fr::cap::decode_sensor_streaming_state, "", true);
+    }
+    // fr.sensor.streaming.state.sample (cap fr.sensor.streaming.state)
+    {
+        bool x = false;
+        x = true;
+        v.value("fr.sensor.streaming.state.sample", "fr.sensor.streaming.state", x, fr::cap::encode_sensor_streaming_state, fr::cap::decode_sensor_streaming_state, "0801", true);
+    }
+    // fr.sensor.streaming.state.max (cap fr.sensor.streaming.state)
+    {
+        bool x = false;
+        x = true;
+        v.value("fr.sensor.streaming.state.max", "fr.sensor.streaming.state", x, fr::cap::encode_sensor_streaming_state, fr::cap::decode_sensor_streaming_state, "0801", true);
+    }
+    // fr.sensor.access.state.defaults (cap fr.sensor.access.state)
+    {
+        SensorAccess x = SensorAccess::open;
+        x = SensorAccess::open;
+        v.value("fr.sensor.access.state.defaults", "fr.sensor.access.state", x, fr::cap::encode_sensor_access_state, fr::cap::decode_sensor_access_state, "", true);
+    }
+    // fr.sensor.access.state.sample (cap fr.sensor.access.state)
+    {
+        SensorAccess x = SensorAccess::open;
+        x = SensorAccess::taken;
+        v.value("fr.sensor.access.state.sample", "fr.sensor.access.state", x, fr::cap::encode_sensor_access_state, fr::cap::decode_sensor_access_state, "0802", true);
+    }
+    // fr.sensor.access.state.max (cap fr.sensor.access.state)
+    {
+        SensorAccess x = SensorAccess::open;
+        x = SensorAccess::taken;
+        v.value("fr.sensor.access.state.max", "fr.sensor.access.state", x, fr::cap::encode_sensor_access_state, fr::cap::decode_sensor_access_state, "0802", true);
     }
     // fr.node.identify.args.defaults (cap fr.node.identify.args)
     {

@@ -233,6 +233,7 @@ function build(events: string[] = [], profile = PROFILE) {
   const ctx: JobCtx = {
     jobId: 'j_test',
     signal: new AbortController().signal,
+    finish: new AbortController().signal,
     log: (text, stream) => stream === 'event' && events.push(text),
     stage: () => undefined,
     progress: () => undefined,
@@ -292,7 +293,7 @@ describe('fr build with fr gen firmware', { timeout: 20_000 }, () => {
   it('ingests the caps and catalog_hash of fr_manifest.json into the artifact manifest', async () => {
     writeFileSync(join(src, 'gen-spec.json'), JSON.stringify(spec));
     const db = openDb(':memory:');
-    const ctx: JobCtx = { jobId: 'j', signal: new AbortController().signal, log: () => undefined, stage: () => undefined, progress: () => undefined };
+    const ctx: JobCtx = { jobId: 'j', signal: new AbortController().signal, finish: new AbortController().signal, log: () => undefined, stage: () => undefined, progress: () => undefined };
     const r = await runBuild(db, ctx, { sourceDir: src, profile: PROFILE, buildType: 'debug', app: 'node', clean: false });
     const m = loadManifest(db, r.build_id);
     expect(m.catalog_hash).toBe(0x1234abcd);
@@ -310,7 +311,7 @@ describe('fr build with fr gen firmware', { timeout: 20_000 }, () => {
     });
     writeFileSync(join(src, 'gen-spec.json'), JSON.stringify(spec));
     const db = openDb(':memory:');
-    const ctx: JobCtx = { jobId: 'j', signal: new AbortController().signal, log: () => undefined, stage: () => undefined, progress: () => undefined };
+    const ctx: JobCtx = { jobId: 'j', signal: new AbortController().signal, finish: new AbortController().signal, log: () => undefined, stage: () => undefined, progress: () => undefined };
     const r = await runBuild(db, ctx, { sourceDir: src, profile: PROFILE, buildType: 'debug', app: 'node', clean: false });
     const m = loadManifest(db, r.build_id);
     expect(m.test_pin).toBe(20);
@@ -386,7 +387,7 @@ describe('fr build with fr gen firmware', { timeout: 20_000 }, () => {
 });
 
 describe('fault builds (spec 03 §3.8)', { timeout: 20_000 }, () => {
-  const ctx = (): JobCtx => ({ jobId: 'j_fault', signal: new AbortController().signal, log: () => undefined, stage: () => undefined, progress: () => undefined });
+  const ctx = (): JobCtx => ({ jobId: 'j_fault', signal: new AbortController().signal, finish: new AbortController().signal, log: () => undefined, stage: () => undefined, progress: () => undefined });
 
   it('build into <profile>-debug-fault with sdkconfig.fault after the build layer, and ingest as fault: health', async () => {
     writeFileSync(join(src, 'gen-spec.json'), JSON.stringify(spec));

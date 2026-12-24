@@ -4,6 +4,7 @@
 // handlers (ops.ts) call it, each as a client. It is a port of the journal hub's `lib/hub.js` (fractonica/clock), whose
 // rules and answers it keeps, so every client of that hub works against this one.
 
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -37,6 +38,7 @@ import {
   terms,
   truncateNormalize,
   ulid,
+  unauthorized,
   unavailable,
   unprocessable,
   vectorBytes,
@@ -57,13 +59,15 @@ export const RECORDS_DB = 'records.db';
  * It has every scope and no token, so nothing can sign in as it over the client port.
  */
 export const LOCAL_CLIENT_ID = 'c_local';
+/** What the key of a page inside an app begins with; a client's token begins otherwise (util.ts). */
+export const SCREEN_KEY_PREFIX = 'fs_';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS clients (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, platform TEXT, device TEXT,
   scopes TEXT NOT NULL, kinds TEXT NOT NULL, token_hash TEXT UNIQUE, created REAL NOT NULL, last_seen REAL,
-  revoked REAL, node TEXT);
+  revoked REAL, node TEXT, paired REAL);
 CREATE TABLE IF NOT EXISTS pairings (
   code_hash TEXT PRIMARY KEY, name TEXT, kind TEXT, scopes TEXT NOT NULL, kinds TEXT NOT NULL,
   created REAL NOT NULL, expires REAL NOT NULL, setup INTEGER NOT NULL DEFAULT 0);
@@ -75,6 +79,20 @@ CREATE TABLE IF NOT EXISTS records (
 CREATE INDEX IF NOT EXISTS records_time ON records (deleted, time DESC, id DESC);
 CREATE INDEX IF NOT EXISTS records_kind ON records (kind);
 CREATE INDEX IF NOT EXISTS records_source ON records (source);
+CREATE INDEX IF NOT EXISTS records_kind_time ON records (kind, time DESC, id DESC) WHERE deleted = 0;
+CREATE TABLE IF NOT EXISTS record_tags (tag TEXT NOT NULL, kind TEXT NOT NULL, time REAL NOT NULL, record TEXT NOT NULL,
+  PRIMARY KEY (tag, kind, time, record)) WITHOUT ROWID;
+CREATE TRIGGER IF NOT EXISTS record_tags_new AFTER INSERT ON records WHEN NEW.deleted = 0 BEGIN
+  INSERT OR IGNORE INTO record_tags SELECT DISTINCT value, NEW.kind, NEW.time, NEW.id FROM json_each(NEW.tags);
+END;
+CREATE TRIGGER IF NOT EXISTS record_tags_gone AFTER DELETE ON records WHEN OLD.deleted = 0 BEGIN
+  DELETE FROM record_tags WHERE tag IN (SELECT value FROM json_each(OLD.tags)) AND kind = OLD.kind AND time = OLD.time AND record = OLD.id;
+END;
+CREATE TRIGGER IF NOT EXISTS record_tags_changed AFTER UPDATE OF kind, time, tags, deleted ON records
+  WHEN NEW.kind <> OLD.kind OR NEW.time <> OLD.time OR NEW.tags <> OLD.tags OR NEW.deleted <> OLD.deleted BEGIN
+  DELETE FROM record_tags WHERE tag IN (SELECT value FROM json_each(OLD.tags)) AND kind = OLD.kind AND time = OLD.time AND record = OLD.id;
+  INSERT OR IGNORE INTO record_tags SELECT DISTINCT value, NEW.kind, NEW.time, NEW.id FROM json_each(NEW.tags) WHERE NEW.deleted = 0;
+END;
 CREATE TABLE IF NOT EXISTS record_blobs (record TEXT NOT NULL, hash TEXT NOT NULL, PRIMARY KEY (record, hash));
 CREATE INDEX IF NOT EXISTS record_blobs_hash ON record_blobs (hash);
 CREATE TABLE IF NOT EXISTS blobs (hash TEXT PRIMARY KEY, type TEXT, size INTEGER NOT NULL, created REAL NOT NULL, seen REAL NOT NULL);
@@ -99,6 +117,8 @@ export interface Client {
   kinds: string[];
   created: number;
   lastSeen: number | null;
+  /** When it last turned a pairing code into its token: a device that pairs again keeps its `created`. Absent before that was kept. */
+  paired?: number;
   /** When it was revoked; absent while it is not. */
   revoked?: number;
   /** The device it is in the fleet (spec 13 §13.10); absent while it is none. */
@@ -144,6 +164,8 @@ export interface StoreOptions {
   device?: (deviceId: string) => ClientNode | null;
   /** What `GET /v1` says about the device network this store's hub is in (spec 13 §13.1). */
   network?: () => Record<string, unknown>;
+  /** What it says about its https side: the port, what the certificate is good for and its root's SHA-256; null while there is none. */
+  https?: () => { port: number; names: string[]; fingerprint: string } | null;
 }
 
 export interface PairingInput {
@@ -181,6 +203,7 @@ interface ClientRow {
   last_seen: number | null;
   revoked: number | null;
   node: string | null;
+  paired: number | null;
 }
 
 interface RecordRow {
@@ -248,9 +271,12 @@ export function openStore(dir: string, opts: StoreOptions) {
   db.pragma('journal_mode = WAL');
   db.pragma('busy_timeout = 5000');
   db.exec(SCHEMA);
-  // A store from before stage 3 of UNIFY-1 has no `clients.node`.
-  if (!(db.prepare('PRAGMA table_info(clients)').all() as { name: string }[]).some((c) => c.name === 'node')) {
-    db.exec('ALTER TABLE clients ADD COLUMN node TEXT');
+  // A store from before stage 3 of UNIFY-1 has no `clients.node`, one from before the PAIR button no `clients.paired`.
+  const columns = (db.prepare('PRAGMA table_info(clients)').all() as { name: string }[]).map((c) => c.name);
+  for (const [name, type] of [['node', 'TEXT'], ['paired', 'REAL']] as const) {
+    if (!columns.includes(name)) {
+      db.exec(`ALTER TABLE clients ADD COLUMN ${name} ${type}`);
+    }
   }
   /**
    * 'change', 'vector', 'worker', 'model', 'clients', 'job'; 'revoked' and 'rights' with a client's id (its token
@@ -292,6 +318,14 @@ export function openStore(dir: string, opts: StoreOptions) {
   };
   if (!getMeta('hub_id')) {
     setMeta('hub_id', `h_${ulid()}`);
+  }
+  // `record_tags` is each live record's tags as rows, in the order a list reads them (the triggers keep it). A store
+  // from before the Feed gets the rows of the records it has, once.
+  if (!getMeta('tags_indexed')) {
+    tx(() => {
+      db.exec('INSERT OR IGNORE INTO record_tags SELECT DISTINCT j.value, r.kind, r.time, r.id FROM records r, json_each(r.tags) j WHERE r.deleted = 0');
+      setMeta('tags_indexed', 1);
+    });
   }
 
   // ---- epochs -------------------------------------------------------------------------------------------------------
@@ -374,6 +408,7 @@ export function openStore(dir: string, opts: StoreOptions) {
       kinds: J<string[]>(row.kinds, ['*']),
       created: row.created,
       lastSeen: row.last_seen ?? null,
+      ...(row.paired ? { paired: row.paired } : {}),
       ...(row.revoked ? { revoked: row.revoked } : {}),
       ...(node ? { node } : {}),
     };
@@ -399,6 +434,26 @@ export function openStore(dir: string, opts: StoreOptions) {
     }
     c.lastSeen = t;
     return c;
+  }
+  const keyOf = (id: string, tokenHash: string): string => `${SCREEN_KEY_PREFIX}${id}_${createHmac('sha256', tokenHash).update('screen').digest('base64url')}`;
+  /** The key of the page inside a client's app (spec 13 §13.13): the same each time, and over with its token. */
+  function screenKey(c: Client): string {
+    need(c, 'node');
+    const row = clientRow(c.id);
+    if (!row?.token_hash) {
+      throw unauthorized();
+    }
+    return keyOf(c.id, row.token_hash);
+  }
+  /** The client whose page has this key, or null. It opens what that page needs and nothing else (server.ts). */
+  function authenticateScreen(key: unknown): Client | null {
+    const id = typeof key === 'string' && key.startsWith(SCREEN_KEY_PREFIX) ? key.slice(SCREEN_KEY_PREFIX.length, key.length - 44) : '';
+    const row = id ? clientRow(id) : undefined;
+    if (!row?.token_hash || row.revoked) {
+      return null;
+    }
+    const [a, b] = [Buffer.from(key as string), Buffer.from(keyOf(id, row.token_hash))];
+    return a.length === b.length && timingSafeEqual(a, b) ? clientOut(row) : null;
   }
   const has = (c: Client, scope: Scope): boolean => c.scopes.includes(scope);
   const need = (c: Client, scope: Scope): void => {
@@ -595,6 +650,25 @@ export function openStore(dir: string, opts: StoreOptions) {
     return createPairing({ name: body.name ?? 'Fractonica Dispatch', kind, scopes, kinds, ttl });
   }
 
+  /** Codes that are one client's own (createMove), by their hash. Not kept: a hub that restarts forgets ten minutes. */
+  const moves = new Map<string, { client: string; expires: number }>();
+  /**
+   * A one-time code with which a client goes on from another place (spec 13 §13.3): whoever redeems it is this client,
+   * with a new token, and the old token is over. A browser needs it: what a page keeps under http, the same page
+   * under https does not see.
+   */
+  function createMove(client: Client): { code: string; expires: number } {
+    const t = clock();
+    for (const [hash, m] of moves) {
+      if (m.expires < t || m.client === client.id) {
+        moves.delete(hash);
+      }
+    }
+    const code = newCode();
+    moves.set(sha256(code), { client: client.id, expires: t + 600 });
+    return { code: showCode(code), expires: t + 600 };
+  }
+
   /** address -> the times of its wrong codes in the last minute. */
   const failures = new Map<string, number[]>();
 
@@ -614,6 +688,16 @@ export function openStore(dir: string, opts: StoreOptions) {
       throw bad('body must be an object');
     }
     const code = normCode(body.code);
+    const move = moves.get(sha256(code));
+    const mover = move && move.expires >= t ? getClient(move.client) : null;
+    if (mover && mover.revoked === undefined) {
+      moves.delete(sha256(code));
+      const token = newToken();
+      q('UPDATE clients SET token_hash = ?, last_seen = ? WHERE id = ?').run(sha256(token), t, mover.id);
+      events.emit('clients');
+      events.emit('moved', mover.id); // whatever still holds the old token is over
+      return { client: { id: mover.id, name: mover.name, kind: mover.kind, scopes: mover.scopes, kinds: mover.kinds }, token, hub: identity() };
+    }
     type PairingRow = { code_hash: string; name: string | null; kind: ClientKind | null; scopes: string; kinds: string; expires: number };
     const row = code.length === 8 ? (q('SELECT * FROM pairings WHERE code_hash = ?').get(sha256(code)) as PairingRow | undefined) : undefined;
     if (!row || row.expires < t) {
@@ -633,7 +717,7 @@ export function openStore(dir: string, opts: StoreOptions) {
       const prior = device ? (q('SELECT * FROM clients WHERE device = ? AND revoked IS NULL').get(device) as ClientRow | undefined) : undefined;
       if (prior) {
         changed = prior.scopes !== row.scopes || prior.kinds !== row.kinds;
-        q('UPDATE clients SET name = ?, kind = ?, platform = ?, scopes = ?, kinds = ?, token_hash = ?, last_seen = ? WHERE id = ?').run(
+        q('UPDATE clients SET name = ?, kind = ?, platform = ?, scopes = ?, kinds = ?, token_hash = ?, last_seen = ?, paired = ? WHERE id = ?').run(
           name,
           kind,
           platform,
@@ -641,12 +725,13 @@ export function openStore(dir: string, opts: StoreOptions) {
           row.kinds,
           sha256(token),
           t,
+          t,
           prior.id,
         );
         return prior.id;
       }
       const fresh = `c_${ulid()}`;
-      q('INSERT INTO clients (id, name, kind, platform, device, scopes, kinds, token_hash, created, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+      q('INSERT INTO clients (id, name, kind, platform, device, scopes, kinds, token_hash, created, last_seen, paired) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
         fresh,
         name,
         kind,
@@ -655,6 +740,7 @@ export function openStore(dir: string, opts: StoreOptions) {
         row.scopes,
         row.kinds,
         sha256(token),
+        t,
         t,
         t,
       );
@@ -683,6 +769,13 @@ export function openStore(dir: string, opts: StoreOptions) {
     return { sql: parts.length ? parts.join(' AND ') : '1', params };
   }
   const canSeeKind = (client: Client, kind: string): boolean => matchesAny(kind, client.kinds);
+  /** Refuses a client that may not write records of this kind. */
+  const needWrite = (client: Client, kind: string): void => {
+    need(client, 'write');
+    if (!canSeeKind(client, kind)) {
+      throw forbidden(`this client may not write ${kind}`, { kind });
+    }
+  };
   function checkGlobs(list: unknown, what = 'kind'): string[] {
     const l = ([] as unknown[]).concat(list ?? []).filter((x) => x !== '');
     for (const g of l) {
@@ -749,9 +842,7 @@ export function openStore(dir: string, opts: StoreOptions) {
   function writeOne(client: Client, id: unknown, body: unknown, own = false): WriteResult {
     need(client, 'write');
     const inc = normalizeRecord(id, body);
-    if (!canSeeKind(client, inc.kind)) {
-      throw forbidden(`this client may not write ${inc.kind}`, { kind: inc.kind });
-    }
+    needWrite(client, inc.kind);
     if (!own && inc.updated > clock() + maxAhead) {
       // Under the last-writer rule a version from a clock far ahead would beat every later edit until that time comes.
       throw bad('updated is more than a day ahead of the hub\'s clock: check the clock of the device that wrote it', { reason: 'updated_ahead', now: clock() });
@@ -999,6 +1090,104 @@ export function openStore(dir: string, opts: StoreOptions) {
     return { records: page.map(recordOut), cursor: last ? encCursor([last.time, last.id]) : null, more };
   }
 
+  /**
+   * The timeline (design feed-f1): like `listRecords`, newest `time` first, for a filter of several choices: any of
+   * `kinds` (globs), and of each list in `tags` any one. Each kind and tag is read from its own index and the answers
+   * are merged, so a filter that matches little or nothing in a large store costs no scan of it.
+   */
+  function timeline(client: Client, p: { kinds?: unknown; tags?: string[][]; since?: number; until?: number; q?: unknown; limit?: number; cursor?: string }): { records: StoredRecord[]; cursor: string | null; more: boolean } {
+    need(client, 'read');
+    const limit = clampInt(p.limit, 50, 1, 500, 'limit');
+    const k = kindSQL(client, checkGlobs(p.kinds));
+    const kindsHere = q(
+      `WITH RECURSIVE k(kind) AS (SELECT min(kind) FROM records UNION ALL SELECT (SELECT min(kind) FROM records WHERE kind > k.kind) FROM k WHERE k.kind IS NOT NULL)
+       SELECT kind FROM k WHERE kind IS NOT NULL AND ${k.sql}`,
+    ).all(...k.params) as { kind: string }[];
+    const [drive, ...others] = p.tags ?? [];
+    const words = terms(p.q ?? '');
+    const from = p.cursor ? decCursor(p.cursor) : null;
+    const time = drive ? 't.time' : 'r.time';
+    const id = drive ? 't.record' : 'r.id';
+    const where: string[] = [];
+    const params: (string | number)[] = [];
+    if (p.since !== undefined) {
+      where.push(`${time} >= ?`);
+      params.push(p.since);
+    }
+    if (p.until !== undefined) {
+      where.push(`${time} <= ?`);
+      params.push(p.until);
+    }
+    if (from) {
+      where.push(`(${time}, ${id}) < (?, ?)`);
+      params.push(...from);
+    }
+    for (const tags of others) {
+      where.push(`EXISTS (SELECT 1 FROM record_tags o WHERE o.tag IN (${tags.map(() => '?').join(',')}) AND o.kind = t.kind AND o.time = t.time AND o.record = t.record)`);
+      params.push(...tags);
+    }
+    for (const w of words) {
+      where.push('instr(r.search, ?) > 0');
+      params.push(w);
+    }
+    const rest = `${where.map((w) => ` AND ${w}`).join('')} ORDER BY ${time} DESC, ${id} DESC LIMIT ${limit + 1}`;
+    const found = new Map<string, number>();
+    const read = (sql: string, ...lead: string[]) => {
+      for (const r of q(sql + rest).all(...lead, ...params) as { id: string; time: number }[]) {
+        found.set(r.id, r.time);
+      }
+    };
+    for (const { kind } of kindsHere) {
+      if (!drive) {
+        read('SELECT r.id, r.time FROM records r WHERE r.deleted = 0 AND r.kind = ?', kind);
+        continue;
+      }
+      for (const tag of drive) {
+        read(`SELECT t.record id, t.time FROM record_tags t${words.length ? ' JOIN records r ON r.id = t.record' : ''} WHERE t.tag = ? AND t.kind = ?`, tag, kind);
+      }
+    }
+    // As SQLite orders ids: by their bytes (they are ASCII).
+    const all = [...found].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? 1 : -1));
+    const page = all.slice(0, limit);
+    const last = page.at(-1);
+    return { records: page.map(([x]) => recordOut(getRow(x)!)), cursor: last ? encCursor([last[1], last[0]]) : null, more: all.length > limit };
+  }
+
+  /** The `time` a page's cursor stands at. */
+  const cursorTime = (cursor: string): number => decCursor(cursor)[0];
+
+  /** The tags that begin with `prefix`, without it, in order: which boards or capabilities the store has records of. */
+  function tagsFrom(client: Client, prefix: string): string[] {
+    need(client, 'read');
+    if (!client.kinds.includes('*')) {
+      throw forbidden('only a client that reads every kind may list the tags');
+    }
+    const next = q('SELECT min(tag) tag FROM record_tags WHERE tag > ?');
+    const out: string[] = [];
+    for (let tag = prefix; ; ) {
+      const row = next.get(tag) as { tag: string | null };
+      if (!row.tag?.startsWith(prefix)) {
+        return out;
+      }
+      tag = row.tag;
+      out.push(tag.slice(prefix.length));
+    }
+  }
+
+  /**
+   * How many records carry a tag, and the ids of those past the last `keep` that were made (a hundred at most), only
+   * among those made at `since` (Unix s) or later. By when they were made, not by their time: a curve's is its beginning.
+   */
+  function tagged(client: Client, tag: string, keep = Number.MAX_SAFE_INTEGER, since = 0): { count: number; past: string[] } {
+    need(client, 'read');
+    if (!client.kinds.includes('*')) {
+      throw forbidden('only a client that reads every kind may count a tag');
+    }
+    const { n } = q('SELECT count(*) n FROM record_tags WHERE tag = ?').get(tag) as { n: number };
+    const past = n > keep ? (q('SELECT t.record FROM record_tags t JOIN records r ON r.id = t.record WHERE t.tag = ? AND r.created >= ? ORDER BY r.created DESC, r.rev DESC LIMIT 100 OFFSET ?').all(tag, since, keep) as { record: string }[]).map((r) => r.record) : [];
+    return { count: n, past };
+  }
+
   /** The sync feed: oldest change first, tombstones included; a record appears once, at its latest change. */
   function changes(client: Client, p: { after?: unknown; epoch?: unknown; kind?: unknown; limit?: unknown } = {}): { changes: StoredRecord[]; cursor: number; more: boolean; epoch: string } {
     need(client, 'read');
@@ -1130,6 +1319,31 @@ export function openStore(dir: string, opts: StoreOptions) {
       pendingEvents.push(['vector', { vrev, record }]);
     }
     vecs.set(record, list);
+  }
+  /**
+   * Whether vectors of this model, made by another store (import.ts, a merge), can stand beside this store's: it is the
+   * model this store uses, or this store has no vectors yet and can start with theirs.
+   */
+  const takesVectorsOf = (from: { model: string; dim: number }): boolean => {
+    const empty = !q('SELECT 1 FROM vectors WHERE part IS NOT NULL LIMIT 1').get();
+    const [m, d] = [getMeta('model'), getMeta('dim')];
+    return m === null ? empty : m === from.model && (d === null || Number(d) === from.dim);
+  };
+  /**
+   * Takes over the vectors another store made for a record, so that the worker need not make them again: when the
+   * record here would be embedded from the same text and files (`esig`), and has none yet. Inside the caller's
+   * `transaction`, after `takesVectorsOf`. True when they were taken; the record's job is then done.
+   */
+  function adoptVectors(record: string, esig: string, from: { model: string; dim: number }, parts: { part: string; vec: Buffer }[]): boolean {
+    const cur = getRow(record);
+    if (!cur || cur.deleted || cur.esig !== esig || vecs.has(record) || !parts.length || parts.some((p) => p.vec.length !== from.dim * 4)) {
+      return false;
+    }
+    setMeta('model', from.model);
+    setMeta('dim', from.dim);
+    storeVectors(record, parts.map((p) => ({ part: p.part, vec: vectorOf(p.vec) })));
+    q('DELETE FROM jobs WHERE record = ?').run(record);
+    return true;
   }
   const model = (): string => getMeta('model') ?? DEFAULT_MODEL;
   const modelDim = (): number => Number(getMeta('dim') ?? 768);
@@ -1584,6 +1798,7 @@ export function openStore(dir: string, opts: StoreOptions) {
       api: 1,
       embedding: { model: model(), dim: 768, dims: DIMS, worker: workerConnected() },
       ...(opts.network ? { network: opts.network() } : {}),
+      ...(opts.https ? { https: opts.https() } : {}),
     };
   }
 
@@ -1642,6 +1857,8 @@ export function openStore(dir: string, opts: StoreOptions) {
     // clients and pairing
     local,
     authenticate,
+    screenKey,
+    authenticateScreen,
     has,
     need,
     listClients,
@@ -1654,13 +1871,19 @@ export function openStore(dir: string, opts: StoreOptions) {
     createClient,
     createPairing,
     createDelegatedPairing,
+    createMove,
     redeem,
     // records
+    needWrite,
     putRecord,
     batch,
     deleteRecord,
     getRecord,
     listRecords,
+    timeline,
+    cursorTime,
+    tagsFrom,
+    tagged,
     changes,
     kinds,
     maxRev,
@@ -1684,6 +1907,9 @@ export function openStore(dir: string, opts: StoreOptions) {
     // refreshed after rows were written directly
     transaction: run,
     mergeRecord,
+    takesVectorsOf,
+    adoptVectors,
+    hasVectors: (record: string): boolean => vecs.has(record),
     refreshFx,
     reloadVectors: loadVectors,
   };

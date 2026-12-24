@@ -1,0 +1,969 @@
+/*
+ * A widget over the screen (layer.ts). The size of its words follows the screen: 17 px on a phone, more on a tablet or a
+ * wall. Everything else is in em. As in page.css: no inset, dvh, aspect-ratio or gap in a flex box, and colours only from
+ * the tokens.
+ */
+
+.wg {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0) env(safe-area-inset-left, 0);
+  background: var(--c-void);
+  font-size: calc(14.6px + 0.62vmin);
+  -webkit-user-select: none;
+  user-select: none;
+}
+.wg h1,
+.wg h2,
+.wg p,
+.wg ul,
+.wg ol,
+.wg figure,
+.wg fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.wg header,
+.wg footer,
+.wg-body {
+  width: 100%;
+  max-width: 40em;
+  margin-right: auto;
+  margin-left: auto;
+  padding: 0 1.4em;
+}
+.wg header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 3.6em;
+  color: var(--c-ash);
+}
+[data-live] .wg {
+  padding-top: calc(72px + env(safe-area-inset-top, 0px));
+}
+.wg header > p,
+.wg .short,
+.wg-chart-name {
+  color: var(--c-ash);
+  font: 500 0.72em/1.4 var(--font-caps);
+  letter-spacing: 0.24em;
+}
+.wg-chart-name span {
+  font: 400 1.1em/1 var(--font-reading);
+  letter-spacing: 0;
+}
+
+.wg-chart-name b {
+  margin-right: 0.3em;
+  font-weight: inherit;
+}
+
+.wg-beads {
+  display: flex;
+  font-size: 0.9em;
+}
+.wg-beads span {
+  width: 9px;
+  height: 9px;
+  margin-left: 9px;
+  border: 1px solid var(--c-etch3);
+  border-radius: 50%;
+}
+.wg-beads .had {
+  border-color: var(--c-bone);
+  background: var(--c-bone);
+}
+.wg-beads .now {
+  border-color: var(--c-lumen);
+  background: var(--c-lumen);
+}
+
+.wg-scroll {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.wg-body {
+  flex: none;
+  padding-top: 0.4em;
+  padding-bottom: 1.6em;
+}
+.wg[data-wide] header,
+.wg[data-wide] footer,
+.wg[data-wide] .wg-body {
+  max-width: 60em;
+}
+@media (min-width: 700px) and (min-height: 600px) {
+  .wg-body {
+    margin-top: auto;
+    margin-bottom: auto;
+  }
+}
+.wg .wg-body > * + * {
+  margin-top: 1.7em;
+}
+.wg h1 {
+  font: 200 1.9em/1.18 var(--font-reading);
+  letter-spacing: -0.01em;
+  overflow-wrap: break-word;
+}
+.wg .wg-body h1 + * {
+  margin-top: 1.2em;
+}
+.wg h2 {
+  font: 300 1.35em/1.25 var(--font-reading);
+}
+.wg-ask {
+  margin-bottom: 0.7em !important;
+  font-size: 1.08em;
+}
+.wg .wg-body h1 + .wg-quiet {
+  margin-top: 0.5em;
+}
+.wg-part > fieldset:not(:first-child) {
+  margin-top: 1.1em;
+}
+.wg-ask + fieldset:not(:first-child) {
+  margin-top: 0;
+}
+.wg-quiet,
+.wg figcaption {
+  color: var(--c-ash);
+}
+.wg-part > .wg-quiet:last-child {
+  margin-top: 0.6em;
+}
+.wg-quiet:empty {
+  display: none;
+}
+[data-missing] > fieldset {
+  outline: 1px solid var(--c-now);
+  outline-offset: 0.5em;
+}
+
+/* ---- its buttons ---- */
+
+/* Something is still below: the page is longer than it looks. */
+.wg-more {
+  position: relative;
+  flex: none;
+  height: 0;
+}
+.wg-more::before {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3.4em;
+  background: linear-gradient(to top, var(--c-void), transparent);
+  pointer-events: none;
+}
+
+.wg footer {
+  padding-top: 0.6em;
+  padding-bottom: 1.1em;
+}
+.wg footer > div {
+  display: flex;
+}
+.wg .plate {
+  min-height: 3.1em;
+  font-size: 0.82em;
+}
+.wg .plate.bare {
+  flex: none;
+  padding: 0 1.4em 0 0.3em;
+  border-color: transparent;
+  background: none;
+  color: var(--c-ash);
+}
+.wg header .plate.bare {
+  padding: 0 0.3em 0 1.4em;
+}
+.wg-main {
+  flex: 1 1 auto;
+}
+.wg-say {
+  min-height: 1.6em;
+  color: var(--c-bone);
+}
+
+/* ---- to answer ---- */
+
+.wg-options[data-pictures],
+.wg-options[data-short] {
+  display: grid;
+  grid-gap: 0.6em;
+  grid-template-columns: repeat(auto-fill, minmax(8.6em, 1fr));
+}
+.wg-options:not([data-pictures]):not([data-short]) > * + * {
+  margin-top: 0.6em;
+}
+.wg-option {
+  display: block;
+  width: 100%;
+  min-height: 3.4em;
+  padding: 0;
+  border: 1px solid var(--c-etch2);
+  border-radius: 3px;
+  background: var(--c-plate);
+  text-align: left;
+  cursor: pointer;
+}
+.wg-option img {
+  display: block;
+  width: 100%;
+  height: 9em;
+  object-fit: cover;
+}
+.wg-option-line {
+  display: flex;
+  align-items: center;
+  padding: 0.7em 1em;
+}
+.wg-dot-mark {
+  flex: none;
+  width: 0.65em;
+  height: 0.65em;
+  margin-right: 0.9em;
+  border: 1px solid var(--c-etch3);
+  border-radius: 50%;
+}
+.wg-option-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.wg small {
+  display: block;
+  color: var(--c-ash);
+  font: 300 0.88em/1.35 var(--font-reading);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.wg-option[aria-checked='true'] {
+  border-color: var(--c-lumen);
+}
+.wg-option[aria-checked='true'] .wg-dot-mark {
+  border-color: var(--c-lumen);
+  background: var(--c-lumen);
+}
+.wg-option-said,
+.wg-verdict strong {
+  color: var(--c-ash);
+  font: 500 0.72em/1.4 var(--font-caps);
+  letter-spacing: 0.24em;
+}
+[data-said='right'] {
+  border-color: var(--c-lumen) !important;
+}
+[data-said='no'] {
+  color: var(--c-etch3) !important;
+}
+[data-said='wrong'] {
+  border-color: var(--c-etch3) !important;
+}
+[data-said='wrong'] .wg-dot-mark {
+  border-color: var(--c-ash) !important;
+  background: var(--c-ash) !important;
+}
+.wg-verdict {
+  margin-top: 1em;
+  color: var(--c-ash);
+}
+.wg-verdict:empty {
+  display: none;
+}
+.wg-verdict[data-right='true'] strong {
+  color: var(--c-lumen);
+}
+
+.wg-buttons {
+  display: grid;
+  grid-gap: 0.7em;
+}
+.wg-buttons[data-two] {
+  grid-template-columns: 1fr 1fr;
+}
+.wg .plate.wg-big {
+  min-height: 4.2em;
+  padding: 0.8em 1em;
+  font: 300 1.15em/1.3 var(--font-reading);
+  letter-spacing: 0;
+}
+.wg-big img {
+  display: block;
+  max-width: 100%;
+  max-height: 8em;
+  margin: 0 auto 0.5em;
+}
+.wg-big[aria-pressed='true'] {
+  border-color: var(--c-lumen);
+}
+
+.wg-field {
+  display: block;
+  width: 100%;
+  min-height: 3.1em;
+  padding: 0.7em 0.9em;
+  border: 1px solid var(--c-etch3);
+  border-radius: 3px;
+  background: var(--c-plate);
+  color: var(--c-bone);
+  font: 300 1.06em/1.4 var(--font-reading);
+  resize: none;
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.wg-field::placeholder {
+  color: var(--c-ash);
+}
+.wg-field:focus {
+  border-color: var(--c-lumen-mid);
+  outline: none;
+}
+.wg-options > .wg-field {
+  grid-column: 1 / -1;
+}
+.wg-count {
+  display: flex;
+  align-items: center;
+}
+.wg-count .plate {
+  flex: none;
+  width: 3em;
+  padding: 0;
+  font: 300 1.2em/1 var(--font-reading);
+}
+.wg-number {
+  width: 5em;
+  margin: 0 0.6em;
+  text-align: center;
+}
+.wg-unit {
+  margin-left: 0.8em;
+  color: var(--c-ash);
+}
+.wg-steps-row {
+  display: flex;
+  flex-wrap: wrap;
+  margin: -0.25em;
+}
+.wg-step {
+  flex: 1 1 2.8em;
+  min-width: 44px;
+  min-height: 3em;
+  margin: 0.25em;
+  padding: 0;
+  border: 1px solid var(--c-etch2);
+  border-radius: 3px;
+  background: var(--c-plate);
+  cursor: pointer;
+}
+.wg-step[aria-checked='true'] {
+  border-color: var(--c-lumen);
+  color: var(--c-lumen);
+}
+.wg-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.5em;
+  color: var(--c-ash);
+  font-size: 0.92em;
+}
+.wg-ends span + span {
+  text-align: right;
+}
+.wg-said-value {
+  display: block;
+  font-size: 1.9em;
+  font-weight: 200;
+}
+.wg-range {
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.wg-range::-webkit-slider-runnable-track {
+  height: 2px;
+  background: linear-gradient(to right, var(--c-lumen-mid) var(--at), var(--c-etch3) var(--at));
+}
+.wg-range::-moz-range-track {
+  height: 2px;
+  background: linear-gradient(to right, var(--c-lumen-mid) var(--at), var(--c-etch3) var(--at));
+}
+.wg-range::-webkit-slider-thumb {
+  width: 26px;
+  height: 26px;
+  margin-top: -12px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--c-bone);
+  -webkit-appearance: none;
+  appearance: none;
+}
+.wg-range::-moz-range-thumb {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--c-bone);
+}
+[data-part='switch'] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+[data-part='switch'] > .wg-ask,
+[data-part='switch'] > h1 {
+  flex: 1;
+  margin: 0 1em 0 0 !important;
+}
+[data-part='switch'] > fieldset:not(:first-child) {
+  margin: 0;
+}
+.wg-switch {
+  display: block;
+  width: 58px;
+  height: 34px;
+  padding: 3px;
+  border: 1px solid var(--c-etch3);
+  border-radius: 999px;
+  background: var(--c-etch1);
+  cursor: pointer;
+}
+.wg-knob {
+  display: block;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--c-ash);
+}
+.wg-switch[aria-checked='true'] {
+  border-color: var(--c-lumen);
+}
+.wg-switch[aria-checked='true'] .wg-knob {
+  margin-left: 24px;
+  background: var(--c-lumen);
+}
+.wg-order {
+  list-style: none;
+}
+.wg-order li {
+  display: flex;
+  align-items: center;
+  min-height: 3.2em;
+  padding: 0.3em 0 0.3em 1em;
+  border: 1px solid var(--c-etch2);
+  border-radius: 3px;
+  background: var(--c-plate);
+  cursor: grab;
+  touch-action: none;
+}
+.wg-order li + li {
+  margin-top: 0.5em;
+}
+.wg-order li[data-held] {
+  border-color: var(--c-lumen);
+}
+.wg-order span {
+  flex: 1;
+}
+.wg-grip {
+  flex: none;
+  width: 48px;
+  height: 40px;
+  border: 0;
+  background: linear-gradient(var(--c-etch3), var(--c-etch3)) center 14px / 18px 1px no-repeat, linear-gradient(var(--c-etch3), var(--c-etch3)) center 20px / 18px 1px no-repeat, linear-gradient(var(--c-etch3), var(--c-etch3)) center 26px / 18px 1px no-repeat;
+  cursor: inherit;
+}
+
+/* ---- to give ---- */
+
+.wg-tools {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0.3em -0.3em -0.3em;
+}
+.wg-tools > * {
+  position: relative;
+  flex: 1 1 11em;
+  margin: 0.3em;
+}
+.wg-tools > .wg-unseen {
+  flex: none;
+}
+.wg-tools > .wg-lens {
+  flex: 1 0 100%;
+}
+.wg-tools > div > .plate {
+  width: 100%;
+}
+.wg-given > div {
+  position: relative;
+  margin-bottom: 0.6em;
+}
+.wg-given img,
+.wg-given video,
+.wg-lens {
+  display: block;
+  width: 100%;
+  max-height: 52vh;
+  border: 1px solid var(--c-etch2);
+  background: var(--c-plate);
+  object-fit: contain;
+}
+.wg-file {
+  padding: 0.9em 3em 0.9em 1em !important;
+  border: 1px solid var(--c-etch2) !important;
+  border-radius: 3px;
+  overflow-wrap: anywhere;
+}
+.wg-away {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  background: none;
+  font-size: 1.5em;
+  line-height: 1;
+  text-shadow: 0 0 4px var(--c-void), 0 0 4px var(--c-void);
+  cursor: pointer;
+}
+.wg-wave {
+  display: flex;
+  align-items: center;
+  height: 6em;
+  margin-bottom: 0.8em;
+}
+.wg-wave i {
+  flex: 1;
+  margin: 0 1px;
+  border-radius: 2px;
+  background: var(--c-lumen-dim);
+}
+.wg-wave i.on {
+  background: var(--c-lumen);
+}
+[data-part='audio'] .wg-quiet {
+  text-align: center;
+}
+[data-part='audio'] .wg-tools {
+  margin-top: 1em;
+}
+.wg-picture {
+  position: relative;
+  outline-offset: 2px;
+}
+.wg-picture img {
+  display: block;
+  width: 100%;
+  cursor: crosshair;
+}
+.wg-place {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border: 2px solid var(--c-lumen);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--c-void), inset 0 0 0 2px var(--c-void);
+  pointer-events: none;
+}
+.wg-place::after {
+  content: '';
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--c-lumen);
+}
+.wg-sheet {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--c-etch3);
+  border-radius: 3px;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+/* ---- to see ---- */
+
+.wg figure > img,
+.wg figure > video {
+  display: block;
+  width: 100%;
+  max-height: 64vh;
+  object-fit: contain;
+}
+.wg-drawing {
+  max-height: 70vh;
+}
+.wg figcaption {
+  margin-top: 0.6em;
+  font-size: 0.94em;
+}
+.wg .wg-text > * + * {
+  margin-top: 0.8em;
+}
+.wg-text,
+.wg-list {
+  -webkit-user-select: text;
+  user-select: text;
+}
+.wg strong {
+  font-weight: 500;
+}
+.wg a {
+  color: var(--c-lumen);
+}
+.wg-text ul {
+  padding-left: 1.2em;
+}
+.wg-text li + li {
+  margin-top: 0.3em;
+}
+.wg-list {
+  counter-reset: step;
+  list-style: none;
+}
+.wg-list li {
+  position: relative;
+  padding-left: 2.6em;
+  counter-increment: step;
+}
+.wg-list li + li {
+  margin-top: 0.9em;
+}
+.wg-list li::before {
+  content: counter(step);
+  position: absolute;
+  top: -0.12em;
+  left: 0;
+  width: 1.65em;
+  height: 1.65em;
+  border: 1px solid var(--c-etch3);
+  border-radius: 50%;
+  color: var(--c-ash);
+  line-height: 1.6em;
+  text-align: center;
+}
+.wg-value > p:first-child {
+  font-size: 4.6em;
+  font-weight: 200;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+.wg-value > p:first-child span {
+  color: var(--c-ash);
+  font-size: 0.42em;
+}
+.wg-row {
+  display: grid;
+  grid-gap: 1.6em;
+  grid-template-columns: repeat(auto-fit, minmax(9em, 1fr));
+}
+@media (min-width: 700px) {
+  .wg-row {
+    grid-template-columns: repeat(auto-fit, minmax(16em, 1fr));
+  }
+}
+.wg-row .wg-value > p:first-child {
+  font-size: 3.2em;
+}
+.wg-table > div {
+  overflow-x: auto;
+}
+.wg table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.wg td,
+.wg th {
+  padding: 0.55em 0.8em 0.55em 0;
+  border-bottom: 1px solid var(--c-etch2);
+  font-weight: inherit;
+  text-align: left;
+  vertical-align: top;
+}
+.wg thead th {
+  border-color: var(--c-etch3);
+  color: var(--c-ash);
+  font: 500 0.7em/1.4 var(--font-caps);
+  letter-spacing: 0.2em;
+}
+.wg .num {
+  padding-right: 0;
+  padding-left: 0.8em;
+  text-align: right;
+}
+.wg-clock {
+  position: relative;
+  width: 100%;
+  height: 56vh;
+}
+.wg-clock[data-face='instrument'] {
+  height: 62vh;
+}
+.wg-clock .clock-place {
+  bottom: 0;
+}
+/* Side by side the two Earths and the reading need less: what is under them stays in sight. */
+@media (min-width: 700px) {
+  .wg-clock[data-face='earth-phase'],
+  .wg-clock[data-face='reading'] {
+    height: 40vh;
+  }
+}
+.wg-sound .plate {
+  min-width: 11em;
+}
+.wg-heard-all {
+  height: 2px;
+  margin-top: 0.8em;
+  background: var(--c-etch2);
+}
+.wg-heard {
+  display: block;
+  height: 100%;
+  background: var(--c-lumen);
+}
+.wg-results {
+  list-style: none;
+}
+.wg-results li + li {
+  margin-top: 1.4em;
+  padding-top: 1.4em;
+  border-top: 1px solid var(--c-etch2);
+}
+.wg-results .wg-ask {
+  margin-bottom: 0.2em !important;
+}
+.wg-results .wg-verdict {
+  margin-top: 0.4em;
+}
+
+/* ---- charts ---- */
+
+.wg-chart-name + *,
+.wg-legend + * {
+  margin-top: 0.9em !important;
+}
+.wg-legend {
+  display: flex;
+  flex-wrap: wrap;
+  list-style: none;
+}
+.wg-legend li {
+  margin-right: 1.4em;
+}
+.wg-mark {
+  display: inline-block;
+  width: 0.62em;
+  height: 0.62em;
+  margin-right: 0.5em;
+  border-radius: 50%;
+}
+.wg-plot {
+  position: relative;
+  color: var(--c-ash);
+  font-size: 0.78em;
+  outline: none;
+  touch-action: pan-y;
+}
+.wg-plot svg {
+  display: block;
+}
+.wg-plot text {
+  fill: var(--c-ash);
+}
+.wg-plot .said {
+  fill: var(--c-bone);
+}
+.wg-grid {
+  stroke: var(--c-etch2);
+}
+.wg-zero,
+.wg-aim {
+  stroke: var(--c-etch3);
+}
+.wg-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.wg-dot {
+  stroke: var(--c-void);
+  stroke-width: 2;
+}
+.wg-line.s1 {
+  stroke: var(--c-series-1);
+}
+.wg-line.s2 {
+  stroke: var(--c-series-2);
+}
+.wg-line.s3 {
+  stroke: var(--c-series-3);
+}
+.wg-line.s4 {
+  stroke: var(--c-series-4);
+}
+.wg-dot.s1,
+.wg-column.s1 {
+  fill: var(--c-series-1);
+}
+.wg-dot.s2,
+.wg-column.s2 {
+  fill: var(--c-series-2);
+}
+.wg-dot.s3,
+.wg-column.s3 {
+  fill: var(--c-series-3);
+}
+.wg-dot.s4,
+.wg-column.s4 {
+  fill: var(--c-series-4);
+}
+.wg-mark.s1,
+.wg-fill.s1 {
+  background: var(--c-series-1);
+}
+.wg-mark.s2,
+.wg-fill.s2 {
+  background: var(--c-series-2);
+}
+.wg-mark.s3,
+.wg-fill.s3 {
+  background: var(--c-series-3);
+}
+.wg-mark.s4,
+.wg-fill.s4 {
+  background: var(--c-series-4);
+}
+.wg-tip {
+  position: absolute;
+  z-index: 1;
+  max-width: 100%;
+  padding: 0.6em 0.8em;
+  border: 1px solid var(--c-etch3);
+  border-radius: 3px;
+  background: var(--c-plate);
+  color: var(--c-ash);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.wg-tip b {
+  color: var(--c-bone);
+  font-weight: 400;
+}
+.wg-rows > div {
+  display: flex;
+  align-items: center;
+}
+.wg-rows > div + div {
+  margin-top: 0.75em;
+}
+.wg-row-name {
+  flex: none;
+  width: 32%;
+  padding-right: 1em;
+  overflow-wrap: anywhere;
+}
+.wg-row-bars {
+  flex: 1;
+  min-width: 0;
+}
+.wg-bar {
+  display: flex;
+  align-items: center;
+}
+.wg-bar + .wg-bar {
+  margin-top: 2px;
+}
+.wg-track {
+  position: relative;
+  flex: 1;
+  height: 1em;
+}
+.wg-bar:not(:only-child) .wg-track {
+  height: 0.75em;
+}
+.wg-track.whole::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 100%;
+  border-top: 1px solid var(--c-etch2);
+}
+.wg-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 1px;
+  border-radius: 0 4px 4px 0;
+}
+.wg-fill.under {
+  border-radius: 4px 0 0 4px;
+}
+.wg-bar-value {
+  flex: none;
+  box-sizing: content-box;
+  padding-left: 0.8em;
+  font-size: 0.92em;
+  white-space: pre;
+}
+
+.wg-unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---- a page of somebody's own ---- */
+
+.wg[data-own] header {
+  max-width: none;
+}
+.wg[data-own] iframe {
+  flex: 1 1 0;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: var(--c-void);
+}
+.wg[data-own] .wg-say {
+  padding: 0 1.4em;
+}
+.wg[data-own] .wg-say:empty {
+  display: none;
+}

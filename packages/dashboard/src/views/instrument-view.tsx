@@ -1,5 +1,5 @@
 // One instrument's view, by its device and name (design phone-p1 D8): the capability's own view (a camera, a
-// microphone); else what its page draws for it (a motor's dial, a strip's colours), in a view's frame; else the plain one.
+// microphone, a sensor); else what its page draws for it (a motor's dial, a strip's colours), in a view's frame; else the plain one.
 // The wall (pages/wall.tsx) and a window (pages/view.tsx) draw it.
 
 import type { ComponentType, ReactNode } from 'react';
@@ -17,12 +17,14 @@ import { CameraView } from './camera.tsx';
 import { ViewFrame } from './frame.tsx';
 import { MicView } from './mic.tsx';
 import { PanelView, PlainView } from './plain.tsx';
+import { SensorView } from './sensor.tsx';
 import type { ViewProps } from './types.ts';
 
 /** The capabilities with a view of their own. */
 export const VIEWS: Readonly<Record<string, ComponentType<ViewProps>>> = {
   'fr.camera': CameraView,
   'fr.audio_in': MicView,
+  'fr.sensor': SensorView,
 };
 
 export interface InstrumentViewProps {

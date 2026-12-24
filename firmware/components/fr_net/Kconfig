@@ -153,7 +153,8 @@ menu "Fractonica network"
 
     # Table and queue sizes (spec 05 §5.17): the defaults are every profile's; a profile's `memory: small` (a chip
     # without PSRAM, one SRAM for code, data and Wi-Fi) has `fr gen firmware` lower them in sdkconfig.board to what a
-    # sensor needs. fr/net/limits.hpp reads them (the host suite takes the defaults).
+    # sensor needs, and `memory: lean` (a board that streams, design camera-c1 §14) lowers fewer of them, by less.
+    # fr/net/limits.hpp reads them (the host suite takes the defaults).
 
     config FR_WINDOW_SOURCES_NODE
         int "Node sources with a duplicate window"

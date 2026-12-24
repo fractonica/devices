@@ -13,6 +13,7 @@
 import { parsePcmBlock, type PcmBlock } from './audio.ts';
 import { type JpegBlock, parseJpegBlock } from './camera.ts';
 import { type CsiBlock, parseCsiBlock } from './csi.ts';
+import { parseSampleBlock, type SampleBlock } from './samples.ts';
 import { FATAL_CLOSE_CODES } from './connection.ts';
 import type { ReconnectOptions } from './types.ts';
 import {
@@ -20,6 +21,7 @@ import {
   APP_STREAM_PATH,
   type CameraFrameSize,
   type CameraTarget,
+  type StreamChannel,
   type StreamEndedReason,
   type StreamFormat,
   type StreamHelloFrame,
@@ -34,7 +36,7 @@ export type StreamSource = 'router' | 'peer' | 'any';
 /** A stream as the SDK reports it (StreamInfo in camelCase). */
 export interface StreamDescription {
   streamId: number;
-  /** csi (format csi1: fr.csi records), jpeg (mjpg1: fr.camera frames, design camera-c1 D12) or audio (pcm1: fr.audio_in sound, phone-p1 D4). */
+  /** csi (format csi1: fr.csi records), jpeg (mjpg1: fr.camera frames, design camera-c1 D12), audio (pcm1: fr.audio_in sound, phone-p1 D4) or samples (smp1: what an fr.sensor measures, phone-p1 D2). */
   kind: StreamKind;
   format: StreamFormat;
   /** A csi stream's source and peer. */
@@ -47,6 +49,9 @@ export interface StreamDescription {
   quality?: number;
   /** An audio stream's rate, when one was asked for (each block says its own). */
   sampleHz?: number;
+  /** A samples stream's rate, when one was asked for, and what each value of a sample is. */
+  rateHz?: number;
+  channels?: StreamChannel[];
   /** 0: until stopped. */
   seconds: number;
 }
@@ -57,7 +62,7 @@ export type StreamEvent =
   /** The hub took the hello: the stream running now (or the one `start` began), null while none runs. */
   | { type: 'welcome'; device: string; alias: string; instance: string; stream: StreamDescription | null }
   | { type: 'started'; stream: StreamDescription }
-  /** `records` are csi records, jpeg frames or audio samples; `bytes` a jpeg stream's JPEG bytes; `code` and `message` say why one that never ran was refused. */
+  /** `records` are csi records, jpeg frames, or audio or sensor samples; `bytes` a jpeg stream's JPEG bytes; `code` and `message` say why one that never ran was refused. */
   | { type: 'ended'; streamId: number; reason: StreamEndedReason; records: number; dropped: number; bytes?: number; code?: string; message?: string }
   /** With `keep`: no stream runs, and what the hub waits for before it starts the next one (wire.ts StreamWaitReason). */
   | { type: 'waiting'; reason: StreamWaitReason; message?: string }
@@ -71,7 +76,8 @@ export type StreamEvent =
 /**
  * `start`: begin a live stream when none runs (stopped by the hub when its last such subscriber leaves): source and peer
  * on an fr.csi instance; intervalMs, frameSize, quality and adapt on an fr.camera one (design camera-c1 D12); sampleHz
- * on an fr.audio_in one. The wire's spellings (interval_ms, frame_size, sample_hz) are taken too.
+ * on an fr.audio_in one; rateHz on an fr.sensor one. The wire's spellings (interval_ms, frame_size, sample_hz, rate_hz)
+ * are taken too.
  */
 export interface StreamStartOptions {
   source?: StreamSource;
@@ -85,9 +91,12 @@ export interface StreamStartOptions {
   adapt?: boolean;
   /** fr.audio_in: the rate (default: the instance's own). */
   sampleHz?: number;
+  /** fr.sensor: samples a second (default: the instance's own; at most what it can). */
+  rateHz?: number;
   interval_ms?: number;
   frame_size?: CameraFrameSize;
   sample_hz?: number;
+  rate_hz?: number;
 }
 
 export interface StreamSubscribeOptions {
@@ -102,6 +111,7 @@ export function wireStart(s: StreamStartOptions): NonNullable<StreamHelloFrame['
   const intervalMs = s.intervalMs ?? s.interval_ms;
   const frameSize = s.frameSize ?? s.frame_size;
   const sampleHz = s.sampleHz ?? s.sample_hz;
+  const rateHz = s.rateHz ?? s.rate_hz;
   return {
     ...(s.source !== undefined ? { source: s.source } : {}),
     ...(s.peer !== undefined ? { peer: s.peer } : {}),
@@ -110,11 +120,12 @@ export function wireStart(s: StreamStartOptions): NonNullable<StreamHelloFrame['
     ...(s.quality !== undefined ? { quality: s.quality } : {}),
     ...(s.adapt !== undefined ? { adapt: s.adapt } : {}),
     ...(sampleHz !== undefined ? { sample_hz: sampleHz } : {}),
+    ...(rateHz !== undefined ? { rate_hz: rateHz } : {}),
   };
 }
 
-/** A block of any kind: a CsiBlock of a csi stream, a JpegBlock of a jpeg one, a PcmBlock of an audio one. */
-export type StreamBlock = CsiBlock | JpegBlock | PcmBlock;
+/** A block of any kind: a CsiBlock of a csi stream, a JpegBlock of a jpeg one, a PcmBlock of an audio one, a SampleBlock of a samples one. */
+export type StreamBlock = CsiBlock | JpegBlock | PcmBlock | SampleBlock;
 
 /**
  * One block: parsed by the stream's kind (narrow by `stream.kind`), its exact bytes (the node's HTTP chunk, as a .csi
@@ -127,11 +138,12 @@ const PARSERS: Record<StreamKind, { parse: (b: Uint8Array) => StreamBlock; what:
   csi: { parse: parseCsiBlock, what: 'a csi1 block' },
   jpeg: { parse: parseJpegBlock, what: 'an mjpg1 frame' },
   audio: { parse: parsePcmBlock, what: 'a pcm1 block' },
+  samples: { parse: parseSampleBlock, what: 'an smp1 block' },
 };
 
 export interface Streams {
   /**
-   * Subscribes to the stream of `device`'s fr.csi, fr.camera or fr.audio_in `instance` (undefined: its only streaming one). Returns
+   * Subscribes to the stream of `device`'s fr.csi, fr.camera, fr.audio_in or fr.sensor `instance` (undefined: its only streaming one). Returns
    * the unsubscribe, which closes the socket (and, when this was the last subscriber that started it, ends the stream).
    */
   subscribe(device: string, instance: string | undefined, onBlock: StreamBlockHandler, opts?: StreamSubscribeOptions): () => void;
@@ -175,6 +187,8 @@ const describe = (s: StreamInfo): StreamDescription => ({
   ...(s.frame_size !== undefined ? { frameSize: s.frame_size } : {}),
   ...(s.quality !== undefined ? { quality: s.quality } : {}),
   ...(s.sample_hz !== undefined ? { sampleHz: s.sample_hz } : {}),
+  ...(s.rate_hz !== undefined ? { rateHz: s.rate_hz } : {}),
+  ...(s.channels !== undefined ? { channels: s.channels } : {}),
   seconds: s.seconds,
 });
 

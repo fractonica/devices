@@ -1,6 +1,7 @@
 // An app as a device (design unify-u1-stage3 D5, D7, D8), whole: the Swift example of firmware/components/fr_embed on
 // the package devices/Package.swift, against a real hub process on loopback. It pairs with a code, is a device of the
-// fleet with a battery, hears `node identify`, lends its camera and its microphone (design phone-p1 D3), sleeps and wakes,
+// fleet with a battery, hears `node identify`, lends its camera, its microphone, its sensors, a button (design
+// phone-p1 D2, D3), its vibration, its lamp and its screen (design screen-s1), sleeps and wakes,
 // restarts when asked, and is none once it is revoked.
 // `node tools/host-test.mjs` builds the example on a Mac and runs this file; without the binary it is skipped.
 
@@ -12,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { connect, type JpegBlock, type PcmBlock, type StreamEvent } from '@fractonica/sdk';
+import { connect, type JpegBlock, type PcmBlock, type SampleBlock, type StreamEvent } from '@fractonica/sdk';
 
 import { readWav } from '../src/audio/wav.ts';
 import { peakHz } from './audio-util.ts';
@@ -168,6 +169,83 @@ describe.skipIf(!existsSync(BIN))('a Swift program as a device', () => {
     offs[0]!();
     offs[0] = link.streams.subscribe('embed-example', 'back', (b) => void pictures.push(b as JpegBlock), { start: {}, keep: true, onEvent: hears('back') });
     await runs(pictures);
+
+    // Its sensors: the one that says its values by itself, live and to a file; the quiet one only when it is asked, and
+    // none of it is in the hub's history. Its button, pressed.
+    expect(app.lines).toContain('motion 1');
+    expect(app.lines.filter((l) => l.startsWith('place'))).toEqual([]);
+    const read = await h.api.ok<any>('sensor_read', { device: 'embed-example', instance: 'motion' });
+    expect(read.channels.map((c: any) => [c.name, c.quantity])).toEqual([['ax', 'acceleration'], ['ay', 'acceleration'], ['az', 'acceleration'], ['turn', 'turn_rate']]);
+    expect(read.channels[2].value).toBeCloseTo(-9.807);
+    const samples: SampleBlock[] = [];
+    const offMotion = link.streams.subscribe('embed-example', 'motion', (b) => void samples.push(b as SampleBlock), { start: { rate_hz: 100 }, keep: true, onEvent: () => undefined });
+    await runs(samples);
+    await app.said('motion 100 streaming');
+    const log = await h.api.job('sensor_record', { device: 'embed-example', instance: 'motion', seconds: 1, wait_s: 30 });
+    expect(log.result).toMatchObject({ reason: 'done', dropped: 0, shared: true });
+    expect((log.result as any).samples).toBeGreaterThan(50);
+    expect(readFileSync((log.result as { path: string }).path, 'utf8').split('\n')[0]).toBe('time,seconds,ax (m/s²),ay (m/s²),az (m/s²),turn (°/s)');
+    offMotion();
+    await until(() => app!.lines.at(-1) === 'motion 1', 15_000);
+    const where = await h.api.ok<any>('sensor_read', { device: 'embed-example', instance: 'place' });
+    expect(where.channels.map((c: any) => [c.name, c.value])).toEqual([['lat', 51.5], ['lon', -0.1], ['height', null]]);
+    expect(JSON.stringify(await h.api.ok('events_read', { max_events: 500 }))).not.toMatch(/515000000|51\.5/);
+    expect(JSON.stringify((await row('embed-example')).router.properties)).not.toContain('515000000');
+    app.tell('access 3 1');
+    await until(async () => (await h.api.call('sensor_read', { device: 'embed-example', instance: 'place' })).ok === false, 15_000);
+    app.tell('access 3 0');
+    app.tell('press 80');
+    await until(async () => (await h.api.ok<any>('events_read', { types: 'button.*', max_events: 10 })).events.some((e: any) => e.type === 'button.click'), 15_000);
+
+    // Its vibration and its lamp: what the hub sends, as the program is asked for it. The person's switch ends either at
+    // once and has the hub's next command refused, with why; STOP ends it and leaves it open.
+    const props = async (): Promise<any> => (await row('embed-example')).router.properties;
+    expect(await props()).toMatchObject({ 'haptic.access': 'open', 'haptic.active': false, 'torch.access': 'open', 'torch.on': false });
+    expect(caps.device.instances.find((c: any) => c.name === 'haptic').traits).toEqual({ pwm: true, lent: true });
+    expect(caps.device.instances.find((c: any) => c.name === 'torch').traits).toEqual({ color: 'mono', dimmable: true, lent: true });
+    let since = app.lines.length;
+    expect((await send('haptic.play', { steps: [200, 100, 200], level: 60 })).status).toBe('ok');
+    await until(() => app!.lines.slice(since).filter((l) => l === 'vibration ends').length === 2, 15_000);
+    expect(app.lines.slice(since).filter((l) => l.startsWith('vibration')).map((l) => l.replace(/for \d+/, 'for'))).toEqual(['vibration 60 for', 'vibration ends', 'vibration 60 for', 'vibration ends']);
+    expect((await h.api.ok<any>('haptic_tap', { device: 'embed-example', hz: 4, ms: 100, count: 0 })).instance).toBe('haptic');
+    await app.said('vibration 100 for', since);
+    expect((await send('torch.set', { on: true, brightness: 120 })).status).toBe('ok');
+    await app.said('lamp 120', since);
+    await until(async () => (await props())['torch.on'] === true && (await props())['haptic.active'] === true);
+    since = app.lines.length;
+    app.tell('access 5 1');
+    app.tell('stop 6');
+    await until(async () => (await props())['haptic.access'] === 'off' && (await props())['haptic.active'] === false && (await props())['torch.on'] === false);
+    await app.said('lamp out', since);
+    expect(await send('haptic.pulse', { ms: 100 })).toMatchObject({ status: 'unsupported', error: expect.stringMatching(/switched off on the device/) });
+    expect((await send('haptic.stop')).status).toBe('ok');
+    expect((await send('torch.blink', { on_ms: 50, off_ms: 50, count: 2 })).status).toBe('ok');
+    await until(() => app!.lines.slice(since).filter((l) => l === 'lamp 120').length === 2);
+    app.tell('access 6 2');
+    await until(async () => (await props())['torch.access'] === 'taken');
+    expect(await send('torch.toggle')).toMatchObject({ status: 'busy', error: expect.stringMatching(/in use on the device/) });
+    app.tell('access 5 0');
+    app.tell('access 6 0');
+    await until(async () => (await props())['torch.access'] === 'open' && (await props())['haptic.access'] === 'open');
+
+    // Its screen (design screen-s1 D2, D11): the hub answers once the program says it is up; a widget lies over what is
+    // there; the person's switch has the next one refused, with why.
+    expect(caps.device.instances.find((c: any) => c.name === 'screen').traits).toMatchObject({ width: 390, height: 844, page: true, lent: true });
+    since = app.lines.length;
+    expect(await h.api.ok<any>('screen_show', { device: 'embed-example', what: 'text', value: 'Dinner' })).toMatchObject({ what: 'text', shown: 'Dinner' });
+    await app.said('show text "Dinner"', since);
+    await until(async () => (await props())['screen.showing'] === 'text' && (await props())['screen.shown'] === 'Dinner');
+    const asked = await h.api.ok<any>('widget_show', { device: 'embed-example', widget: { parts: [{ words: 'why', ask: 'Why?' }] } });
+    expect(asked.state).toBe('shown');
+    await until(async () => (await props())['screen.showing'] === 'widget');
+    expect((await h.api.ok<any>('widget_end', { widget_id: asked.widget_id })).state).toBe('ended');
+    await until(async () => (await props())['screen.showing'] === 'clock');
+    app.tell('access 7 1');
+    await until(async () => (await props())['screen.access'] === 'off');
+    const no = await h.api.call('screen_show', { device: 'embed-example', what: 'clock' });
+    expect([no.ok, no.error?.message]).toEqual([false, expect.stringMatching(/switched off on the device/)]);
+    app.tell('access 7 0');
+    await until(async () => (await props())['screen.access'] === 'open');
 
     // The app leaves the screen, and is back: another boot of the same device.
     const last = async (types: string) => (await h.api.ok<any>('events_read', { types, max_events: 50 })).events.at(-1);

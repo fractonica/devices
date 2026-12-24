@@ -43,16 +43,23 @@ describe('the client port: pairing', () => {
     expect(JSON.stringify(h.store.listClients())).not.toContain('token');
 
     expect((await h.api(r.body.token).get('/v1/me')).body.id).toBe(r.body.client.id);
+    const paired = h.store.getClient(r.body.client.id)!;
+    expect(paired.paired).toBe(paired.created);
 
     // single use
     expect((await h.api().post('/v1/pair', { code: p.body.code })).status).toBe(404);
 
     // the same device pairs again: the same client, a new token, the old one dead
+    h.clock.shift += 100;
     const p2 = await h.admin.post('/v1/pairings', {});
     const r2 = await h.api().post('/v1/pair', { code: p2.body.code, name: 'iPhone 17 Pro', device: 'DEV-1' });
     expect(r2.body.client.id).toBe(r.body.client.id);
     expect((await h.api(r.body.token).get('/v1/me')).status).toBe(401);
     expect((await h.api(r2.body.token).get('/v1/me')).status).toBe(200);
+    // and says so: when it paired, not only that it is known
+    const again = h.store.getClient(r.body.client.id)!;
+    expect(again.created).toBe(paired.created);
+    expect(again.paired).toBeGreaterThanOrEqual(paired.paired! + 100);
 
     // expiry
     const p3 = await h.admin.post('/v1/pairings', { ttl: 60 });

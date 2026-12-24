@@ -127,6 +127,12 @@ export interface Property {
   range?: [number, number];
   unit?: string;
   doc?: string;
+  /**
+   * What it measures, in words ("battery voltage"; design flow-f1 G6): the property is a reading of the world, not a
+   * setting or a counter. For people and agents only: emitted apart from the catalog (measures.ts), so naming one moves
+   * no hash a board carries.
+   */
+  measure?: string;
   /** The STATE body: protobuf-wire with the value as field 1 (implicit presence). */
   field: Field;
   maxBody: number;
@@ -564,6 +570,7 @@ const RawCapability = z.strictObject({
         max: fieldShape.max,
         unit: fieldShape.unit,
         doc: fieldShape.doc,
+        measure: z.string().regex(/^[a-z][a-z ]{1,30}[a-z]$/, 'a few lowercase words: what it measures').optional(),
       }),
     )
     .optional(),
@@ -1444,9 +1451,13 @@ function buildCapability(raw: RawCapability, file: string, registry: Registry, b
       ...(p.range ? { range: p.range } : {}),
       ...(p.unit !== undefined ? { unit: p.unit } : {}),
       ...(p.doc !== undefined ? { doc: p.doc } : {}),
+      ...(p.measure !== undefined ? { measure: p.measure } : {}),
       field,
       maxBody: field.maxSize,
     };
+    if (p.measure !== undefined && (common.type.kind !== 'scalar' || !/^[ui]\d+$/.test(common.type.name))) {
+      issues.add(file, ['properties', n, 'measure'], 'a measured property is a number');
+    }
     // STATE frames are LATEST and never fragmented.
     if (4 + prop.maxBody > budget) {
       issues.add(file, ['properties', n], `worst-case STATE payload ${4 + prop.maxBody} B exceeds the ${budget} B realtime budget`);

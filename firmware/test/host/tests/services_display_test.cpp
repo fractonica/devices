@@ -341,6 +341,13 @@ TEST(display_service_bitmap_on_mono_and_epaper_commands_refused_elsewhere)
     CHECK_EQ(m.svc.dispatch(Display::kCmdBitmap, enc(b), reply).error(), fr::Err::invalid_args);
     CHECK_EQ(m.svc.dispatch(Display::kCmdRefresh, enc(fr::cap::DisplayRefreshArgs{}), reply).error(), fr::Err::unsupported);
     CHECK_EQ(m.svc.dispatch(Display::kCmdHold, enc(fr::cap::DisplayHoldArgs{.ms = 100}), reply).error(), fr::Err::unsupported);
+    // Design web-device-w1 D4: `show` is for a screen that is a page; no panel is one.
+    CHECK(!m.svc.traits().page);
+    CHECK(!m.svc.traits().lent);  // nor does one belong to a person (screen-s1): it reports no `access`
+    fr::cap::DisplayShowArgs show;
+    show.what = fr::cap::DisplayShow::text;
+    show.text = "Dinner";
+    CHECK_EQ(m.svc.dispatch(Display::kCmdShow, enc(show), reply).error(), fr::Err::unsupported);
     CHECK_EQ(m.svc.partials(), 0);
     CHECK_EQ(m.svc.shown_crc(), 0u);
 

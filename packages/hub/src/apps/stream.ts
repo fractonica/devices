@@ -57,6 +57,19 @@ import { type Access, accessOf, afterEnd, type Wait } from './keep.ts';
 import type { AppLimits } from './socket.ts';
 import { tokenMatches } from './token.ts';
 
+/** Another door than `/app/stream`'s (the client port's `/v1/stream`, records/fleet.ts): who may come in, and to what. */
+export interface StreamGate {
+  /** Why a hello's token is refused, with the socket's close code, or null when it is good. */
+  refuse(token: string): { code: 4401 | 4403; reason: string } | null;
+  /** Why streams of this capability are not for this client, or null. */
+  cap(cap: string): string | null;
+  /** Why this instance is not for this client, or null (a page that is a device watches only what its screen shows). */
+  instance?(deviceId: string, instance: string | undefined): string | null;
+  /** Runs one frame's work as the client it came from. */
+  run(fn: () => void): void;
+  gone(): void;
+}
+
 export interface StreamSocketHost {
   hub(): HubContext;
   token(): string | null;
@@ -67,7 +80,12 @@ export interface StreamSocketHost {
    * (that hub checked it), and it is never relayed on.
    */
   relayedFrom?: string;
+  /** Set for a socket of another door: it decides instead of `token`. */
+  gate?: StreamGate;
 }
+
+/** The capability a kind of stream comes from. */
+const CAP_OF_KIND: Readonly<Record<StreamInfo['kind'], string>> = { csi: 'fr.csi', jpeg: 'fr.camera', audio: 'fr.audio_in', samples: 'fr.sensor' };
 
 /** What a stream socket writes to: a WebSocket, or the hubs' link for another hub's client (peers/streams.ts StreamPipe). */
 export interface StreamWs {
@@ -121,8 +139,8 @@ function helloProblem(f: Record<string, unknown>): string | null {
 
 /**
  * The device's `name` instance (checked to stream: streams/kinds.ts), else its only one: a microphone counts only on a
- * device with nothing else that streams, so a board with a camera and a microphone still has one. The capability's own
- * resolver says why when there is none.
+ * device with nothing else that streams, and a sensor only on one with no microphone either, so a board with a camera
+ * and a microphone still has one. The capability's own resolver says why when there is none.
  */
 export function streamInstance(hub: HubContext, dev: Device, name: string | undefined): PortCap {
   const instances = instancesOf(hub, dev);
@@ -137,8 +155,9 @@ export function streamInstance(hub: HubContext, dev: Device, name: string | unde
     return csiInstance(hub, dev, name); // NOT_FOUND, naming the instances there are
   }
   const all = instances?.filter((c) => STREAMING_CAPS.includes(c.cap)) ?? [];
-  const seen = all.filter((c) => c.cap !== 'fr.audio_in');
-  const found = seen.length ? seen : all;
+  const rank = (c: PortCap) => (c.cap === 'fr.sensor' ? 2 : c.cap === 'fr.audio_in' ? 1 : 0);
+  const best = Math.min(...all.map(rank));
+  const found = all.filter((c) => rank(c) === best);
   if (found.length === 1) {
     return found[0];
   }
@@ -251,6 +270,9 @@ export class StreamSocket implements StreamSubscriber {
   // ---- StreamSubscriber ----
 
   started(info: StreamInfo): void {
+    if (this.#forbid(CAP_OF_KIND[info.kind])) {
+      return;
+    }
     if (this.#known !== info.stream_id) {
       this.#known = info.stream_id;
       this.#blocks = 0;
@@ -506,10 +528,19 @@ export class StreamSocket implements StreamSubscriber {
   }
 
   /** Refused at the hello: an error frame saying why, then 4400 (the SDK does not retry it). */
-  #refuse(code: string, message: string): void {
+  #refuse(code: string, message: string, close = 4400): void {
     this.state = 'live'; // so the error frame goes out
     this.control({ t: 'error', code, message });
-    this.close(4400, message);
+    this.close(close, message);
+  }
+
+  /** Closes a client of another door that may not have streams of `cap`; whether it did. */
+  #forbid(cap: string): boolean {
+    const why = this.#host.gate?.cap(cap) ?? null;
+    if (why !== null && this.state !== 'closed') {
+      this.#refuse('INVALID_ARGS', why, 4403);
+    }
+    return why !== null;
   }
 
   #hello(f: Record<string, unknown>): void {
@@ -523,7 +554,13 @@ export class StreamSocket implements StreamSubscriber {
       this.close(4409, `this hub speaks fr-app/${APP_PROTOCOL_V}, not ${hello.v}`);
       return;
     }
-    if (this.#host.relayedFrom === undefined) {
+    if (this.#host.gate) {
+      const no = this.#host.gate.refuse(hello.token);
+      if (no) {
+        this.close(no.code, no.reason);
+        return;
+      }
+    } else if (this.#host.relayedFrom === undefined) {
       const token = this.#host.token();
       if (token === null || !tokenMatches(token, hello.token)) {
         this.close(4401, token === null ? 'the hub has no /app token (secrets.json unreadable)' : 'bad token');
@@ -540,6 +577,15 @@ export class StreamSocket implements StreamSubscriber {
     const dev: Device | null = appVisible(found) ? found : null;
     if (!dev) {
       this.#refuse('NOT_FOUND', `no provisioned device ${JSON.stringify(hello.device)}`);
+      return;
+    }
+    const not = this.#host.gate?.instance?.(dev.device_id, hello.instance) ?? null;
+    if (not !== null) {
+      this.#refuse('INVALID_ARGS', not, 4403);
+      return;
+    }
+    const named = this.#host.gate && hello.instance !== undefined ? instancesOf(hub, dev)?.find((c) => c.name === hello.instance) : undefined;
+    if (named && STREAMING_CAPS.includes(named.cap) && this.#forbid(named.cap)) {
       return;
     }
     this.#asked = hello;
@@ -663,6 +709,10 @@ export class StreamSocket implements StreamSubscriber {
 
   /** The welcome, once per socket; an attachment after the first tells a running stream as `stream.started`. */
   #welcome(dev: Device, instance: string, stream: StreamInfo | null): void {
+    // Known here at the latest: of a board at another hub this one may not know what its instances are.
+    if (stream && this.#forbid(CAP_OF_KIND[stream.kind])) {
+      return;
+    }
     this.#instance = instance;
     if (!this.#welcomed) {
       this.#welcomed = true;
@@ -719,6 +769,9 @@ export class StreamSocket implements StreamSubscriber {
     const instName = inst.name;
     const live = liveStreams(hub);
     const running = live.get(dev.device_id, instName);
+    if (this.#forbid(inst.cap)) {
+      return;
+    }
     let startError: { code: string; message: string } | null = null;
     let queued = false;
     if (start && running?.stopping) {

@@ -1,0 +1,23 @@
+# Driver manifest (design thumper-t1 D4; spec 07 §7.8). `fr gen firmware` validates profiles against it and fills
+# fr::drv::Pcm5102a::Config from the instance's multi-pin bind, `bind: { bclk: gpio.<n>, ws: gpio.<n>, dout: gpio.<n> }`
+# plus an optional `xsmt` (each in the board's pins.free), and resolves `port` to a controller.
+schema: fractonica/driver@1
+id: pcm5102a
+summary: A PCM5102A I2S DAC in 3-wire mode (SCK grounded, its PLL clocked from BCLK at 64 x rate), mono 16-bit in both channels, with an optional soft-mute pin on XSMT.
+implements: hal.AudioSink
+class: fr::drv::Pcm5102a                # header: include/fr/drv/pcm5102a.hpp
+targets: [esp32, esp32c3, esp32c5, esp32c6, esp32s3]
+binds: gpio                             # bare pins: bind { bclk, ws, dout, xsmt? } (no board section)
+accepts_kinds: [gpio]
+uses: [i2s_amp]                         # the I2S channel is i2s_amp's I2sAmp, with slot_bits b32
+config:                                 # same order as Pcm5102a::Config
+  bclk: { type: gpio, from: bind.bclk, doc: "the module's BCK" }
+  ws:   { type: gpio, from: bind.ws, doc: "the module's LRCK" }
+  dout: { type: gpio, from: bind.dout, doc: "the module's DIN" }
+  xsmt: { type: gpio, from: bind.xsmt, optional: true, doc: "XSMT (soft mute, low): high while playing, low between plays; absent: XSMT strapped high on the module" }
+  port: { type: i2s_port, default: auto, doc: "the I2S controller; auto: the lowest free one (codegen)" }
+# fr.audio_out traits its service reports: 16 to 48 kHz less 22.05 kHz (TI's PLL table has no 8 or 22.05 kHz; start()
+# refuses them), 16-bit samples (both channels carry the mono sample).
+traits: { max_sample_hz: 48000, bits: 16 }
+resources: { gpio: 4, i2s: 1 }          # i2s: one controller (TX)
+dependencies: {}

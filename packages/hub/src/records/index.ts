@@ -11,9 +11,11 @@ import { type AdvertOptions, createAdvert } from '../lan/advert.ts';
 import { fleetNetId } from '../network.ts';
 import { advertised, hubIdentity } from '../peers/identity.ts';
 import { type BlobFiles, openBlobs } from './blobs.ts';
+import { type HubCert, hubCert } from './cert.ts';
 import { createFleet, type Fleet } from './fleet.ts';
 import { type FxReader, loadFx } from './fx.ts';
 import { clientNode } from './node.ts';
+import { createDevicePage } from './page.ts';
 import { type ClientPort, startClientPort } from './server.ts';
 import { type Client, openStore, type RecordStore, type StoreOptions } from './store.ts';
 
@@ -23,6 +25,29 @@ export const CLIENT_ADVERT_SERVICE = '_fractonica-hub._tcp';
 /** The client port a hub run as `run` asks for: the one given, else 7424. */
 export function clientPortOf(run: Pick<HubRunOptions, 'clientPort'> | undefined): number {
   return run?.clientPort ?? CLIENT_PORT;
+}
+/** The https port beside it: the next one (7425); any free one for a hub that takes any free client port. */
+export function clientTlsPortOf(run: Pick<HubRunOptions, 'clientPort' | 'clientTlsPort'> | undefined): number {
+  const port = clientPortOf(run);
+  return run?.clientTlsPort ?? (port === 0 ? 0 : port + 1);
+}
+
+/** How often the certificate is looked at: whether its time is over. */
+const CERT_CHECK_MS = 3_600_000;
+/** hub_status says so this long before it is. */
+const CERT_SOON_MS = 30 * 86_400_000;
+
+/** The client port over https (design web-device-w1 §2), in hub_status and record_status. */
+export interface HttpsStatus {
+  /** The bound port; null while there is none (the reason in `error`). */
+  port: number | null;
+  /** By name: the address a page is opened at; null while the port is not listening. */
+  url: string | null;
+  error?: string;
+  /** The names and addresses its certificate is good for, when that ends, and the root's SHA-256. */
+  names?: string[];
+  until?: string;
+  fingerprint?: string;
 }
 
 /** hub_status `records`, and the head of record_status. */
@@ -37,6 +62,7 @@ export interface RecordsStatus {
   listen_error?: string;
   /** The base URL a client is given (pairing links carry it); null while the port is not listening. */
   url: string | null;
+  https: HttpsStatus;
   advert: AdvertStatus;
   /** The store's own identity (`h_…`), kept through an import of the journal hub's data. */
   store_id?: string;
@@ -61,6 +87,10 @@ export interface Records extends HubPart {
   status(): RecordsStatus;
   /** The base URL clients reach this hub's client port at, or null while it is not listening. */
   url(): string | null;
+  /** The same by this machine's name, which stays when its address changes; null while the port is not listening. */
+  nameUrl(): string | null;
+  /** The https side: its state; `renew` makes another certificate first (every device that installed this one installs that). */
+  https(renew?: boolean): HttpsStatus;
   /** The client a device is (an app, design unify-u1-stage3 D5), or null; null too while the store is not open. */
   clientOf(deviceId: string): Client | null;
 }
@@ -89,6 +119,9 @@ export function createRecords(hub: () => HubContext, run: HubRunOptions, opts: R
   let blobs: BlobFiles | null = null;
   let port: ClientPort | null = null;
   let fleet: Fleet | null = null;
+  let cert: HubCert | null = null;
+  let certError: string | null = null;
+  let certTimer: NodeJS.Timeout | null = null;
   const nodePort = (): number => opts.nodePort?.() ?? run.nodePort;
   let advert: (Advert & { readonly launches: number }) | null = null;
 
@@ -99,6 +132,40 @@ export function createRecords(hub: () => HubContext, run: HubRunOptions, opts: R
     const at = advertised(run);
     return `http://${at.addr ?? at.host}:${port.port}`;
   };
+
+  const nameUrl = (): string | null => (port ? `http://${advertised(run).host}:${port.port}` : null);
+
+  /** The certificate for the name this hub has now. False: there is none, and `certError` says why. */
+  function certify(renew = false): boolean {
+    try {
+      const at = advertised(run);
+      const next = hubCert(paths.https(), { ...at, label: hubIdentity(hub().db).name, renew });
+      const same = next.fingerprint === cert?.fingerprint;
+      cert = next;
+      certError = null;
+      if (!same) {
+        port?.useCert(next);
+      }
+      return true;
+    } catch (e) {
+      certError = (e as Error).message;
+      return false;
+    }
+  }
+
+  function https(renew = false): HttpsStatus {
+    if (renew && !certify(true)) {
+      throw new FrError('ENV_MISSING', `no certificate could be made: ${certError}`);
+    }
+    const on = port?.tlsPort ?? null;
+    const why = on === null ? (certError ?? port?.tlsError ?? listenError ?? null) : null;
+    return {
+      port: on,
+      url: on === null ? null : `https://${advertised(run).host}:${on}`,
+      ...(why ? { error: why } : {}),
+      ...(cert ? { names: cert.names, until: new Date(cert.until).toISOString(), fingerprint: cert.fingerprint } : {}),
+    };
+  }
 
   /** What `GET /v1` says about the device network (spec 13 §13.1): no secret, the same facts a node's HELLO carries. */
   const network = (): Record<string, unknown> => {
@@ -122,6 +189,8 @@ export function createRecords(hub: () => HubContext, run: HubRunOptions, opts: R
         publicUrl: () => url() ?? `http://localhost:${clientPortOf(run)}`,
         hub: () => ({ name: hubIdentity(hub().db).name, version: HUB_VERSION }),
         network,
+        // What a page needs to go on over https: the port, what the certificate is good for, and what to compare it by.
+        https: () => (port && port.tlsPort !== null && cert ? { port: port.tlsPort, names: cert.names, fingerprint: cert.fingerprint } : null),
         device: (id) => clientNode(hub(), id),
         ...opts.store,
       });
@@ -135,11 +204,19 @@ export function createRecords(hub: () => HubContext, run: HubRunOptions, opts: R
     }
     // Without the port too: a client revoked on this machine is no device from then on.
     fleet = createFleet(hub, store, run, nodePort);
+    if (!certify()) {
+      log('client_https_failed', { message: certError });
+    }
     try {
       port = await startClientPort(store, blobs, {
         host: run.nodeHost,
         port: clientPortOf(run),
         fleet,
+        page: createDevicePage(hub().hubSourceDir, {
+          root: () => cert?.root ?? null,
+          secure: () => (port && port.tlsPort !== null && cert ? cert.names.map((n) => `${n}:${port!.tlsPort}`) : []),
+        }),
+        ...(cert ? { tls: { port: clientTlsPortOf(run), key: cert.key, cert: cert.cert } } : {}),
         onError: (e) => log('client_port_error', { message: (e as Error)?.message ?? String(e) }),
       });
     } catch (e) {
@@ -148,6 +225,12 @@ export function createRecords(hub: () => HubContext, run: HubRunOptions, opts: R
       log('client_port_failed', { message: listenError });
       return;
     }
+    if (port.tlsError) {
+      log('client_https_failed', { message: port.tlsError });
+    }
+    // Its time is over one day, on a hub that has run since.
+    certTimer = setInterval(() => certify(), CERT_CHECK_MS);
+    certTimer.unref();
     const id = hubIdentity(hub().db);
     advert = createAdvert(hub, run, {
       ...opts.advert,
@@ -162,6 +245,9 @@ export function createRecords(hub: () => HubContext, run: HubRunOptions, opts: R
   }
 
   async function stop(): Promise<void> {
+    if (certTimer) {
+      clearInterval(certTimer);
+    }
     advert?.stop();
     advert = null;
     const p = port;
@@ -198,6 +284,7 @@ export function createRecords(hub: () => HubContext, run: HubRunOptions, opts: R
       port: port?.port ?? null,
       ...(listenError ? { listen_error: listenError } : {}),
       url: url(),
+      https: https(),
       advert: advert?.status() ?? { state: 'off' },
     };
     if (store) {
@@ -217,10 +304,16 @@ export function createRecords(hub: () => HubContext, run: HubRunOptions, opts: R
     },
     status,
     url,
+    nameUrl,
+    https,
     clientOf: (id) => store?.clientOfNode(id) ?? null,
     warnings: () => [
       ...(state === 'failed' ? [`the record store could not be opened (${error}): records, clients and the client port are unavailable`] : []),
       ...(listenError ? [`the client port ${clientPortOf(run)} could not be bound (${listenError}): no app or worker can reach this hub's records`] : []),
+      ...(port && port.tlsPort === null ? [`the client port has no https (${certError ?? port.tlsError ?? 'no certificate'}): no browser can lend this hub its camera or microphone`] : []),
+      ...(cert && cert.until - Date.now() < CERT_SOON_MS
+        ? [`the certificate of the client port's https ends ${new Date(cert.until).toISOString().slice(0, 10)}: the hub then makes a new one, and every device that installed this one installs that`]
+        : []),
       ...(advert?.warnings?.() ?? []),
     ],
   };

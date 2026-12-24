@@ -15,6 +15,7 @@ import { type ReactNode, useState } from 'react';
 import type { CatalogCapability, CatalogCommand, CatalogProperty } from '@fractonica/protocol/gen';
 
 import { useAct, useLive } from '../../../hooks.ts';
+import { heldBack } from '../../../state/access.ts';
 import { enumWords, memberValueText, memberWords } from '../../../state/cap-words.ts';
 import { argValue, controlFor, type ControlSpec, coveredCommands, initialValue, linkArgs, numericOf, type PropertyLink, propertyLink } from '../../../state/device-controls.ts';
 import { lastInstanceEvent } from '../../../state/device-link.ts';
@@ -58,8 +59,8 @@ export function MemberValue({ cap, member, value }: { cap: string; member: { nam
   );
 }
 
-/** A phone's battery tells its share and no volts: its 0 mV is no reading (03 §3.10). */
-const notMeasured = (cap: CatalogCapability, prop: CatalogProperty, value: unknown): boolean => value === 0 && cap.name === 'fr.battery' && prop.name === 'mv';
+/** A phone's battery tells its share and no volts, and its vibration has no supply to measure: 0 mV is no reading (03 §3.10). */
+const notMeasured = (cap: CatalogCapability, prop: CatalogProperty, value: unknown): boolean => value === 0 && ((cap.name === 'fr.battery' && prop.name === 'mv') || (cap.name === 'fr.haptic' && prop.name === 'supply_mv'));
 
 /** A property's value when nothing sets it: by its type, in words. */
 export function PropertyValue({ cap, prop, value }: { cap: CatalogCapability; prop: CatalogProperty; value: unknown }) {
@@ -240,7 +241,7 @@ export function actionCommands(cap: CatalogCapability, commands: readonly Catalo
 /** The generic Lens with an optional block under the readings (fr.display's panel picture) and commands to leave out. */
 export function GenericBody({ detail, inst, cap, members, mirror, extra, skip = [] }: CapPanelProps & { extra?: ReactNode; skip?: readonly string[] }) {
   const deviceId = detail.device_id;
-  const away = isAway(detail.presence);
+  const away = isAway(detail.presence) || heldBack(mirror.access) !== null;
   const links = members.properties.map((p) => propertyLink(cap, members.commands, p));
   const { plain, forms, hubRun } = actionCommands(
     cap,

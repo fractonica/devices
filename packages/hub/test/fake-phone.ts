@@ -1,6 +1,7 @@
 // A phone as the hub sees one (design phone-p1, stage A): a FakeNode with two cameras and a microphone that stream over
 // HTTP as fr.camera 1.1 and fr.audio_in 1.2 do, switches the person holds (`access`), a STOP on the phone, an app that
-// is left (goodbye, sleep) and opened again, and a network that goes away.
+// is left (goodbye, sleep) and opened again, and a network that goes away. With `sensors`, what else a phone has
+// (fake-sensors.ts): motion, compass, air, near, light, place, and a button.
 
 import type { AddressInfo } from 'node:net';
 import { connect as tcpConnect, type Socket } from 'node:net';
@@ -13,6 +14,7 @@ import type { HubContext, HubRunOptions, StaticSite, WsServer } from '../src/con
 import { buildServer } from '../src/http.ts';
 import { block, chunk, LAST_CHUNK, sine } from './audio-util.ts';
 import { type FakeNode, type OtaRig, otaRig, STATUS } from './fake-node.ts';
+import { FakeSensors, SENSOR_CAPS } from './fake-sensors.ts';
 
 export const TOKEN = 'test-token-0123456789abcdef0123456789';
 const RUN: HubRunOptions = { apiHost: '127.0.0.1', apiPort: 0, nodeHost: '127.0.0.1', nodePort: 0, nodeHttpPort: 0, noAdvert: true, serial: false };
@@ -63,10 +65,13 @@ export interface FakePhoneOptions {
   sound?: (n: number, hz: number, from: number) => Int16Array;
   /** A picture, or a block of sound, each so many ms (25). */
   everyMs?: number;
+  /** It has sensors and a button too (`FakePhone.sensors`). */
+  sensors?: boolean;
 }
 
 export class FakePhone {
   readonly node: FakeNode;
+  readonly sensors: FakeSensors | null;
   readonly #o: FakePhoneOptions;
   /** Each stream_start's args, by instrument. */
   readonly starts: { on: Instrument; args: Record<string, any> }[] = [];
@@ -81,7 +86,8 @@ export class FakePhone {
   constructor(node: FakeNode, o: FakePhoneOptions) {
     this.node = node;
     this.#o = o;
-    node.describeAs([{ port: 1, cap_id: findCap('fr.battery')!.id, name: 'battery' }, ...CAPS]);
+    node.describeAs([{ port: 1, cap_id: findCap('fr.battery')!.id, name: 'battery' }, ...CAPS, ...(o.sensors ? SENSOR_CAPS : [])]);
+    this.sensors = o.sensors ? new FakeSensors(node, { httpPort: o.httpPort }) : null;
     for (const on of Object.keys(PORTS) as Instrument[]) {
       node.handlers.set(`${PORTS[on]}/${idOf(CAP[on], 'commands', 'stream_start')}`, (args) => {
         const a = dec<Record<string, any>>(CAP[on], 'stream_start', args);
@@ -172,6 +178,7 @@ export class FakePhone {
   }
 
   #cut(): void {
+    this.sensors?.cut();
     for (const [on, run] of [...this.#runs]) {
       this.#runs.delete(on);
       clearInterval(run.timer);
@@ -195,6 +202,7 @@ export class FakePhone {
     if (this.#o.events) {
       await this.node.connected(this.#o.events);
     }
+    this.sensors?.tell();
   }
   close(): void {
     this.#cut();
@@ -211,7 +219,7 @@ export interface PhoneHub {
 }
 
 /** A hub with the phone in its registry; `connect` false: the phone is not there yet, and this hub never heard of its instruments. */
-export async function phoneHub(cleanups: (() => unknown)[], o: { connect?: boolean } = {}): Promise<PhoneHub> {
+export async function phoneHub(cleanups: (() => unknown)[], o: { connect?: boolean; sensors?: boolean } = {}): Promise<PhoneHub> {
   const r = await otaRig();
   cleanups.push(() => r.close());
   r.registry.add({ device_id: PHONE.mac, addr: PHONE.addr, alias: PHONE.alias, provisioned: true, net: 0 });
@@ -223,10 +231,11 @@ export async function phoneHub(cleanups: (() => unknown)[], o: { connect?: boole
   const http = buildServer(hub, 0);
   cleanups.push(() => http.close());
   await http.listen({ host: '127.0.0.1', port: 0 });
-  const phone = new FakePhone(r.node({ ...PHONE, epoch: 1 }), { httpPort: r.httpPort, events: r.events });
+  const phone = new FakePhone(r.node({ ...PHONE, epoch: 1 }), { httpPort: r.httpPort, events: r.events, ...(o.sensors ? { sensors: true } : {}) });
   cleanups.push(() => phone.close());
   if (o.connect !== false) {
     await phone.node.connected(r.events);
+    phone.sensors?.tell();
   }
   // Once the clients have left (their cleanups run first): what still runs ends while the database is there.
   cleanups.push(async () => {

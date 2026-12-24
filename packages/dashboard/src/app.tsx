@@ -3,6 +3,7 @@
 // under pages/:
 //
 //   /                      pages/hub.tsx        HubPage
+//   /feed                  pages/feed.tsx       FeedPage          (one timeline: the journal and what the boards were asked for)
 //   /devices               pages/devices.tsx    DevicesPage
 //   /devices/$id           pages/device.tsx     DevicePage        (an alias or a device id: its instruments; ?log=1 → activity)
 //   /devices/$id/wiring    pages/device/page-wiring.tsx   DeviceWiringPage   (which GPIO each instrument uses)
@@ -37,6 +38,7 @@ const DeviceFactsPage = lazyRouteComponent(() => import('./pages/device/page-fac
 const DeviceLensPage = lazyRouteComponent(() => import('./pages/device/page-lens.tsx'), 'DeviceLensPage');
 const DeviceWiringPage = lazyRouteComponent(() => import('./pages/device/page-wiring.tsx'), 'DeviceWiringPage');
 const DevicesPage = lazyRouteComponent(() => import('./pages/devices.tsx'), 'DevicesPage');
+const FeedPage = lazyRouteComponent(() => import('./pages/feed.tsx'), 'FeedPage');
 const LivePage = lazyRouteComponent(() => import('./pages/live.tsx'), 'LivePage');
 const ProvisionPage = lazyRouteComponent(() => import('./pages/provision.tsx'), 'ProvisionPage');
 const SettingsPage = lazyRouteComponent(() => import('./pages/settings.tsx'), 'SettingsPage');
@@ -60,6 +62,7 @@ const moved = (path: string, to: string, params?: (p: Record<string, string>) =>
 
 const inShell = shell.addChildren([
   createRoute({ getParentRoute: parent, path: '/', component: HubPage }),
+  createRoute({ getParentRoute: parent, path: '/feed', component: FeedPage }),
   createRoute({ getParentRoute: parent, path: '/devices', component: DevicesPage }),
   createRoute({
     getParentRoute: parent,

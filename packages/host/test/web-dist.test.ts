@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { hubChecks } from '../src/doctor.ts';
 import { readBoards, readProfiles } from '../src/inventory.ts';
-import { buildDist, bundledPackages, distStatus, SOURCE_HASH_FILE, sourceHash, webChecks, webPackages } from '../src/web.ts';
+import { buildDist, bundledPackages, distStatus, SOURCE_HASH_FILE, sourceHash, webCheckId, webChecks, webPackages } from '../src/web.ts';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -61,6 +61,10 @@ describe('web packages and their source hash', () => {
       ['dashboard', 'dashboard'],
       ['demo', 'app'],
     ]);
+    // the page that makes a browser a device (design web-device-w1), when the checkout has it
+    put(join(src, 'packages/device-page/package.json'), JSON.stringify({ name: '@fractonica/device-page' }));
+    const page = webPackages(src)[1]!;
+    expect([page.name, page.kind, webCheckId(page), webPackages(src).map(webCheckId)]).toEqual(['device_page', 'device', 'device_page', ['dashboard', 'device_page', 'web_demo']]);
     expect(bundledPackages(src, join(src, 'packages/dashboard'))).toEqual([join(src, 'packages/dashboard'), join(src, 'packages/protocol')]);
     expect(bundledPackages(src, join(src, 'web/demo'))).toEqual([join(src, 'web/demo'), join(src, 'packages/sdk')]);
   });

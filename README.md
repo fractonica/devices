@@ -20,6 +20,9 @@ clock firmware that is to become one of them.
 - **Apps on the network** use the same client port and token to see and drive the boards, and an app can itself be a
   device of the fleet ([spec 13 §13.9–13.10](docs/spec/13-clients.md)): `Package.swift` is the node runtime for iOS
   and macOS programs ([`firmware/components/fr_embed`](firmware/components/fr_embed/README.md)).
+- **A browser as a device** ([spec 13 §13.11](docs/spec/13-clients.md)): open a page of the hub on any tablet, phone or
+  laptop and it is a screen, a button and a speaker of the fleet. `fr screen` puts anything on it. It is made with
+  `@fractonica/node` (`packages/node`), a device in TypeScript.
 - **Fractonica time** (`packages/time`): the temporal core's WebAssembly build, vendored from the web repository and
   locked, behind `fr time` (no hub needed), the hub's `time_*` operations and its `time.threshold` events.
 - **The clock** (`clock/`): the Fractonica clock firmware with its host simulator, a standalone ESP-IDF 5.5
@@ -33,7 +36,7 @@ clock firmware that is to become one of them.
 
 ```
 firmware/    ESP-IDF 6.1: apps (node, gateway, hwprobe), components fr_*, profiles, partitions, host C++ tests
-hardware/    boards, drivers, parts, wiring guides; bench/bench.example.yaml (an example HIL bench)
+hardware/    boards, drivers, parts, wiring guides, enclosures (printed cases); bench/bench.example.yaml (an example HIL bench)
 schema/      protocol, registry and capabilities (the source of truth), golden vectors (generated)
 packages/    TypeScript: protocol, codegen, sdk, host, hub, cli, dashboard (with the Bench page: wiring guides,
              parts), time (the temporal core's wasm build)
@@ -101,7 +104,8 @@ Checked at the merge, on the owner's Mac (a record of that day: `web/bench` has 
   read, write and drive. A paired app may command the boards unless its code was made with fewer scopes. Nobody may
   flash, build, or read or write a path of the hub's disk through it. It is plain HTTP: tokens, records and files are
   not encrypted, and anyone who can read the network's traffic can take them
-  ([spec 13 §13.7](docs/spec/13-clients.md)).
+  ([spec 13 §13.7](docs/spec/13-clients.md)). The same port over `https` (7425, with a certificate the hub makes itself) is
+  there for a browser that lends its camera or microphone; it signs clients in the same way.
 - OTA checks an image's integrity (SHA-256), not its authenticity: there is no signature.
 - Wi-Fi credentials are stored on each board unencrypted, in NVS (the `fr_ident` partition); on the Mac in
   `~/.fractonica/secrets.json` (mode 0600).

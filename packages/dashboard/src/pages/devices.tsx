@@ -5,7 +5,8 @@
 //
 // device_list is the page's only query (design m2-c2 D16): each row carries its link (`live`), so 30 devices cost
 // one device_list, not 30 device_gets; live events invalidate it (runtime.ts), and it is refetched every 10 s for
-// presence changes a quiet device makes.
+// presence changes a quiet device makes. PAIR opens a panel above the fleet with a one-time code for an app
+// (devices/pair.tsx).
 
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -19,6 +20,7 @@ import { eventWords, presenceWord } from '../state/words.ts';
 import { byPresenceThenAlias, filterDevices, fleetCountOf, hardwareLine, liveOf, shortId } from '../state/device-link.ts';
 import { Bead, Caps, EmptyState, engrave, ErrorLine, FTime, Page, Pending, presenceBead, Section, TextField } from '../ui/index.ts';
 import { IdentifyButton, Signal, useFlash } from './device/bits.tsx';
+import { PairButton, PairPanel } from './devices/pair.tsx';
 import './devices.css';
 
 /** A filter field appears from this many devices. */
@@ -99,6 +101,8 @@ function ProvisionLink() {
 export function DevicesPage() {
   const q = useOp('device_list', {}, { refetchInterval: 10_000 });
   const [query, setQuery] = useState('');
+  const [pairing, setPairing] = useState(false);
+  const pair = <PairButton open={pairing} onToggle={() => setPairing((x) => !x)} />;
   const all = (q.data?.devices ?? []).slice().sort(byPresenceThenAlias);
   const shown = filterDevices(all, query);
   const unreachable = q.error instanceof OpError && q.error.code === 'HUB_UNREACHABLE';
@@ -106,8 +110,14 @@ export function DevicesPage() {
     <Page
       title="Devices"
       sub={q.data ? (all.length ? fleetCountOf(all, query ? shown.length : undefined) : 'none yet') : q.error ? (unreachable ? 'the hub does not answer' : 'the list could not be read') : 'reading'}
-      actions={q.data && !all.length ? undefined : <ProvisionLink />}
+      actions={
+        <>
+          {pair}
+          {q.data && !all.length ? null : <ProvisionLink />}
+        </>
+      }
     >
+      {pairing ? <PairPanel onClose={() => setPairing(false)} /> : null}
       {q.error && !(unreachable && q.data) ? (
         <ErrorLine error={q.error} what={unreachable ? undefined : 'The device list'} fix={{ label: 'Try again', onClick: () => void q.refetch(), busy: q.isFetching }} />
       ) : null}
@@ -118,7 +128,7 @@ export function DevicesPage() {
           action={<ProvisionLink />}
         >
           Plug a board in with a USB cable and provision it: it joins your network, says hello to this hub, and shows up
-          here.
+          here. For a phone with the Fractonica app, press Pair.
         </EmptyState>
       ) : null}
       {all.length ? (

@@ -1,6 +1,7 @@
-// A camera and a microphone that belong to the program around the node (design phone-p1 D3): the program is asked to
-// start and stop them and hands over its pictures and samples from threads of its own; CameraService and AudioInService
-// see the drivers they know. Both outlive a boot of the node (fr.node.reboot), as the hardware of a board does.
+// The cameras, microphones, buttons, sensors, lamps, vibrations and the screen that belong to the program around the node
+// (design phone-p1 D3, screen-s1 D2): the program is asked to start and stop them and hands over its pictures, samples and
+// presses from threads of its own; the services see the drivers they know. All outlive a boot of the node
+// (fr.node.reboot), as the hardware of a board does.
 #pragma once
 
 #include <algorithm>
@@ -12,11 +13,18 @@
 #include <functional>
 #include <mutex>
 #include <span>
+#include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "fr/audio/engine.hpp"
 #include "fr/hal/audio.hpp"
+#include "fr/hal/button.hpp"
 #include "fr/hal/camera.hpp"
+#include "fr/hal/light.hpp"
+#include "fr/hal/power_cell.hpp"
+#include "fr/hal/sensor.hpp"
 #include "fr_node.h"
 
 namespace fr::embed {
@@ -268,6 +276,308 @@ private:
     size_t lost_ = 0;
     std::atomic<uint32_t> rate_{0};
     std::chrono::steady_clock::time_point last_{};  // fr_audio's
+};
+
+/** A button the program presses: its presses wait, each with its time, until the node's thread takes them. */
+class HostButton final : public hal::ButtonSource
+{
+public:
+    Switches switches;
+
+    /** The program's threads. */
+    void set(bool pressed)
+    {
+        const std::lock_guard g(mu_);
+        const bool last = waiting_.empty() ? pressed_.load() : waiting_.back().first;
+        if (clock_ != nullptr && pressed != last && waiting_.size() < kWaiting) {
+            waiting_.emplace_back(pressed, clock_->now());
+        }
+    }
+
+    Status init(Core &core, hal::ButtonSink &sink) override
+    {
+        const std::lock_guard g(mu_);
+        clock_ = &core;
+        sink_ = &sink;
+        pressed_ = false;
+        waiting_.clear();
+        return {};
+    }
+    bool level_pressed() const override { return pressed_; }
+    hal::Selftest selftest() override { return {true, "button: the program's own"}; }
+
+    /** What was pressed since the last turn. The node's thread. */
+    void turn()
+    {
+        for (;;) {
+            std::pair<bool, TimeUs> edge;
+            {
+                const std::lock_guard g(mu_);
+                if (waiting_.empty() || sink_ == nullptr) {
+                    return;
+                }
+                edge = waiting_.front();
+                waiting_.pop_front();
+                pressed_ = edge.first;
+            }
+            sink_->on_button_edge(edge.first, edge.second, 1);
+        }
+    }
+    void boot_over()
+    {
+        const std::lock_guard g(mu_);
+        clock_ = nullptr;
+        sink_ = nullptr;
+        waiting_.clear();
+    }
+
+private:
+    static constexpr size_t kWaiting = 32;
+    std::mutex mu_;
+    Core *clock_ = nullptr;
+    hal::ButtonSink *sink_ = nullptr;
+    std::deque<std::pair<bool, TimeUs>> waiting_;
+    std::atomic<bool> pressed_{false};
+};
+
+/** A sensor that is handed its samples. */
+class HostSensor final : public hal::SensorSource
+{
+public:
+    /** The program is asked to measure this often, or (0) to rest. The node's thread. */
+    std::function<void(const fr_node_sensor_wish &)> on_wish;
+    Switches switches;
+
+    HostSensor(std::vector<std::pair<std::string, hal::Quantity>> channels, uint16_t max_hz) : names_(std::move(channels)), max_hz_(max_hz)
+    {
+        for (const auto &[name, quantity] : names_) {
+            channels_.push_back({name.c_str(), quantity});
+        }
+    }
+
+    /** The program's threads, one at a time. False when nothing is measured now, or `count` is not the channels'. */
+    bool give(const int32_t *values, size_t count, uint32_t age_us)
+    {
+        const std::lock_guard g(mu_);
+        if (values == nullptr || count != channels_.size() || sink_ == nullptr || !running_) {
+            return false;
+        }
+        sink_->on_sample(clock_->now() - static_cast<TimeUs>(age_us), {values, count});
+        return true;
+    }
+
+    Status init(Core &core, hal::SensorSink &sink) override
+    {
+        const std::lock_guard g(mu_);
+        clock_ = &core;
+        sink_ = &sink;
+        return {};
+    }
+    std::span<const hal::SensorChannel> channels() const override { return channels_; }
+    uint16_t max_hz() const override { return max_hz_; }
+    Status run(uint16_t rate_hz, bool streaming) override
+    {
+        {
+            const std::lock_guard g(mu_);
+            if (said_.rate_hz == rate_hz && said_.streaming == streaming) {
+                return {};
+            }
+            said_ = {.streaming = streaming, .rate_hz = rate_hz};
+            running_ = rate_hz > 0;
+        }
+        if (on_wish) {
+            on_wish(said_);
+        }
+        return {};
+    }
+    hal::Access access() const override { return switches.access.load(std::memory_order_acquire); }
+    hal::Selftest selftest() override { return {true, "sensor: the program's own"}; }
+
+    /** The node's boot is over: a program that still measures is told to rest. */
+    void boot_over()
+    {
+        {
+            const std::lock_guard g(mu_);
+            sink_ = nullptr;
+            clock_ = nullptr;
+        }
+        static_cast<void>(run(0, false));
+    }
+
+private:
+    std::mutex mu_;
+    Core *clock_ = nullptr;
+    hal::SensorSink *sink_ = nullptr;
+    const std::vector<std::pair<std::string, hal::Quantity>> names_;
+    std::vector<hal::SensorChannel> channels_;
+    const uint16_t max_hz_;
+    bool running_ = false;
+    fr_node_sensor_wish said_{};  // the node's thread, and under mu_
+};
+
+/** A lamp the program lights. All of it on the node's thread but the switches. */
+class HostLamp final : public hal::LightOutput
+{
+public:
+    /** The program is asked to shine this brightly, 1 to 255, or (0) not at all. */
+    std::function<void(uint8_t brightness)> on_shine;
+    Switches switches;
+
+    Status init(Core &) override { return {}; }
+    hal::LightFeatures features() const override { return {.rgb = false, .dimmable = true}; }
+    Status write(const hal::LightLevel &l) override
+    {
+        const uint8_t now = l.on ? l.brightness : 0;
+        if (now != said_) {
+            said_ = now;
+            if (on_shine) {
+                on_shine(now);
+            }
+        }
+        return {};
+    }
+    bool lent() const override { return true; }
+    hal::Access access() const override { return switches.access.load(std::memory_order_acquire); }
+    hal::Selftest selftest() override { return {true, "lamp: the program's own"}; }
+
+    /** The node's boot is over: a lamp that shines is put out. */
+    void boot_over() { static_cast<void>(write({.on = false})); }
+
+private:
+    uint8_t said_ = 0;
+};
+
+/** A vibration the program makes. All of it on the node's thread but the switches. */
+class HostVibration final : public hal::HapticOutput
+{
+public:
+    /** The program is asked to vibrate this strongly, 1 to 100, for so long as it is known now, or (0) to be still. */
+    std::function<void(uint8_t level, uint32_t ms)> on_vibrate;
+    Switches switches;
+
+    Status init(Core &) override { return {}; }
+    bool pwm() const override { return true; }
+    Status write(uint16_t duty_permille) override
+    {
+        const uint8_t now = static_cast<uint8_t>(duty_permille / 10);
+        if (now != said_) {
+            said_ = now;
+            say(now > 0 ? ms_ : 0);
+        }
+        return {};
+    }
+    void lasts(uint32_t ms) override
+    {
+        ms_ = ms;
+        if (said_ > 0) {
+            say(ms);  // on from one step into the next, or a tap whose length was changed
+        }
+    }
+    bool lent() const override { return true; }
+    hal::Access access() const override { return switches.access.load(std::memory_order_acquire); }
+    hal::Selftest selftest() override { return {true, "vibration: the program's own"}; }
+
+    /** The node's boot is over: a vibration that runs is ended. */
+    void boot_over() { static_cast<void>(write(0)); }
+
+private:
+    void say(uint32_t ms)
+    {
+        if (on_vibrate) {
+            on_vibrate(said_, ms);
+        }
+    }
+    uint8_t said_ = 0;
+    uint32_t ms_ = 0;
+};
+
+/**
+ * A screen of the program's (design screen-s1): it draws, or has the hub's page draw, and says from its threads how a
+ * `show` went and what is there now. ScreenService (screen_service.hpp) is what the hub sees of it.
+ */
+class HostScreen
+{
+public:
+    static constexpr size_t kWordsMax = 96;    // bytes: fr.display's `shown`
+    static constexpr size_t kAnswersMax = 16;  // a program that answers more often than it is asked loses its oldest ones
+
+    struct Showing {
+        fr_node_show_what what = FR_NODE_SHOW_CLOCK;
+        std::string words;
+        bool operator==(const Showing &) const = default;
+    };
+    struct Answer {
+        uint32_t ref;
+        fr_node_showed_how how;
+    };
+
+    HostScreen(uint16_t width, uint16_t height) : width(width), height(height) {}
+
+    /** The program is asked to put this up, and to be this bright. The node's thread. Empty: it cannot. */
+    std::function<void(const fr_node_show &)> on_show;
+    std::function<void(uint8_t level)> on_brightness;
+    Switches switches;
+    const uint16_t width;
+    const uint16_t height;
+    /** 1 to 255, as the hub asked last; 255 before that. The node's thread. It outlives a boot, as what is shown does. */
+    uint8_t brightness = 255;
+
+    /** Any thread: what is there now. False for something no screen shows. */
+    bool set(fr_node_show_what what, const char *words)
+    {
+        if (static_cast<unsigned>(what) > FR_NODE_SHOW_WIDGET || static_cast<unsigned>(what) == FR_NODE_SHOW_PAGE + 1) {
+            return false;
+        }
+        Showing now{what, begin_of(words != nullptr ? words : "")};
+        const std::lock_guard g(mu_);
+        if (now == showing_) {
+            return false;
+        }
+        showing_ = std::move(now);
+        return true;
+    }
+    Showing showing() const
+    {
+        const std::lock_guard g(mu_);
+        return showing_;
+    }
+    /** Any thread: how the show with this `ref` went. False when nobody asked. */
+    bool answer(uint32_t ref, fr_node_showed_how how)
+    {
+        if (ref == 0 || static_cast<unsigned>(how) > FR_NODE_SHOWED_INVALID) {
+            return false;
+        }
+        const std::lock_guard g(mu_);
+        if (answers_.size() == kAnswersMax) {
+            answers_.pop_front();
+        }
+        answers_.push_back({ref, how});
+        return true;
+    }
+    /** The answers since the last look, the oldest first. */
+    std::deque<Answer> take_answers()
+    {
+        const std::lock_guard g(mu_);
+        return std::exchange(answers_, {});
+    }
+
+    /** The node's boot is over: whoever waited for an answer is gone. What is on the screen stays: the page draws it. */
+    void boot_over() { static_cast<void>(take_answers()); }
+
+private:
+    /** What of it fits, no character cut in two. */
+    static std::string begin_of(std::string_view words)
+    {
+        size_t n = std::min(words.size(), kWordsMax);
+        while (n > 0 && n < words.size() && (static_cast<uint8_t>(words[n]) & 0xC0) == 0x80) {
+            --n;
+        }
+        return std::string(words.substr(0, n));
+    }
+
+    mutable std::mutex mu_;
+    Showing showing_;
+    std::deque<Answer> answers_;
 };
 
 }  // namespace fr::embed

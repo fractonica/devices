@@ -6,7 +6,7 @@
 import type { CallOptions, CapMeta, CmdResult, Sent } from '../types.ts';
 
 /** FNV-1a 32 of the canonical catalog JSON (the hub's CATALOG_HASH): what an app's hello says it was built against. */
-export const CATALOG_HASH = 0x2a739e69;
+export const CATALOG_HASH = 0xf8e2c948;
 
 // ---- fr.button ----
 
@@ -55,6 +55,8 @@ export interface ButtonProps {
 }
 
 // ---- fr.led ----
+
+export type LedAccess = 'open' | 'off' | 'taken';
 
 export type LedColorMode = 'mono' | 'rgb';
 
@@ -109,6 +111,8 @@ export interface LedState {
   brightness?: number;
   /** (trait color = rgb) */
   color?: number;
+  /** whether it may be used now (1.1): open; off, switched off on the device by the person who holds it; taken, the device uses it itself (trait lent) */
+  access?: LedAccess | number;
 }
 
 /** fr.led property values by wire name: what a `<inst>.<prop>` event carries as `value`. */
@@ -116,6 +120,7 @@ export interface LedProps {
   on: boolean;
   brightness: number;
   color: number;
+  access: LedAccess | number;
 }
 
 // ---- fr.display ----
@@ -131,6 +136,12 @@ export type DisplayUiAlign = 'left' | 'center' | 'right';
 export type DisplayUiEventKind = 'clicked' | 'pressed' | 'released' | 'value_changed';
 
 export type DisplayRefreshMode = 'auto' | 'partial' | 'fast' | 'full';
+
+export type DisplayShow = 'clock' | 'text' | 'image' | 'video' | 'sound' | 'view' | 'page' | 'drawing' | 'widget';
+
+export type DisplayAccess = 'open' | 'off' | 'taken';
+
+export type DisplayShowHow = 'up' | 'unsupported' | 'busy' | 'failed' | 'not_found' | 'invalid_args';
 
 /** fr.display.clear arguments (all optional: the device applies the defaults). */
 export interface DisplayClearArgs {
@@ -233,6 +244,23 @@ export interface DisplayHoldArgs {
   ms?: number;
 }
 
+/** fr.display.show arguments (all optional: the device applies the defaults). */
+export interface DisplayShowArgs {
+  what?: DisplayShow;
+  /** the words, the address, or the name of what is shown (<= 1000 UTF-8 bytes) */
+  text?: string;
+  /** text: its colour (0xRRGGBB; default 16777215) */
+  color?: number;
+  /** text: one emoji above it; alone when there is no text (<= 40 UTF-8 bytes) */
+  emoji?: string;
+  /** how long, then the clock; 0: until the next (ms) */
+  forMs?: number;
+  /** the hub's number for a file, a view or a page it keeps for this screen, or a widget's; 0: none */
+  showId?: number;
+  /** lent screens (1.5): the event `showed` says under this number how it went; 0: nobody asks (default 0) */
+  ref?: number;
+}
+
 /** fr.display commands, as methods of an instance. */
 export interface DisplayClient {
   /** Drops every primitive and any layout, and fills the panel with `color`. Reliable: resolves on the RESULT ok, rejects with CommandError otherwise. */
@@ -253,6 +281,8 @@ export interface DisplayClient {
   refresh(args?: DisplayRefreshArgs, opts?: CallOptions): Promise<CmdResult<DisplayRefreshResult>>;
   /** E-paper: no automatic refresh for `ms` or until `refresh`; 0 releases. A client drawing many pieces holds, draws, then refreshes once; if it stops half-way the hold runs out. UNSUPPORTED where trait epaper is false. Reliable: resolves on the RESULT ok, rejects with CommandError otherwise. */
   hold(args?: DisplayHoldArgs, opts?: CallOptions): Promise<CmdResult>;
+  /** Puts something on a screen that is a page, instead of what is there (UNSUPPORTED where trait page is false). clock: the Fractonica clock, which is there when nothing else is; `text` is its face (1.5; empty: the usual one). text: `text`, large and centred, in `color`, under `emoji`. page: the address in `text`. image, video, sound, view and a page of your own: `show_id` names what the hub keeps for this screen (screen_show makes it), and `text` is its name. INVALID_ARGS for one of those without it. widget (1.5): `show_id` is the widget's number at the hub; it lies over what is there, stays until it is answered or taken away, and leaves it as it was; the same number again changes nothing; 0 takes the widget away. Reliable: resolves on the RESULT ok, rejects with CommandError otherwise. */
+  show(args?: DisplayShowArgs, opts?: CallOptions): Promise<CmdResult>;
 }
 
 /** fr.display.ui event fields (normal; with trait ui). A widget was touched (or an injected touch hit it); `value` is the slider's or switch's new value. */
@@ -281,10 +311,17 @@ export interface DisplayRefreshedFields {
   crc: number;
 }
 
+/** fr.display.showed event fields (normal; with trait lent). 1.5. How the `show` with this `ref` went: up, it is on the screen; else what the RESULT would have said, and what was there before is still there. */
+export interface DisplayShowedFields {
+  ref: number;
+  how: DisplayShowHow | number;
+}
+
 /** fr.display events by wire name: `pad.on('<inst>.<event>', e => ...)`. */
 export interface DisplayEvents {
   ui: DisplayUiFields;
   refreshed: DisplayRefreshedFields;
+  showed: DisplayShowedFields;
 }
 
 /** fr.display properties as the mirror holds them (`pad.<inst>.state`); a property a trait gates may be absent. */
@@ -297,6 +334,12 @@ export interface DisplayState {
   shownCrc?: number;
   /** how long the last refresh took (ms) (trait epaper) */
   refreshMs?: number;
+  /** what is on the screen now (trait page) */
+  showing?: DisplayShow | number;
+  /** the words for it: the text itself (its beginning), a file's name, `<device>/<instance>`, an address; for the clock its face, empty for the usual one (trait page) */
+  shown?: string;
+  /** whether it may be used now (1.5): open; off, switched off on the device by the person who holds it; taken, the person needs the screen for something else (trait lent) */
+  access?: DisplayAccess | number;
 }
 
 /** fr.display property values by wire name: what a `<inst>.<prop>` event carries as `value`. */
@@ -305,6 +348,9 @@ export interface DisplayProps {
   partials: number;
   shown_crc: number;
   refresh_ms: number;
+  showing: DisplayShow | number;
+  shown: string;
+  access: DisplayAccess | number;
 }
 
 // ---- fr.audio_out ----
@@ -1036,6 +1082,8 @@ export interface BatteryProps {
 
 // ---- fr.haptic ----
 
+export type HapticAccess = 'open' | 'off' | 'taken';
+
 export type HapticKind = 'erm' | 'solenoid';
 
 export type HapticCutReason = 'low_supply' | 'floor' | 'max_on';
@@ -1114,12 +1162,15 @@ export interface HapticState {
   active: boolean;
   /** the supply's voltage, reported while active and at its end (mV) */
   supplyMv: number;
+  /** whether it may be used now (1.2): open; off, switched off on the device by the person who holds it; taken, the device uses it itself (trait lent) */
+  access?: HapticAccess | number;
 }
 
 /** fr.haptic property values by wire name: what a `<inst>.<prop>` event carries as `value`. */
 export interface HapticProps {
   active: boolean;
   supply_mv: number;
+  access: HapticAccess | number;
 }
 
 // ---- fr.storage ----
@@ -1844,6 +1895,90 @@ export interface PixelsProps {
   origin: PixelsOrigin | number;
 }
 
+// ---- fr.sensor ----
+
+export type SensorQuantity = 'number' | 'acceleration' | 'turn_rate' | 'angle' | 'magnetic_field' | 'pressure' | 'length' | 'position' | 'speed' | 'illuminance' | 'near' | 'temperature' | 'humidity';
+
+export type SensorStreamEndReason = 'stopped' | 'done' | 'net_lost' | 'overflow' | 'error' | 'interrupted';
+
+export type SensorAccess = 'open' | 'off' | 'taken';
+
+/** fr.sensor.read RESULT fields. */
+export interface SensorReadResult {
+  /** (<= 16 items) */
+  values: number[];
+  /** (ms) */
+  ageMs: number;
+}
+
+/** fr.sensor.stream_start arguments (all optional: the device applies the defaults). */
+export interface SensorStreamStartArgs {
+  /** issued by the hub; the POST path names it */
+  streamId?: number;
+  /** 0: until stream_stop (s) */
+  seconds?: number;
+  /** absent: config rate_hz (Hz) */
+  rateHz?: number;
+}
+
+/** fr.sensor.stream_start RESULT fields. */
+export interface SensorStreamStartResult {
+  /** the rate asked of the sensor (Hz) */
+  rateHz: number;
+}
+
+/** fr.sensor.stream_stop arguments (all optional: the device applies the defaults). */
+export interface SensorStreamStopArgs {
+  streamId?: number;
+}
+
+/** fr.sensor commands, as methods of an instance. */
+export interface SensorClient {
+  /** The newest value of each channel and how old it is. An instance that measures nothing meanwhile starts for 15 s and answers BUSY until it has one: ask again (a phone's place takes some seconds). UNSUPPORTED while `access` is off, BUSY while it is taken. Reliable: resolves on the RESULT ok, rejects with CommandError otherwise. */
+  read(opts?: CallOptions): Promise<CmdResult<SensorReadResult>>;
+  /** Starts streaming samples to the hub over HTTP. Dispatch never blocks: OK once the fr_stream task has the stream, BUSY while another runs or `access` is taken, UNSUPPORTED while it is off. A rate above max_hz is max_hz. A connection that cannot be opened ends the stream with stream_ended net_lost (samples 0). Reliable: resolves on the RESULT ok, rejects with CommandError otherwise. */
+  streamStart(args?: SensorStreamStartArgs, opts?: CallOptions): Promise<CmdResult<SensorStreamStartResult>>;
+  /** Ends stream `stream_id` (stream_ended reason stopped); NOT_FOUND when it is not the running stream. Reliable: resolves on the RESULT ok, rejects with CommandError otherwise. */
+  streamStop(args?: SensorStreamStopArgs, opts?: CallOptions): Promise<CmdResult>;
+}
+
+/** fr.sensor.stream_ended event fields (normal). A stream ended: stopped (stream_stop, or the person who holds the device), done (`seconds` reached), net_lost (a send stalled 3 s or the connection dropped), error (the sensor failed), interrupted (the device took it for itself). */
+export interface SensorStreamEndedFields {
+  streamId: number;
+  reason: SensorStreamEndReason | number;
+  /** samples covered by the stream, dropped ones included */
+  samples: number;
+  /** samples lost to a full ring (a jump of a block's first_index) */
+  dropped: number;
+}
+
+/** fr.sensor events by wire name: `pad.on('<inst>.<event>', e => ...)`. */
+export interface SensorEvents {
+  stream_ended: SensorStreamEndedFields;
+}
+
+/** fr.sensor properties as the mirror holds them (`pad.<inst>.state`); a property a trait gates may be absent. */
+export interface SensorState {
+  /** the newest value of each channel, in its quantity's unit; empty before the first one, and always when the instance is quiet */
+  values: number[];
+  /** the channels' names in order, a space between them: `ax ay az` */
+  names: string;
+  /** what each channel measures, in the same order */
+  quantities: (SensorQuantity | number)[];
+  streaming: boolean;
+  /** whether it may be used now: open; off, switched off on the device by the person who holds it; taken, the device uses it itself. Always open on a board */
+  access: SensorAccess | number;
+}
+
+/** fr.sensor property values by wire name: what a `<inst>.<prop>` event carries as `value`. */
+export interface SensorProps {
+  values: number[];
+  names: string;
+  quantities: (SensorQuantity | number)[];
+  streaming: boolean;
+  access: SensorAccess | number;
+}
+
 // ---- fr.node ----
 
 /** fr.node.identify arguments (all optional: the device applies the defaults). */
@@ -2079,6 +2214,7 @@ export interface CapClients {
   'fr.buzzer': BuzzerClient;
   'fr.face': FaceClient;
   'fr.pixels': PixelsClient;
+  'fr.sensor': SensorClient;
   'fr.node': NodeClient;
   'fr.ota': OtaClient;
   'fr.diag': DiagClient;
@@ -2105,6 +2241,7 @@ export interface CapEvents {
   'fr.buzzer': BuzzerEvents;
   'fr.face': FaceEvents;
   'fr.pixels': PixelsEvents;
+  'fr.sensor': SensorEvents;
   'fr.node': NodeEvents;
   'fr.ota': OtaEvents;
   'fr.diag': DiagEvents;
@@ -2131,6 +2268,7 @@ export interface CapState {
   'fr.buzzer': BuzzerState;
   'fr.face': FaceState;
   'fr.pixels': PixelsState;
+  'fr.sensor': SensorState;
   'fr.node': NodeState;
   'fr.ota': OtaState;
   'fr.diag': DiagState;
@@ -2157,6 +2295,7 @@ export interface CapProps {
   'fr.buzzer': BuzzerProps;
   'fr.face': FaceProps;
   'fr.pixels': PixelsProps;
+  'fr.sensor': SensorProps;
   'fr.node': NodeProps;
   'fr.ota': OtaProps;
   'fr.diag': DiagProps;
@@ -2168,8 +2307,8 @@ export type CapName = keyof CapClients;
 /** What the runtime needs of each capability: per command its method, delivery, whether it takes args and whether it is test-only (`raw.call`); event and property names. */
 export const CAP_META: Readonly<Record<string, CapMeta>> = {
   'fr.button': { commands: { inject: { method: 'inject', delivery: 'reliable', args: true, test: true } }, events: ['down', 'up', 'click', 'long_press'], props: ['pressed'] },
-  'fr.led': { commands: { set: { method: 'set', delivery: 'fast', args: true }, toggle: { method: 'toggle', delivery: 'reliable' }, blink: { method: 'blink', delivery: 'reliable', args: true }, stop: { method: 'stop', delivery: 'reliable' } }, events: ['effect_done'], props: ['on', 'brightness', 'color'] },
-  'fr.display': { commands: { clear: { method: 'clear', delivery: 'reliable', args: true }, text: { method: 'text', delivery: 'reliable', args: true }, fill_rect: { method: 'fillRect', delivery: 'reliable', args: true }, set_brightness: { method: 'setBrightness', delivery: 'reliable', args: true }, ui_load: { method: 'uiLoad', delivery: 'reliable', args: true }, ui_set: { method: 'uiSet', delivery: 'reliable', args: true }, snapshot: { method: 'snapshot', delivery: 'reliable', test: true }, snapshot_read: { method: 'snapshotRead', delivery: 'reliable', args: true, test: true }, bitmap: { method: 'bitmap', delivery: 'reliable', args: true }, refresh: { method: 'refresh', delivery: 'reliable', args: true }, hold: { method: 'hold', delivery: 'reliable', args: true } }, events: ['ui', 'refreshed'], props: ['brightness', 'partials', 'shown_crc', 'refresh_ms'] },
+  'fr.led': { commands: { set: { method: 'set', delivery: 'fast', args: true }, toggle: { method: 'toggle', delivery: 'reliable' }, blink: { method: 'blink', delivery: 'reliable', args: true }, stop: { method: 'stop', delivery: 'reliable' } }, events: ['effect_done'], props: ['on', 'brightness', 'color', 'access'] },
+  'fr.display': { commands: { clear: { method: 'clear', delivery: 'reliable', args: true }, text: { method: 'text', delivery: 'reliable', args: true }, fill_rect: { method: 'fillRect', delivery: 'reliable', args: true }, set_brightness: { method: 'setBrightness', delivery: 'reliable', args: true }, ui_load: { method: 'uiLoad', delivery: 'reliable', args: true }, ui_set: { method: 'uiSet', delivery: 'reliable', args: true }, snapshot: { method: 'snapshot', delivery: 'reliable', test: true }, snapshot_read: { method: 'snapshotRead', delivery: 'reliable', args: true, test: true }, bitmap: { method: 'bitmap', delivery: 'reliable', args: true }, refresh: { method: 'refresh', delivery: 'reliable', args: true }, hold: { method: 'hold', delivery: 'reliable', args: true }, show: { method: 'show', delivery: 'reliable', args: true } }, events: ['ui', 'refreshed', 'showed'], props: ['brightness', 'partials', 'shown_crc', 'refresh_ms', 'showing', 'shown', 'access'] },
   'fr.audio_out': { commands: { tone: { method: 'tone', delivery: 'reliable', args: true }, play: { method: 'play', delivery: 'reliable', args: true }, stop: { method: 'stop', delivery: 'reliable' }, set_volume: { method: 'setVolume', delivery: 'reliable', args: true } }, events: ['play_done'], props: ['playing', 'volume'] },
   'fr.analog_in': { commands: { inject: { method: 'inject', delivery: 'reliable', args: true, test: true }, read: { method: 'read', delivery: 'reliable' } }, events: ['crossed'], props: ['value'] },
   'fr.audio_in': { commands: { stream_start: { method: 'streamStart', delivery: 'reliable', args: true }, stream_stop: { method: 'streamStop', delivery: 'reliable', args: true }, level_get: { method: 'levelGet', delivery: 'reliable' }, monitor_start: { method: 'monitorStart', delivery: 'reliable', args: true }, monitor_stop: { method: 'monitorStop', delivery: 'reliable' } }, events: ['stream_ended', 'monitor_ended'], props: ['level', 'streaming', 'monitoring', 'access'] },
@@ -2179,13 +2318,14 @@ export const CAP_META: Readonly<Record<string, CapMeta>> = {
   'fr.camera': { commands: { stream_start: { method: 'streamStart', delivery: 'reliable', args: true }, stream_stop: { method: 'streamStop', delivery: 'reliable', args: true }, set: { method: 'set', delivery: 'reliable', args: true }, sd_list: { method: 'sdList', delivery: 'reliable', args: true }, sd_fetch: { method: 'sdFetch', delivery: 'reliable', args: true }, sd_delete: { method: 'sdDelete', delivery: 'reliable', args: true } }, events: ['stream_ended'], props: ['frames', 'fps_x10', 'last_bytes', 'streaming', 'sd', 'sd_free_mb', 'access', 'less'] },
   'fr.scale': { commands: { tare: { method: 'tare', delivery: 'reliable', args: true }, calibrate: { method: 'calibrate', delivery: 'reliable', args: true }, read: { method: 'read', delivery: 'reliable' }, reset_calibration: { method: 'resetCalibration', delivery: 'reliable' }, watch_start: { method: 'watchStart', delivery: 'reliable', args: true }, watch_stop: { method: 'watchStop', delivery: 'reliable' }, inject: { method: 'inject', delivery: 'reliable', args: true, test: true } }, events: ['settled'], props: ['weight_mg', 'stable', 'calibrated', 'rate_hz'] },
   'fr.battery': { commands: { read: { method: 'read', delivery: 'reliable' }, calibrate: { method: 'calibrate', delivery: 'reliable', args: true }, reset_calibration: { method: 'resetCalibration', delivery: 'reliable' }, load: { method: 'load', delivery: 'reliable', args: true }, gate: { method: 'gate', delivery: 'reliable', args: true }, inject: { method: 'inject', delivery: 'reliable', args: true, test: true } }, events: ['charge', 'level_change', 'protect'], props: ['mv', 'percent', 'charger', 'level', 'load_on', 'gate_open'] },
-  'fr.haptic': { commands: { pulse: { method: 'pulse', delivery: 'reliable', args: true }, play: { method: 'play', delivery: 'reliable', args: true }, stop: { method: 'stop', delivery: 'reliable' }, tap: { method: 'tap', delivery: 'reliable', args: true } }, events: ['cut', 'done'], props: ['active', 'supply_mv'] },
+  'fr.haptic': { commands: { pulse: { method: 'pulse', delivery: 'reliable', args: true }, play: { method: 'play', delivery: 'reliable', args: true }, stop: { method: 'stop', delivery: 'reliable' }, tap: { method: 'tap', delivery: 'reliable', args: true } }, events: ['cut', 'done'], props: ['active', 'supply_mv', 'access'] },
   'fr.storage': { commands: { info: { method: 'info', delivery: 'reliable' }, list: { method: 'list', delivery: 'reliable', args: true }, stat: { method: 'stat', delivery: 'reliable', args: true }, read: { method: 'read', delivery: 'reliable', args: true }, write: { method: 'write', delivery: 'reliable', args: true }, remove: { method: 'remove', delivery: 'reliable', args: true }, mkdir: { method: 'mkdir', delivery: 'reliable', args: true }, rename: { method: 'rename', delivery: 'reliable', args: true }, remount: { method: 'remount', delivery: 'reliable' } }, events: ['mounted', 'unmounted'], props: ['state', 'total_mb', 'free_mb', 'card_type', 'busy'] },
   'fr.rtc': { commands: { read: { method: 'read', delivery: 'reliable' }, set: { method: 'set', delivery: 'reliable', args: true }, set_aging: { method: 'setAging', delivery: 'reliable', args: true }, inject: { method: 'inject', delivery: 'reliable', args: true, test: true } }, events: ['lost_power', 'set'], props: ['unix', 'valid', 'temp_c10', 'offset_ms'] },
   'fr.stepper': { commands: { move_to: { method: 'moveTo', delivery: 'reliable', args: true }, move_by: { method: 'moveBy', delivery: 'reliable', args: true }, jog: { method: 'jog', delivery: 'reliable', args: true }, stop: { method: 'stop', delivery: 'reliable' }, halt: { method: 'halt', delivery: 'reliable' }, hold: { method: 'hold', delivery: 'reliable' }, release: { method: 'release', delivery: 'reliable' }, zero: { method: 'zero', delivery: 'reliable', args: true }, configure: { method: 'configure', delivery: 'reliable', args: true }, reset_settings: { method: 'resetSettings', delivery: 'reliable' }, inject_fault: { method: 'injectFault', delivery: 'reliable', test: true } }, events: ['done', 'fault'], props: ['position', 'target', 'speed_hz', 'motion', 'position_known', 'step_mode', 'max_speed_hz', 'accel', 'start_hz', 'coil_ohm', 'run_ma', 'hold_pct', 'release_ms', 'supply_mv', 'invert', 'limits', 'limit_min', 'limit_max', 'run_duty_pct', 'steps_per_rev'] },
   'fr.buzzer': { commands: { tone: { method: 'tone', delivery: 'reliable', args: true }, beep: { method: 'beep', delivery: 'reliable', args: true }, melody: { method: 'melody', delivery: 'reliable', args: true }, stop: { method: 'stop', delivery: 'reliable' }, set_volume: { method: 'setVolume', delivery: 'reliable', args: true } }, events: ['done'], props: ['playing', 'volume'] },
   'fr.face': { commands: { show: { method: 'show', delivery: 'reliable' }, input: { method: 'input', delivery: 'reliable', args: true }, set: { method: 'set', delivery: 'reliable', args: true } }, events: [], props: ['mode', 'screen', 'focus', 'step', 'utc_offset_min', 'shown', 'time_valid', 'time_source', 'power_save', 'chime', 'clicks'] },
   'fr.pixels': { commands: { configure: { method: 'configure', delivery: 'reliable', args: true }, set: { method: 'set', delivery: 'fast', args: true }, fill: { method: 'fill', delivery: 'reliable', args: true }, pixels: { method: 'pixels', delivery: 'reliable', args: true }, bitmap: { method: 'bitmap', delivery: 'reliable', args: true }, play: { method: 'play', delivery: 'reliable', args: true }, stop: { method: 'stop', delivery: 'reliable' } }, events: ['effect_done'], props: ['on', 'brightness', 'color', 'effect', 'count', 'order', 'layout', 'width', 'height', 'origin'] },
+  'fr.sensor': { commands: { read: { method: 'read', delivery: 'reliable' }, stream_start: { method: 'streamStart', delivery: 'reliable', args: true }, stream_stop: { method: 'streamStop', delivery: 'reliable', args: true } }, events: ['stream_ended'], props: ['values', 'names', 'quantities', 'streaming', 'access'] },
   'fr.node': { commands: { identify: { method: 'identify', delivery: 'reliable', args: true }, describe: { method: 'describe', delivery: 'reliable' }, reboot: { method: 'reboot', delivery: 'reliable', args: true }, set_alias: { method: 'setAlias', delivery: 'reliable', args: true }, set_groups: { method: 'setGroups', delivery: 'reliable', args: true }, net_set: { method: 'netSet', delivery: 'reliable', args: true }, get_state: { method: 'getState', delivery: 'reliable' }, bind_set: { method: 'bindSet', delivery: 'reliable', args: true }, bind_clear: { method: 'bindClear', delivery: 'reliable', args: true }, bind_list: { method: 'bindList', delivery: 'reliable' }, hubs_set: { method: 'hubsSet', delivery: 'reliable', args: true }, hubs_get: { method: 'hubsGet', delivery: 'reliable' } }, events: ['boot', 'binding_fired'], props: [] },
   'fr.ota': { commands: {}, events: [], props: [] },
   'fr.diag': { commands: { exec: { method: 'exec', delivery: 'reliable', args: true } }, events: ['mark'], props: [] },

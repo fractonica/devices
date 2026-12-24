@@ -130,6 +130,8 @@ over (stage 2 of design unify-u1), so only their outline is given here:
 | `dispatch.calls`, `dispatch.status` | A phone's scheduled calls and the state of the service that sends them. | see the journal hub's API |
 | `worker.status` | A logger's own state (id `worker.status.<its client id>`). | `name`, `worker`, `version`, `started`, `seen`, `heartbeat`, `stopped`, `text`, `last` |
 
+Captures and flows write the `feed.*` kinds ([§12.14](#1214-the-feed)).
+
 Sky events near an entry are ordinary tags, `sky:<event>` (`sky:full-moon`, `sky:solar-eclipse`): the apps add and
 keep them; the hub stores them as written.
 
@@ -394,15 +396,18 @@ token as `?token=`, since `EventSource` cannot set headers. An app may use
 and `blobs/`) into this hub's store.
 
 - **The folder is only read.** Its database is copied first, with its write-ahead log, and the copy is what is
-  opened; opening the original would write beside it. Files are cloned where the disk can (APFS: no bytes move and no
-  space is used), else copied. Each file's size is checked; `--verify` hashes every byte instead.
+  opened; opening the original would write beside it. Files are cloned where the disk can (within one APFS volume: no
+  bytes move and no space is used), else copied; a copy that would not fit, with 1 GiB to spare, is refused before the
+  first file (`reason: no_space`). Each file's size is checked; `--verify` hashes every byte instead.
 - **Into an empty store** it is an **identity import**: this store becomes that hub. It takes the hub's id, every
   record under its own change number, the vectors with their feed numbers and model, the queued jobs, and the clients
   with the hashes of their tokens. A paired app goes on from where it was once it is given this hub's address: its
   token works, and its cursors point at the same changes.
 - **Into a store that has records** it is refused unless `--merge`. A merge joins the records by the last-writer rule
-  under new change numbers, adds the clients that are not here, and takes no vectors (the worker makes them again).
-  This store keeps its own id.
+  under new change numbers and adds the clients that are not here. A record's vectors come along when it is here with
+  the text and files they were made from, has none yet, and both stores use the same model (a store without vectors
+  takes on the journal's); the worker makes the others. This store keeps its own id. A merge can be repeated: it takes
+  what is new since the last one.
 - `--dry-run` reads and counts, and writes nothing.
 - `fx` is computed again for every record, by this hub's temporal core.
 - A file the journal lists but the folder lacks (or holds at another size) is counted as `missing`. Its record is
@@ -434,7 +439,7 @@ another's. They act as the hub's own client, `c_local`, which holds every scope.
 | `client_list` | `fr records clients` | |
 | `client_update` | `fr records client set <id>` | `--name`, `--scopes`, `--kinds`. |
 | `client_revoke` | `fr records client revoke <id>` | |
-| `pairing_make` | `fr records pair` | `--name`, `--kind`, `--scopes`, `--kinds`, `--ttl` (seconds, 30 s to 30 days), `--hub-url`. `--scopes` defaults to `read`, `write`, `search`, `devices`, `node`. Answers a code and a link, never a token ([13 §13.3](13-clients.md)). |
+| `pairing_make` | `fr records pair` | `--name`, `--kind`, `--scopes`, `--kinds`, `--ttl` (seconds, 30 s to 30 days), `--hub-url`. `--scopes` defaults to `read`, `write`, `search`, `devices`, `node`; with `--kind browser` to `node`. Answers a code and a link (for a browser also `page`), never a token ([13 §13.3](13-clients.md)). |
 
 An instant in an input (`time`, `end`, `since`, `until`) is a number of Unix seconds, or text the temporal core reads:
 `now`, a Fractonica stamp, an ISO date ([09](09-agent-api.md), `time_convert`).
@@ -481,5 +486,37 @@ no `epoch` and ignores the field in the answers.
 - A keyword search reads every live record of the kinds asked for; a semantic search holds every vector in memory.
   Both are sized for a personal store (thousands of records), not millions.
 - No record schema is checked beyond §12.2: a kind's `data` is its producers' business.
-- Boards do not write records yet. A recorder in the hub that turns device events into records is stage 4 of the
-  design.
+- Boards do not write records themselves. The hub does it for them when a capture or a flow says so
+  ([14](14-flows.md)).
+
+## 12.14 The Feed
+
+The Feed (designs feed-f1, flow-f1) is the record store read as one timeline, newest first, with the clock's own moments
+between the rows. It holds what people wrote and what was **explicitly sent** to it: nothing a board does comes there by
+itself. It is not the *change feed* of [§12.6](#126-reading), which is the list of changes a client syncs by.
+
+**An entry** that was sent is a record of kind `feed.<type>`, written as the client `c_local` by a capture or a flow,
+or as the paired client that took it itself with `capture_take` ([14](14-flows.md)). The type is its owner's word (`feed.sky`); `data` says the rest:
+
+| `data` | |
+|---|---|
+| `medium` | what it is made of, whatever its type: `photo`, `timelapse`, `video`, `audio`, `value`, `curve`, `note`. A reader that does not know the type goes by this |
+| `emoji`, `title`; the record's `text` | as its capture says, already filled in |
+| `device`, `alias`, `board`, `instance`, `cap` | the board, by its id and its name then, and which part of it |
+| `flow`, `run` | the flow that made it, if one did |
+| photo, video, timelapse | `width`, `height`; `frames`, `every_s`. The files are blobs of the roles `photo`, or `video` with a `poster` |
+| audio | `duration` in seconds, `sample_hz`, `peak_dbfs`, `rms_dbfs`, `dropped_samples`, `levels`: up to 96 numbers, 0 to 100, how loud each part was. The file is a blob of the role `audio` |
+| value | `member`, `unit` (the catalog's), `measures` (in words: "battery voltage"), `value` |
+| curve | the same without `value`, and `points`: 36 parts from `time` to `end`, each `[least, mean, greatest, reports]` or null; `min`, `mean`, `max` |
+
+`time` is when it was taken; `end`, when the taking lasted. Tags: `board:<device id>`, `cap:<capability>`, `flow:<name>`,
+`capture:<which>` (what `keep` counts by) and the capture's own. The store indexes tags by time, for any record.
+
+| Op | CLI | |
+|---|---|---|
+| `feed_list` | `fr feed ls` | `--device` (repeatable), `--type journal,photo,sky`, `--cap`, `--kind`, `--since`, `--until`, `--q`, `--limit`, `--cursor`. Within one filter any name will do; between filters all hold. Answers `records`, `cursor`, `more`, and `moments`: where a Helion begins, peaks, crosses its Node and lies lowest, from the core; of a longer period when the page has few rows for its length (at most two moments a row). |
+| `feed_sources` | `fr feed sources` | What there is to filter by: the boards, types and capabilities the Feed has entries of. |
+
+The Feed's ops are for the hub's own machine: a paired client reads the same records over the client port (the Fractonica
+app shows them in JOURNAL). The dashboard's
+FEED page shows them; the files of a record are on 7420 at `/records/blobs/<sha256>` ([08 §8.10](08-hub.md)).

@@ -331,7 +331,7 @@ describe('test_report (D13)', { timeout: 60_000 }, () => {
 
 describe('the cancel grace (D13)', { timeout: 60_000 }, () => {
   function ctx(signal: AbortSignal, lines: string[] = []): JobCtx {
-    return { jobId: 'j_test', signal, log: (t) => lines.push(t), stage: () => {}, progress: () => {} };
+    return { jobId: 'j_test', signal, finish: new AbortController().signal, log: (t) => lines.push(t), stage: () => {}, progress: () => {} };
   }
 
   it('is 5 s for builds and 10 s for test runs', () => {

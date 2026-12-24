@@ -4,14 +4,14 @@
 // thresholds the hub passed; what waits on a person (agent prompts, lent ports, running jobs) as a banner on top.
 //
 // Parts in pages/hub/: instrument.tsx (SVG, redrawn at the core's next change), present.tsx (the reading, every
-// Blink: kept small), fleet.tsx, health.tsx, banner.tsx. Their logic is state/hub-instrument.ts and state/hub-home.ts.
+// Blink: kept small), fleet.tsx, health.tsx, banner.tsx. Their logic is state/hub-instrument.ts, state/hub-earth.ts and state/hub-home.ts.
 
 import './hub.css';
 
 import { useRef } from 'react';
 
 import { useGroundAnchor } from '../shell/ground.tsx';
-import { ErrorLine, Page, useCoreError, useFractonica, useMode } from '../ui/index.ts';
+import { ErrorLine, Page, useCoreError, useFractonica } from '../ui/index.ts';
 import { Banner } from './hub/banner.tsx';
 import { Fleet } from './hub/fleet.tsx';
 import { Health, Thresholds } from './hub/health.tsx';
@@ -21,12 +21,11 @@ import { Present } from './hub/present.tsx';
 function TheInstrument() {
   const core = useFractonica();
   const error = useCoreError();
-  const { earth } = useMode();
   const ref = useRef<HTMLDivElement>(null);
   useGroundAnchor(ref);
   return (
     <div className="hub-instrument" ref={ref}>
-      {core ? <Instrument core={core} earth={earth} /> : <InstrumentPlaceholder label={error ? 'The present: the temporal core did not load' : undefined} />}
+      {core ? <Instrument core={core} /> : <InstrumentPlaceholder label={error ? 'The present: the temporal core did not load' : undefined} />}
       {error ? <ErrorLine what="The temporal core" message={`it did not load (${error.message}); reload the page, or rebuild the dashboard if it stays`} /> : null}
     </div>
   );

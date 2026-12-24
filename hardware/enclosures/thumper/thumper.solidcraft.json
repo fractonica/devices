@@ -1,0 +1,2772 @@
+{
+  "format": "solidcraft/92",
+  "name": "thumper-case",
+  "units": "mm",
+  "params": [
+    {
+      "name": "w",
+      "expr": "2.4 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "t",
+      "expr": "3 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "Hin",
+      "expr": "26 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "tl",
+      "expr": "3 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "Lin",
+      "expr": "140 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "Din",
+      "expr": "96 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "ear",
+      "expr": "14 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "ear_t",
+      "expr": "4 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "rc",
+      "expr": "4 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "Lout",
+      "expr": "Lin + 2*w",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "Dout",
+      "expr": "Din + 2*w",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "H",
+      "expr": "t + Hin",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "ex_d",
+      "expr": "50 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "ex_h",
+      "expr": "21.5 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "ex_clr",
+      "expr": "1 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "sl_w",
+      "expr": "2 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "sl_h",
+      "expr": "10 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "ex_gap",
+      "expr": "1 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "ex_x",
+      "expr": "-Lin/2 + ex_gap + ex_d/2 + ex_clr + sl_w",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "ex_y",
+      "expr": "Din/2 - ex_gap - ex_d/2 - ex_clr - sl_w",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "proud",
+      "expr": "1.5 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "foam",
+      "expr": "6 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "bs_d",
+      "expr": "8 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "bs_in",
+      "expr": "3 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "b4_x",
+      "expr": "-18 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "b5_y",
+      "expr": "14 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "ins_d",
+      "expr": "4 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "ins_depth",
+      "expr": "6 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "sc_d",
+      "expr": "4.2 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "sc_cs",
+      "expr": "8.5 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "sc_in",
+      "expr": "10 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "b_clr",
+      "expr": "0.5 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "s_clr",
+      "expr": "0.4 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "amp_l",
+      "expr": "60 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "amp_w",
+      "expr": "31 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "amp_x0",
+      "expr": "-Lin/2 + 9 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "amp_lift",
+      "expr": "4 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "pot1",
+      "expr": "15 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "pot_pitch",
+      "expr": "15 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "pot_z",
+      "expr": "t + amp_lift + 6 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "pot_slot",
+      "expr": "8 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "rk_x",
+      "expr": "10 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "rk_z",
+      "expr": "t + Hin/2",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "rk_w",
+      "expr": "13.2 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "rk_h",
+      "expr": "19.4 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "rk_panel",
+      "expr": "1.6 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "sb_lift",
+      "expr": "2 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "pcb",
+      "expr": "1.6 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "usb_w",
+      "expr": "12 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "usb_h",
+      "expr": "7 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "usb_z",
+      "expr": "t + sb_lift + pcb + 1.6 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "tp_l",
+      "expr": "26 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "tp_w",
+      "expr": "17.5 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "tp_x0",
+      "expr": "21 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "c5_l",
+      "expr": "27.9 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "c5_w",
+      "expr": "17.8 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "c5_x0",
+      "expr": "42.5 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "fw",
+      "expr": "1.2 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "fh",
+      "expr": "3 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "post",
+      "expr": "4 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "post_s",
+      "expr": "3 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "bat_l",
+      "expr": "78 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "bat_w",
+      "expr": "22 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "bat_fh",
+      "expr": "6 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "dac_l",
+      "expr": "32 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "dac_w",
+      "expr": "18 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "dac_x0",
+      "expr": "-8 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "dac_y0",
+      "expr": "-12 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "mt_l",
+      "expr": "36 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "mt_w",
+      "expr": "17 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "mt_x0",
+      "expr": "29 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "mt_y0",
+      "expr": "-12 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "lip_clr",
+      "expr": "0.3 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "lip_w",
+      "expr": "1.6 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "lip_h",
+      "expr": "3 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "seat_d",
+      "expr": "40 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "vent_n",
+      "expr": "9",
+      "unit": "",
+      "model": false
+    },
+    {
+      "name": "vent_p",
+      "expr": "6 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "vent_w",
+      "expr": "2.5 mm",
+      "unit": "mm",
+      "model": false
+    },
+    {
+      "name": "vent_l",
+      "expr": "18 mm",
+      "unit": "mm",
+      "model": false
+    }
+  ],
+  "features": [
+    {
+      "id": 1,
+      "name": "Shell Block",
+      "suppressed": false,
+      "body_names": [
+        "Case"
+      ],
+      "requested_body_names": [
+        "Case"
+      ],
+      "param_names": [
+        "d1",
+        "d2",
+        "d3"
+      ],
+      "type": "box",
+      "corner": [
+        0.0,
+        0.0,
+        "H/2"
+      ],
+      "length": "Lout",
+      "width": "Dout",
+      "height": "H",
+      "operation": "new_body",
+      "centred": true
+    },
+    {
+      "id": 2,
+      "name": "Flange",
+      "suppressed": false,
+      "param_names": [
+        "d4",
+        "d5",
+        "d6"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        0.0,
+        0.0,
+        "ear_t/2"
+      ],
+      "length": "Lout + 2*ear",
+      "width": "Dout",
+      "height": "ear_t",
+      "operation": "join",
+      "centred": true
+    },
+    {
+      "id": 3,
+      "name": "Case Corners",
+      "suppressed": false,
+      "param_names": [
+        "d7"
+      ],
+      "edge_refs": [
+        {
+          "dir": [0.0, 0.0, 1.0],
+          "min": [-86.4, -50.4, 0.0],
+          "max": [86.4, 50.4, 29.0]
+        },
+        {
+          "dir": [0.0, 0.0, 1.0],
+          "min": [-86.4, -50.4, 0.0],
+          "max": [86.4, 50.4, 29.0]
+        },
+        {
+          "dir": [0.0, 0.0, 1.0],
+          "min": [-86.4, -50.4, 0.0],
+          "max": [86.4, 50.4, 29.0]
+        },
+        {
+          "dir": [0.0, 0.0, 1.0],
+          "min": [-86.4, -50.4, 0.0],
+          "max": [86.4, 50.4, 29.0]
+        }
+      ],
+      "edge_names": [
+        "F1:+x|F1:+y",
+        "F1:+y|F1:-x",
+        "F1:+x|F1:-y",
+        "F1:-x|F1:-y"
+      ],
+      "type": "fillet",
+      "edges": [
+        [72.4, 50.4, 16.5],
+        [-72.4, 50.4, 16.5],
+        [72.4, -50.4, 16.5],
+        [-72.4, -50.4, 16.5]
+      ],
+      "radius": "rc",
+      "turn": "auto",
+      "overflow": "keep_edges"
+    },
+    {
+      "id": 4,
+      "name": "Ear Corners",
+      "suppressed": false,
+      "param_names": [
+        "d8"
+      ],
+      "edge_refs": [
+        {
+          "dir": [0.0, 0.0, 1.0],
+          "min": [-86.4, -50.4, 0.0],
+          "max": [86.4, 50.4, 29.000000000000004]
+        },
+        {
+          "dir": [0.0, 0.0, 1.0],
+          "min": [-86.4, -50.4, 0.0],
+          "max": [86.4, 50.4, 29.000000000000004]
+        },
+        {
+          "dir": [0.0, 0.0, 1.0],
+          "min": [-86.4, -50.4, 0.0],
+          "max": [86.4, 50.4, 29.000000000000004]
+        },
+        {
+          "dir": [0.0, 0.0, 1.0],
+          "min": [-86.4, -50.4, 0.0],
+          "max": [86.4, 50.4, 29.000000000000004]
+        }
+      ],
+      "edge_names": [
+        "F1:+y|F2:+x",
+        "F1:+y|F2:-x",
+        "F1:-y|F2:+x",
+        "F1:-y|F2:-x"
+      ],
+      "type": "fillet",
+      "edges": [
+        [86.4, 50.4, 2.0],
+        [-86.4, 50.4, 2.0],
+        [86.4, -50.4, 2.0],
+        [-86.4, -50.4, 2.0]
+      ],
+      "radius": "6 mm",
+      "turn": "auto",
+      "overflow": "keep_edges"
+    },
+    {
+      "id": 5,
+      "name": "Cavity",
+      "suppressed": false,
+      "param_names": [
+        "d9",
+        "d10",
+        "d11"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        0.0,
+        0.0,
+        "t + (Hin+1)/2"
+      ],
+      "length": "Lin",
+      "width": "Din",
+      "height": "Hin + 1",
+      "operation": "cut",
+      "centred": true
+    },
+    {
+      "id": 6,
+      "name": "Exciter Sleeve",
+      "suppressed": false,
+      "param_names": [
+        "d12",
+        "d13"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "cylinder",
+      "base": [
+        "ex_x",
+        "ex_y",
+        "t"
+      ],
+      "axis": [0.0, 0.0, 1.0],
+      "radius": "(ex_d + 2*ex_clr + 2*sl_w) / 2",
+      "height": "sl_h",
+      "operation": "join"
+    },
+    {
+      "id": 7,
+      "name": "Exciter Bore",
+      "suppressed": false,
+      "param_names": [
+        "d14",
+        "d15"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "cylinder",
+      "base": [
+        "ex_x",
+        "ex_y",
+        "-1 mm"
+      ],
+      "axis": [0.0, 0.0, 1.0],
+      "radius": "(ex_d + 2*ex_clr) / 2",
+      "height": "t + sl_h + 2",
+      "operation": "cut"
+    },
+    {
+      "id": 8,
+      "name": "Boss FL",
+      "suppressed": false,
+      "param_names": [
+        "d16",
+        "d17"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "cylinder",
+      "base": [
+        "-Lin/2 + bs_in",
+        "-Din/2 + bs_in",
+        "t"
+      ],
+      "axis": [0.0, 0.0, 1.0],
+      "radius": "(bs_d) / 2",
+      "height": "Hin",
+      "operation": "join"
+    },
+    {
+      "id": 9,
+      "name": "Boss FR",
+      "suppressed": false,
+      "param_names": [
+        "d18",
+        "d19"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "cylinder",
+      "base": [
+        "Lin/2 - bs_in",
+        "-Din/2 + bs_in",
+        "t"
+      ],
+      "axis": [0.0, 0.0, 1.0],
+      "radius": "(bs_d) / 2",
+      "height": "Hin",
+      "operation": "join"
+    },
+    {
+      "id": 10,
+      "name": "Boss BL",
+      "suppressed": false,
+      "param_names": [
+        "d20",
+        "d21"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "cylinder",
+      "base": [
+        "-Lin/2 + bs_in",
+        "Din/2 - bs_in",
+        "t"
+      ],
+      "axis": [0.0, 0.0, 1.0],
+      "radius": "(bs_d) / 2",
+      "height": "Hin",
+      "operation": "join"
+    },
+    {
+      "id": 11,
+      "name": "Boss BM",
+      "suppressed": false,
+      "param_names": [
+        "d22",
+        "d23"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "cylinder",
+      "base": [
+        "b4_x",
+        "Din/2 - bs_in",
+        "t"
+      ],
+      "axis": [0.0, 0.0, 1.0],
+      "radius": "(bs_d) / 2",
+      "height": "Hin",
+      "operation": "join"
+    },
+    {
+      "id": 12,
+      "name": "Boss R",
+      "suppressed": false,
+      "param_names": [
+        "d24",
+        "d25"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "cylinder",
+      "base": [
+        "Lin/2 - bs_in",
+        "b5_y",
+        "t"
+      ],
+      "axis": [0.0, 0.0, 1.0],
+      "radius": "(bs_d) / 2",
+      "height": "Hin",
+      "operation": "join"
+    },
+    {
+      "id": 13,
+      "name": "Insert FL",
+      "suppressed": false,
+      "param_names": [
+        "d26",
+        "d27"
+      ],
+      "face_names": [
+        "F1:+z"
+      ],
+      "type": "hole",
+      "position": [-67.0, -45.0, 29.0],
+      "at": [
+        "-Lin/2 + bs_in",
+        "-Din/2 + bs_in",
+        "H"
+      ],
+      "direction": [-0.0, 0.0, -1.0],
+      "diameter": "ins_d",
+      "depth": "ins_depth",
+      "hole": {
+        "type": "simple"
+      }
+    },
+    {
+      "id": 14,
+      "name": "Insert FR",
+      "suppressed": false,
+      "param_names": [
+        "d28",
+        "d29"
+      ],
+      "face_names": [
+        "F1:+z"
+      ],
+      "type": "hole",
+      "position": [67.0, -45.0, 29.0],
+      "at": [
+        "Lin/2 - bs_in",
+        "-Din/2 + bs_in",
+        "H"
+      ],
+      "direction": [-0.0, 0.0, -1.0],
+      "diameter": "ins_d",
+      "depth": "ins_depth",
+      "hole": {
+        "type": "simple"
+      }
+    },
+    {
+      "id": 15,
+      "name": "Insert BL",
+      "suppressed": false,
+      "param_names": [
+        "d30",
+        "d31"
+      ],
+      "face_names": [
+        "F1:+z"
+      ],
+      "type": "hole",
+      "position": [-67.0, 45.0, 29.0],
+      "at": [
+        "-Lin/2 + bs_in",
+        "Din/2 - bs_in",
+        "H"
+      ],
+      "direction": [-0.0, 0.0, -1.0],
+      "diameter": "ins_d",
+      "depth": "ins_depth",
+      "hole": {
+        "type": "simple"
+      }
+    },
+    {
+      "id": 16,
+      "name": "Insert BM",
+      "suppressed": false,
+      "param_names": [
+        "d32",
+        "d33"
+      ],
+      "face_names": [
+        "F1:+z"
+      ],
+      "type": "hole",
+      "position": [-18.0, 45.0, 29.0],
+      "at": [
+        "b4_x",
+        "Din/2 - bs_in",
+        "H"
+      ],
+      "direction": [-0.0, 0.0, -1.0],
+      "diameter": "ins_d",
+      "depth": "ins_depth",
+      "hole": {
+        "type": "simple"
+      }
+    },
+    {
+      "id": 17,
+      "name": "Insert R",
+      "suppressed": false,
+      "param_names": [
+        "d34",
+        "d35"
+      ],
+      "face_names": [
+        "F1:+z"
+      ],
+      "type": "hole",
+      "position": [67.0, 14.0, 29.0],
+      "at": [
+        "Lin/2 - bs_in",
+        "b5_y",
+        "H"
+      ],
+      "direction": [-0.0, 0.0, -1.0],
+      "diameter": "ins_d",
+      "depth": "ins_depth",
+      "hole": {
+        "type": "simple"
+      }
+    },
+    {
+      "id": 18,
+      "name": "Ear Screw RB",
+      "suppressed": false,
+      "param_names": [
+        "d36",
+        "d37",
+        "d38"
+      ],
+      "face_names": [
+        "F2:+z#[F1:+x,F2:+x]"
+      ],
+      "type": "hole",
+      "position": [79.4, 40.4, 4.0],
+      "at": [
+        "Lout/2 + ear/2",
+        "Dout/2 - sc_in",
+        "ear_t"
+      ],
+      "direction": [-0.0, 0.0, -1.0],
+      "diameter": "sc_d",
+      "hole": {
+        "type": "countersink",
+        "cs_diameter": "sc_cs",
+        "cs_angle": "90 deg"
+      }
+    },
+    {
+      "id": 19,
+      "name": "Ear Screw RF",
+      "suppressed": false,
+      "param_names": [
+        "d39",
+        "d40",
+        "d41"
+      ],
+      "face_names": [
+        "F2:+z#[F1:+x,F2:+x]"
+      ],
+      "type": "hole",
+      "position": [79.4, -40.4, 4.0],
+      "at": [
+        "Lout/2 + ear/2",
+        "-Dout/2 + sc_in",
+        "ear_t"
+      ],
+      "direction": [-0.0, 0.0, -1.0],
+      "diameter": "sc_d",
+      "hole": {
+        "type": "countersink",
+        "cs_diameter": "sc_cs",
+        "cs_angle": "90 deg"
+      }
+    },
+    {
+      "id": 20,
+      "name": "Ear Screw LB",
+      "suppressed": false,
+      "param_names": [
+        "d42",
+        "d43",
+        "d44"
+      ],
+      "face_names": [
+        "F2:+z#[F1:-x,F2:-x]"
+      ],
+      "type": "hole",
+      "position": [-79.4, 40.4, 4.0],
+      "at": [
+        "-Lout/2 - ear/2",
+        "Dout/2 - sc_in",
+        "ear_t"
+      ],
+      "direction": [-0.0, 0.0, -1.0],
+      "diameter": "sc_d",
+      "hole": {
+        "type": "countersink",
+        "cs_diameter": "sc_cs",
+        "cs_angle": "90 deg"
+      }
+    },
+    {
+      "id": 21,
+      "name": "Ear Screw LF",
+      "suppressed": false,
+      "param_names": [
+        "d45",
+        "d46",
+        "d47"
+      ],
+      "face_names": [
+        "F2:+z#[F1:-x,F2:-x]"
+      ],
+      "type": "hole",
+      "position": [-79.4, -40.4, 4.0],
+      "at": [
+        "-Lout/2 - ear/2",
+        "-Dout/2 + sc_in",
+        "ear_t"
+      ],
+      "direction": [-0.0, 0.0, -1.0],
+      "diameter": "sc_d",
+      "hole": {
+        "type": "countersink",
+        "cs_diameter": "sc_cs",
+        "cs_angle": "90 deg"
+      }
+    },
+    {
+      "id": 22,
+      "name": "Pot Slot",
+      "suppressed": false,
+      "param_names": [
+        "d48",
+        "d49",
+        "d50"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "amp_x0 + b_clr + pot1",
+        "-Din/2 - w/2",
+        "(pot_z + H + 1 mm)/2"
+      ],
+      "length": "pot_slot",
+      "width": "w + 2 mm",
+      "height": "H + 1 mm - pot_z",
+      "operation": "cut",
+      "centred": true
+    },
+    {
+      "id": 23,
+      "name": "Pot Slot Round",
+      "suppressed": false,
+      "param_names": [
+        "d51",
+        "d52"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "cylinder",
+      "base": [
+        "amp_x0 + b_clr + pot1",
+        "-Dout/2 - 1 mm",
+        "pot_z"
+      ],
+      "axis": [0.0, 1.0, 0.0],
+      "radius": "(pot_slot) / 2",
+      "height": "w + 2 mm",
+      "operation": "cut"
+    },
+    {
+      "id": 24,
+      "name": "Pot Slots",
+      "suppressed": false,
+      "param_names": [
+        "d53",
+        "d54"
+      ],
+      "type": "pattern",
+      "features": [22, 23],
+      "pattern": {
+        "type": "rectangular",
+        "dir1": [1.0, 0.0, 0.0],
+        "count1": "3",
+        "spacing1": "pot_pitch"
+      },
+      "blend_copies_together": true
+    },
+    {
+      "id": 25,
+      "name": "Rocker Cutout",
+      "suppressed": false,
+      "param_names": [
+        "d55",
+        "d56",
+        "d57"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "rk_x",
+        "-Din/2 - w/2",
+        "rk_z"
+      ],
+      "length": "rk_w",
+      "width": "w + 2 mm",
+      "height": "rk_h",
+      "operation": "cut",
+      "centred": true
+    },
+    {
+      "id": 26,
+      "name": "Rocker Recess",
+      "suppressed": false,
+      "param_names": [
+        "d58",
+        "d59",
+        "d60"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "rk_x",
+        "-Din/2 + (1 mm - (w - rk_panel))/2",
+        "rk_z"
+      ],
+      "length": "rk_w + 4 mm",
+      "width": "w - rk_panel + 1 mm",
+      "height": "rk_h + 4 mm",
+      "operation": "cut",
+      "centred": true
+    },
+    {
+      "id": 27,
+      "name": "Charger USB",
+      "suppressed": false,
+      "param_names": [
+        "d61",
+        "d62",
+        "d63"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "tp_x0 + (tp_w + 2*s_clr)/2",
+        "-Din/2 - w/2",
+        "usb_z"
+      ],
+      "length": "usb_w",
+      "width": "w + 2 mm",
+      "height": "usb_h",
+      "operation": "cut",
+      "centred": true
+    },
+    {
+      "id": 28,
+      "name": "C5 USB",
+      "suppressed": false,
+      "param_names": [
+        "d64",
+        "d65",
+        "d66"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "c5_x0 + (c5_w + 2*s_clr)/2",
+        "-Din/2 - w/2",
+        "usb_z"
+      ],
+      "length": "usb_w",
+      "width": "w + 2 mm",
+      "height": "usb_h",
+      "operation": "cut",
+      "centred": true
+    },
+    {
+      "id": 29,
+      "name": "Amp Fence",
+      "suppressed": false,
+      "param_names": [
+        "d67",
+        "d68",
+        "d69"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "amp_x0 + (amp_l + 2*b_clr)/2",
+        "-Din/2 + (amp_w + 2*b_clr + fw)/2",
+        "t + (amp_lift + fh)/2"
+      ],
+      "length": "amp_l + 2*b_clr + 2*fw",
+      "width": "amp_w + 2*b_clr + fw",
+      "height": "amp_lift + fh",
+      "operation": "join",
+      "centred": true
+    },
+    {
+      "id": 30,
+      "name": "Amp Pocket",
+      "suppressed": false,
+      "param_names": [
+        "d70",
+        "d71",
+        "d72"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "amp_x0 + (amp_l + 2*b_clr)/2",
+        "-Din/2 + (amp_w + 2*b_clr)/2",
+        "t + amp_lift + (fh + 1 mm)/2"
+      ],
+      "length": "amp_l + 2*b_clr",
+      "width": "amp_w + 2*b_clr",
+      "height": "fh + 1 mm",
+      "operation": "cut",
+      "centred": true
+    },
+    {
+      "id": 31,
+      "name": "Amp Relief X",
+      "suppressed": false,
+      "param_names": [
+        "d73",
+        "d74",
+        "d75"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "amp_x0 + (amp_l + 2*b_clr)/2",
+        "-Din/2 + (amp_w + 2*b_clr)/2",
+        "t + (amp_lift + 1 mm)/2"
+      ],
+      "length": "amp_l + 2*b_clr - 2*post",
+      "width": "amp_w + 2*b_clr",
+      "height": "amp_lift + 1 mm",
+      "operation": "cut",
+      "centred": true
+    },
+    {
+      "id": 32,
+      "name": "Amp Relief Y",
+      "suppressed": false,
+      "param_names": [
+        "d76",
+        "d77",
+        "d78"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "amp_x0 + (amp_l + 2*b_clr)/2",
+        "-Din/2 + (amp_w + 2*b_clr)/2",
+        "t + (amp_lift + 1 mm)/2"
+      ],
+      "length": "amp_l + 2*b_clr",
+      "width": "amp_w + 2*b_clr - 2*post",
+      "height": "amp_lift + 1 mm",
+      "operation": "cut",
+      "centred": true
+    },
+    {
+      "id": 33,
+      "name": "Battery Fence",
+      "suppressed": false,
+      "param_names": [
+        "d79",
+        "d80",
+        "d81"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "Lin/2 - (bat_l + 2*b_clr + fw)/2",
+        "Din/2 - (bat_w + 2*b_clr + fw)/2",
+        "t + bat_fh/2"
+      ],
+      "length": "bat_l + 2*b_clr + fw",
+      "width": "bat_w + 2*b_clr + fw",
+      "height": "bat_fh",
+      "operation": "join",
+      "centred": true
+    },
+    {
+      "id": 34,
+      "name": "Battery Pocket",
+      "suppressed": false,
+      "param_names": [
+        "d82",
+        "d83",
+        "d84"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "Lin/2 - (bat_l + 2*b_clr)/2",
+        "Din/2 - (bat_w + 2*b_clr)/2",
+        "t + (bat_fh + 1 mm)/2"
+      ],
+      "length": "bat_l + 2*b_clr",
+      "width": "bat_w + 2*b_clr",
+      "height": "bat_fh + 1 mm",
+      "operation": "cut",
+      "centred": true
+    },
+    {
+      "id": 35,
+      "name": "Charger Fence",
+      "suppressed": false,
+      "param_names": [
+        "d85",
+        "d86",
+        "d87"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "tp_x0 + (tp_w + 2*s_clr)/2",
+        "-Din/2 + (tp_l + 2*s_clr + fw)/2",
+        "t + (sb_lift + fh)/2"
+      ],
+      "length": "tp_w + 2*s_clr + 2*fw",
+      "width": "tp_l + 2*s_clr + fw",
+      "height": "sb_lift + fh",
+      "operation": "join",
+      "centred": true
+    },
+    {
+      "id": 36,
+      "name": "Charger Pocket",
+      "suppressed": false,
+      "param_names": [
+        "d88",
+        "d89",
+        "d90"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "tp_x0 + (tp_w + 2*s_clr)/2",
+        "-Din/2 + (tp_l + 2*s_clr)/2",
+        "t + sb_lift + (fh + 1 mm)/2"
+      ],
+      "length": "tp_w + 2*s_clr",
+      "width": "tp_l + 2*s_clr",
+      "height": "fh + 1 mm",
+      "operation": "cut",
+      "centred": true
+    },
+    {
+      "id": 37,
+      "name": "Charger Relief X",
+      "suppressed": false,
+      "param_names": [
+        "d91",
+        "d92",
+        "d93"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "tp_x0 + (tp_w + 2*s_clr)/2",
+        "-Din/2 + (tp_l + 2*s_clr)/2",
+        "t + (sb_lift + 1 mm)/2"
+      ],
+      "length": "tp_w + 2*s_clr - 2*post_s",
+      "width": "tp_l + 2*s_clr",
+      "height": "sb_lift + 1 mm",
+      "operation": "cut",
+      "centred": true
+    },
+    {
+      "id": 38,
+      "name": "Charger Relief Y",
+      "suppressed": false,
+      "param_names": [
+        "d94",
+        "d95",
+        "d96"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "tp_x0 + (tp_w + 2*s_clr)/2",
+        "-Din/2 + (tp_l + 2*s_clr)/2",
+        "t + (sb_lift + 1 mm)/2"
+      ],
+      "length": "tp_w + 2*s_clr",
+      "width": "tp_l + 2*s_clr - 2*post_s",
+      "height": "sb_lift + 1 mm",
+      "operation": "cut",
+      "centred": true
+    },
+    {
+      "id": 39,
+      "name": "C5 Fence",
+      "suppressed": false,
+      "param_names": [
+        "d97",
+        "d98",
+        "d99"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "c5_x0 + (c5_w + 2*s_clr)/2",
+        "-Din/2 + (c5_l + 2*s_clr + fw)/2",
+        "t + (sb_lift + fh)/2"
+      ],
+      "length": "c5_w + 2*s_clr + 2*fw",
+      "width": "c5_l + 2*s_clr + fw",
+      "height": "sb_lift + fh",
+      "operation": "join",
+      "centred": true
+    },
+    {
+      "id": 40,
+      "name": "C5 Pocket",
+      "suppressed": false,
+      "param_names": [
+        "d100",
+        "d101",
+        "d102"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "c5_x0 + (c5_w + 2*s_clr)/2",
+        "-Din/2 + (c5_l + 2*s_clr)/2",
+        "t + sb_lift + (fh + 1 mm)/2"
+      ],
+      "length": "c5_w + 2*s_clr",
+      "width": "c5_l + 2*s_clr",
+      "height": "fh + 1 mm",
+      "operation": "cut",
+      "centred": true
+    },
+    {
+      "id": 41,
+      "name": "C5 Relief X",
+      "suppressed": false,
+      "param_names": [
+        "d103",
+        "d104",
+        "d105"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "c5_x0 + (c5_w + 2*s_clr)/2",
+        "-Din/2 + (c5_l + 2*s_clr)/2",
+        "t + (sb_lift + 1 mm)/2"
+      ],
+      "length": "c5_w + 2*s_clr - 2*post_s",
+      "width": "c5_l + 2*s_clr",
+      "height": "sb_lift + 1 mm",
+      "operation": "cut",
+      "centred": true
+    },
+    {
+      "id": 42,
+      "name": "C5 Relief Y",
+      "suppressed": false,
+      "param_names": [
+        "d106",
+        "d107",
+        "d108"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "c5_x0 + (c5_w + 2*s_clr)/2",
+        "-Din/2 + (c5_l + 2*s_clr)/2",
+        "t + (sb_lift + 1 mm)/2"
+      ],
+      "length": "c5_w + 2*s_clr",
+      "width": "c5_l + 2*s_clr - 2*post_s",
+      "height": "sb_lift + 1 mm",
+      "operation": "cut",
+      "centred": true
+    },
+    {
+      "id": 43,
+      "name": "DAC Fence",
+      "suppressed": false,
+      "param_names": [
+        "d109",
+        "d110",
+        "d111"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "dac_x0 + (dac_l + 2*s_clr)/2",
+        "dac_y0 + (dac_w + 2*s_clr)/2",
+        "t + (sb_lift + fh)/2"
+      ],
+      "length": "dac_l + 2*s_clr + 2*fw",
+      "width": "dac_w + 2*s_clr + 2*fw",
+      "height": "sb_lift + fh",
+      "operation": "join",
+      "centred": true
+    },
+    {
+      "id": 44,
+      "name": "DAC Pocket",
+      "suppressed": false,
+      "param_names": [
+        "d112",
+        "d113",
+        "d114"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "dac_x0 + (dac_l + 2*s_clr)/2",
+        "dac_y0 + (dac_w + 2*s_clr)/2",
+        "t + sb_lift + (fh + 1 mm)/2"
+      ],
+      "length": "dac_l + 2*s_clr",
+      "width": "dac_w + 2*s_clr",
+      "height": "fh + 1 mm",
+      "operation": "cut",
+      "centred": true
+    },
+    {
+      "id": 45,
+      "name": "DAC Relief X",
+      "suppressed": false,
+      "param_names": [
+        "d115",
+        "d116",
+        "d117"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "dac_x0 + (dac_l + 2*s_clr)/2",
+        "dac_y0 + (dac_w + 2*s_clr)/2",
+        "t + (sb_lift + 1 mm)/2"
+      ],
+      "length": "dac_l + 2*s_clr - 2*post_s",
+      "width": "dac_w + 2*s_clr",
+      "height": "sb_lift + 1 mm",
+      "operation": "cut",
+      "centred": true
+    },
+    {
+      "id": 46,
+      "name": "DAC Relief Y",
+      "suppressed": false,
+      "param_names": [
+        "d118",
+        "d119",
+        "d120"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "dac_x0 + (dac_l + 2*s_clr)/2",
+        "dac_y0 + (dac_w + 2*s_clr)/2",
+        "t + (sb_lift + 1 mm)/2"
+      ],
+      "length": "dac_l + 2*s_clr",
+      "width": "dac_w + 2*s_clr - 2*post_s",
+      "height": "sb_lift + 1 mm",
+      "operation": "cut",
+      "centred": true
+    },
+    {
+      "id": 47,
+      "name": "Boost Fence",
+      "suppressed": false,
+      "param_names": [
+        "d121",
+        "d122",
+        "d123"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "mt_x0 + (mt_l + 2*s_clr)/2",
+        "mt_y0 + (mt_w + 2*s_clr)/2",
+        "t + (sb_lift + fh)/2"
+      ],
+      "length": "mt_l + 2*s_clr + 2*fw",
+      "width": "mt_w + 2*s_clr + 2*fw",
+      "height": "sb_lift + fh",
+      "operation": "join",
+      "centred": true
+    },
+    {
+      "id": 48,
+      "name": "Boost Pocket",
+      "suppressed": false,
+      "param_names": [
+        "d124",
+        "d125",
+        "d126"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "mt_x0 + (mt_l + 2*s_clr)/2",
+        "mt_y0 + (mt_w + 2*s_clr)/2",
+        "t + sb_lift + (fh + 1 mm)/2"
+      ],
+      "length": "mt_l + 2*s_clr",
+      "width": "mt_w + 2*s_clr",
+      "height": "fh + 1 mm",
+      "operation": "cut",
+      "centred": true
+    },
+    {
+      "id": 49,
+      "name": "Boost Relief X",
+      "suppressed": false,
+      "param_names": [
+        "d127",
+        "d128",
+        "d129"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "mt_x0 + (mt_l + 2*s_clr)/2",
+        "mt_y0 + (mt_w + 2*s_clr)/2",
+        "t + (sb_lift + 1 mm)/2"
+      ],
+      "length": "mt_l + 2*s_clr - 2*post_s",
+      "width": "mt_w + 2*s_clr",
+      "height": "sb_lift + 1 mm",
+      "operation": "cut",
+      "centred": true
+    },
+    {
+      "id": 50,
+      "name": "Boost Relief Y",
+      "suppressed": false,
+      "param_names": [
+        "d130",
+        "d131",
+        "d132"
+      ],
+      "participants": [
+        "Case"
+      ],
+      "type": "box",
+      "corner": [
+        "mt_x0 + (mt_l + 2*s_clr)/2",
+        "mt_y0 + (mt_w + 2*s_clr)/2",
+        "t + (sb_lift + 1 mm)/2"
+      ],
+      "length": "mt_l + 2*s_clr",
+      "width": "mt_w + 2*s_clr - 2*post_s",
+      "height": "sb_lift + 1 mm",
+      "operation": "cut",
+      "centred": true
+    },
+    {
+      "id": 51,
+      "name": "Lid Plate",
+      "suppressed": false,
+      "body_names": [
+        "Lid"
+      ],
+      "requested_body_names": [
+        "Lid"
+      ],
+      "param_names": [
+        "d133",
+        "d134",
+        "d135"
+      ],
+      "type": "box",
+      "corner": [
+        0.0,
+        0.0,
+        "H + tl/2"
+      ],
+      "length": "Lout",
+      "width": "Dout",
+      "height": "tl",
+      "operation": "new_body",
+      "centred": true
+    },
+    {
+      "id": 52,
+      "name": "Lid Corners",
+      "suppressed": false,
+      "param_names": [
+        "d136"
+      ],
+      "edge_refs": [
+        {
+          "dir": [0.0, 0.0, 1.0],
+          "min": [-72.4, -50.4, 29.0],
+          "max": [72.4, 50.4, 32.0]
+        },
+        {
+          "dir": [0.0, 0.0, 1.0],
+          "min": [-72.4, -50.4, 29.0],
+          "max": [72.4, 50.4, 32.0]
+        },
+        {
+          "dir": [0.0, 0.0, 1.0],
+          "min": [-72.4, -50.4, 29.0],
+          "max": [72.4, 50.4, 32.0]
+        },
+        {
+          "dir": [0.0, 0.0, 1.0],
+          "min": [-72.4, -50.4, 29.0],
+          "max": [72.4, 50.4, 32.0]
+        }
+      ],
+      "edge_names": [
+        "F51:+x|F51:+y",
+        "F51:+y|F51:-x",
+        "F51:+x|F51:-y",
+        "F51:-x|F51:-y"
+      ],
+      "type": "fillet",
+      "edges": [
+        [72.4, 50.4, 30.5],
+        [-72.4, 50.4, 30.5],
+        [72.4, -50.4, 30.5],
+        [-72.4, -50.4, 30.5]
+      ],
+      "radius": "rc",
+      "body": "Lid",
+      "turn": "auto",
+      "overflow": "keep_edges"
+    },
+    {
+      "id": 53,
+      "name": "Lid Lip",
+      "suppressed": false,
+      "param_names": [
+        "d137",
+        "d138",
+        "d139"
+      ],
+      "participants": [
+        "Lid"
+      ],
+      "type": "box",
+      "corner": [
+        0.0,
+        0.0,
+        "H - lip_h/2"
+      ],
+      "length": "Lin - 2*lip_clr",
+      "width": "Din - 2*lip_clr",
+      "height": "lip_h",
+      "operation": "join",
+      "centred": true
+    },
+    {
+      "id": 54,
+      "name": "Lid Lip Inner",
+      "suppressed": false,
+      "param_names": [
+        "d140",
+        "d141",
+        "d142"
+      ],
+      "participants": [
+        "Lid"
+      ],
+      "type": "box",
+      "corner": [
+        0.0,
+        0.0,
+        "H - (lip_h + 1 mm)/2"
+      ],
+      "length": "Lin - 2*lip_clr - 2*lip_w",
+      "width": "Din - 2*lip_clr - 2*lip_w",
+      "height": "lip_h + 1 mm",
+      "operation": "cut",
+      "centred": true
+    },
+    {
+      "id": 55,
+      "name": "Lip Clear FL",
+      "suppressed": false,
+      "param_names": [
+        "d143",
+        "d144"
+      ],
+      "participants": [
+        "Lid"
+      ],
+      "type": "cylinder",
+      "base": [
+        "-Lin/2 + bs_in",
+        "-Din/2 + bs_in",
+        "H - lip_h - 1 mm"
+      ],
+      "axis": [0.0, 0.0, 1.0],
+      "radius": "(bs_d + 1 mm) / 2",
+      "height": "lip_h + 1 mm",
+      "operation": "cut"
+    },
+    {
+      "id": 56,
+      "name": "Lip Clear FR",
+      "suppressed": false,
+      "param_names": [
+        "d145",
+        "d146"
+      ],
+      "participants": [
+        "Lid"
+      ],
+      "type": "cylinder",
+      "base": [
+        "Lin/2 - bs_in",
+        "-Din/2 + bs_in",
+        "H - lip_h - 1 mm"
+      ],
+      "axis": [0.0, 0.0, 1.0],
+      "radius": "(bs_d + 1 mm) / 2",
+      "height": "lip_h + 1 mm",
+      "operation": "cut"
+    },
+    {
+      "id": 57,
+      "name": "Lip Clear BL",
+      "suppressed": false,
+      "param_names": [
+        "d147",
+        "d148"
+      ],
+      "participants": [
+        "Lid"
+      ],
+      "type": "cylinder",
+      "base": [
+        "-Lin/2 + bs_in",
+        "Din/2 - bs_in",
+        "H - lip_h - 1 mm"
+      ],
+      "axis": [0.0, 0.0, 1.0],
+      "radius": "(bs_d + 1 mm) / 2",
+      "height": "lip_h + 1 mm",
+      "operation": "cut"
+    },
+    {
+      "id": 58,
+      "name": "Lip Clear BM",
+      "suppressed": false,
+      "param_names": [
+        "d149",
+        "d150"
+      ],
+      "participants": [
+        "Lid"
+      ],
+      "type": "cylinder",
+      "base": [
+        "b4_x",
+        "Din/2 - bs_in",
+        "H - lip_h - 1 mm"
+      ],
+      "axis": [0.0, 0.0, 1.0],
+      "radius": "(bs_d + 1 mm) / 2",
+      "height": "lip_h + 1 mm",
+      "operation": "cut"
+    },
+    {
+      "id": 59,
+      "name": "Lip Clear R",
+      "suppressed": false,
+      "param_names": [
+        "d151",
+        "d152"
+      ],
+      "participants": [
+        "Lid"
+      ],
+      "type": "cylinder",
+      "base": [
+        "Lin/2 - bs_in",
+        "b5_y",
+        "H - lip_h - 1 mm"
+      ],
+      "axis": [0.0, 0.0, 1.0],
+      "radius": "(bs_d + 1 mm) / 2",
+      "height": "lip_h + 1 mm",
+      "operation": "cut"
+    },
+    {
+      "id": 60,
+      "name": "Foam Seat",
+      "suppressed": false,
+      "param_names": [
+        "d153",
+        "d154"
+      ],
+      "participants": [
+        "Lid"
+      ],
+      "type": "cylinder",
+      "base": [
+        "ex_x",
+        "ex_y",
+        "ex_h - proud + foam"
+      ],
+      "axis": [0.0, 0.0, 1.0],
+      "radius": "(seat_d) / 2",
+      "height": "H - (ex_h - proud + foam)",
+      "operation": "join"
+    },
+    {
+      "id": 61,
+      "name": "Vent",
+      "suppressed": false,
+      "param_names": [
+        "d155",
+        "d156",
+        "d157"
+      ],
+      "participants": [
+        "Lid"
+      ],
+      "type": "box",
+      "corner": [
+        "amp_x0 + (amp_l + 2*b_clr)/2 - (vent_n - 1)*vent_p/2",
+        "-Din/2 + (amp_w + 2*b_clr)/2",
+        "H + tl/2"
+      ],
+      "length": "vent_w",
+      "width": "vent_l",
+      "height": "tl + 2 mm",
+      "operation": "cut",
+      "centred": true
+    },
+    {
+      "id": 62,
+      "name": "Vents",
+      "suppressed": false,
+      "param_names": [
+        "d158",
+        "d159"
+      ],
+      "type": "pattern",
+      "features": [61],
+      "pattern": {
+        "type": "rectangular",
+        "dir1": [1.0, 0.0, 0.0],
+        "count1": "vent_n",
+        "spacing1": "vent_p"
+      },
+      "blend_copies_together": true
+    },
+    {
+      "id": 63,
+      "name": "Lid Screw FL",
+      "suppressed": false,
+      "param_names": [
+        "d160",
+        "d161",
+        "d162"
+      ],
+      "face_names": [
+        "F51:+z"
+      ],
+      "participants": [
+        "Lid"
+      ],
+      "type": "hole",
+      "position": [-67.0, -45.0, 32.0],
+      "at": [
+        "-Lin/2 + bs_in",
+        "-Din/2 + bs_in",
+        "H + tl"
+      ],
+      "direction": [-0.0, 0.0, -1.0],
+      "diameter": "3.4 mm",
+      "hole": {
+        "type": "countersink",
+        "cs_diameter": "7.72 mm",
+        "cs_angle": "90 deg"
+      },
+      "clearance": {
+        "size": "M3",
+        "fit": "normal",
+        "head": "ISO 10642"
+      }
+    },
+    {
+      "id": 64,
+      "name": "Lid Screw FR",
+      "suppressed": false,
+      "param_names": [
+        "d163",
+        "d164",
+        "d165"
+      ],
+      "face_names": [
+        "F51:+z"
+      ],
+      "participants": [
+        "Lid"
+      ],
+      "type": "hole",
+      "position": [67.0, -45.0, 32.0],
+      "at": [
+        "Lin/2 - bs_in",
+        "-Din/2 + bs_in",
+        "H + tl"
+      ],
+      "direction": [-0.0, 0.0, -1.0],
+      "diameter": "3.4 mm",
+      "hole": {
+        "type": "countersink",
+        "cs_diameter": "7.72 mm",
+        "cs_angle": "90 deg"
+      },
+      "clearance": {
+        "size": "M3",
+        "fit": "normal",
+        "head": "ISO 10642"
+      }
+    },
+    {
+      "id": 65,
+      "name": "Lid Screw BL",
+      "suppressed": false,
+      "param_names": [
+        "d166",
+        "d167",
+        "d168"
+      ],
+      "face_names": [
+        "F51:+z"
+      ],
+      "participants": [
+        "Lid"
+      ],
+      "type": "hole",
+      "position": [-67.0, 45.0, 32.0],
+      "at": [
+        "-Lin/2 + bs_in",
+        "Din/2 - bs_in",
+        "H + tl"
+      ],
+      "direction": [-0.0, 0.0, -1.0],
+      "diameter": "3.4 mm",
+      "hole": {
+        "type": "countersink",
+        "cs_diameter": "7.72 mm",
+        "cs_angle": "90 deg"
+      },
+      "clearance": {
+        "size": "M3",
+        "fit": "normal",
+        "head": "ISO 10642"
+      }
+    },
+    {
+      "id": 66,
+      "name": "Lid Screw BM",
+      "suppressed": false,
+      "param_names": [
+        "d169",
+        "d170",
+        "d171"
+      ],
+      "face_names": [
+        "F51:+z"
+      ],
+      "participants": [
+        "Lid"
+      ],
+      "type": "hole",
+      "position": [-18.0, 45.0, 32.0],
+      "at": [
+        "b4_x",
+        "Din/2 - bs_in",
+        "H + tl"
+      ],
+      "direction": [-0.0, 0.0, -1.0],
+      "diameter": "3.4 mm",
+      "hole": {
+        "type": "countersink",
+        "cs_diameter": "7.72 mm",
+        "cs_angle": "90 deg"
+      },
+      "clearance": {
+        "size": "M3",
+        "fit": "normal",
+        "head": "ISO 10642"
+      }
+    },
+    {
+      "id": 67,
+      "name": "Lid Screw R",
+      "suppressed": false,
+      "param_names": [
+        "d172",
+        "d173",
+        "d174"
+      ],
+      "face_names": [
+        "F51:+z"
+      ],
+      "participants": [
+        "Lid"
+      ],
+      "type": "hole",
+      "position": [67.0, 14.0, 32.0],
+      "at": [
+        "Lin/2 - bs_in",
+        "b5_y",
+        "H + tl"
+      ],
+      "direction": [-0.0, 0.0, -1.0],
+      "diameter": "3.4 mm",
+      "hole": {
+        "type": "countersink",
+        "cs_diameter": "7.72 mm",
+        "cs_angle": "90 deg"
+      },
+      "clearance": {
+        "size": "M3",
+        "fit": "normal",
+        "head": "ISO 10642"
+      }
+    },
+    {
+      "id": 68,
+      "name": "Ref Exciter",
+      "suppressed": false,
+      "body_names": [
+        "Ref Exciter"
+      ],
+      "requested_body_names": [
+        "Ref Exciter"
+      ],
+      "param_names": [
+        "d175",
+        "d176"
+      ],
+      "type": "cylinder",
+      "base": [
+        "ex_x",
+        "ex_y",
+        "-proud"
+      ],
+      "axis": [0.0, 0.0, 1.0],
+      "radius": "(ex_d) / 2",
+      "height": "ex_h",
+      "operation": "new_body"
+    },
+    {
+      "id": 69,
+      "name": "Ref Foam",
+      "suppressed": false,
+      "body_names": [
+        "Ref Foam"
+      ],
+      "requested_body_names": [
+        "Ref Foam"
+      ],
+      "param_names": [
+        "d177",
+        "d178"
+      ],
+      "type": "cylinder",
+      "base": [
+        "ex_x",
+        "ex_y",
+        "ex_h - proud"
+      ],
+      "axis": [0.0, 0.0, 1.0],
+      "radius": "(seat_d) / 2",
+      "height": "foam",
+      "operation": "new_body"
+    },
+    {
+      "id": 70,
+      "name": "Ref Holder",
+      "suppressed": false,
+      "body_names": [
+        "Ref Holder"
+      ],
+      "requested_body_names": [
+        "Ref Holder"
+      ],
+      "param_names": [
+        "d179",
+        "d180",
+        "d181"
+      ],
+      "type": "box",
+      "corner": [
+        "Lin/2 - b_clr - bat_l/2",
+        "Din/2 - b_clr - bat_w/2",
+        "t + 10 mm"
+      ],
+      "length": "bat_l",
+      "width": "bat_w",
+      "height": "20 mm",
+      "operation": "new_body",
+      "centred": true
+    },
+    {
+      "id": 71,
+      "name": "Ref Amp PCB",
+      "suppressed": false,
+      "body_names": [
+        "Ref Amp PCB"
+      ],
+      "requested_body_names": [
+        "Ref Amp PCB"
+      ],
+      "param_names": [
+        "d182",
+        "d183",
+        "d184"
+      ],
+      "type": "box",
+      "corner": [
+        "amp_x0 + b_clr + amp_l/2",
+        "-Din/2 + b_clr + amp_w/2",
+        "t + amp_lift + pcb/2"
+      ],
+      "length": "amp_l",
+      "width": "amp_w",
+      "height": "pcb",
+      "operation": "new_body",
+      "centred": true
+    },
+    {
+      "id": 72,
+      "name": "Ref Amp Parts",
+      "suppressed": false,
+      "body_names": [
+        "Ref Amp Parts"
+      ],
+      "requested_body_names": [
+        "Ref Amp Parts"
+      ],
+      "param_names": [
+        "d185",
+        "d186",
+        "d187"
+      ],
+      "type": "box",
+      "corner": [
+        "amp_x0 + b_clr + amp_l/2",
+        "-Din/2 + b_clr + 1 mm + (amp_w - 4 mm)/2",
+        "t + amp_lift + pcb + 6.7 mm"
+      ],
+      "length": "amp_l - 2 mm",
+      "width": "amp_w - 4 mm",
+      "height": "13.4 mm",
+      "operation": "new_body",
+      "centred": true
+    },
+    {
+      "id": 73,
+      "name": "Ref Pot 1",
+      "suppressed": false,
+      "body_names": [
+        "Ref Pot 1"
+      ],
+      "requested_body_names": [
+        "Ref Pot 1"
+      ],
+      "param_names": [
+        "d188",
+        "d189"
+      ],
+      "type": "cylinder",
+      "base": [
+        "amp_x0 + b_clr + pot1",
+        "-Din/2 + b_clr",
+        "t + amp_lift + pcb + 6.5 mm"
+      ],
+      "axis": [0.0, -1.0, 0.0],
+      "radius": "(6 mm) / 2",
+      "height": "15 mm",
+      "operation": "new_body"
+    },
+    {
+      "id": 74,
+      "name": "Ref Pot 2",
+      "suppressed": false,
+      "body_names": [
+        "Ref Pot 2"
+      ],
+      "requested_body_names": [
+        "Ref Pot 2"
+      ],
+      "param_names": [
+        "d190",
+        "d191"
+      ],
+      "type": "cylinder",
+      "base": [
+        "amp_x0 + b_clr + pot1 + pot_pitch",
+        "-Din/2 + b_clr",
+        "t + amp_lift + pcb + 6.5 mm"
+      ],
+      "axis": [0.0, -1.0, 0.0],
+      "radius": "(6 mm) / 2",
+      "height": "15 mm",
+      "operation": "new_body"
+    },
+    {
+      "id": 75,
+      "name": "Ref Pot 3",
+      "suppressed": false,
+      "body_names": [
+        "Ref Pot 3"
+      ],
+      "requested_body_names": [
+        "Ref Pot 3"
+      ],
+      "param_names": [
+        "d192",
+        "d193"
+      ],
+      "type": "cylinder",
+      "base": [
+        "amp_x0 + b_clr + pot1 + 2*pot_pitch",
+        "-Din/2 + b_clr",
+        "t + amp_lift + pcb + 6.5 mm"
+      ],
+      "axis": [0.0, -1.0, 0.0],
+      "radius": "(6 mm) / 2",
+      "height": "15 mm",
+      "operation": "new_body"
+    },
+    {
+      "id": 76,
+      "name": "Ref Rocker",
+      "suppressed": false,
+      "body_names": [
+        "Ref Rocker"
+      ],
+      "requested_body_names": [
+        "Ref Rocker"
+      ],
+      "param_names": [
+        "d194",
+        "d195",
+        "d196"
+      ],
+      "type": "box",
+      "corner": [
+        "rk_x",
+        "-Dout/2 + 8.8 mm",
+        "rk_z"
+      ],
+      "length": "12.5 mm",
+      "width": "17.6 mm",
+      "height": "18.5 mm",
+      "operation": "new_body",
+      "centred": true
+    },
+    {
+      "id": 77,
+      "name": "Ref Rocker Bezel",
+      "suppressed": false,
+      "body_names": [
+        "Ref Rocker Bezel"
+      ],
+      "requested_body_names": [
+        "Ref Rocker Bezel"
+      ],
+      "param_names": [
+        "d197",
+        "d198",
+        "d199"
+      ],
+      "type": "box",
+      "corner": [
+        "rk_x",
+        "-Dout/2 - 1 mm",
+        "rk_z"
+      ],
+      "length": "15 mm",
+      "width": "2 mm",
+      "height": "21 mm",
+      "operation": "new_body",
+      "centred": true
+    },
+    {
+      "id": 78,
+      "name": "Ref Charger PCB",
+      "suppressed": false,
+      "body_names": [
+        "Ref Charger PCB"
+      ],
+      "requested_body_names": [
+        "Ref Charger PCB"
+      ],
+      "param_names": [
+        "d200",
+        "d201",
+        "d202"
+      ],
+      "type": "box",
+      "corner": [
+        "tp_x0 + s_clr + tp_w/2",
+        "-Din/2 + s_clr + tp_l/2",
+        "t + sb_lift + pcb/2"
+      ],
+      "length": "tp_w",
+      "width": "tp_l",
+      "height": "pcb",
+      "operation": "new_body",
+      "centred": true
+    },
+    {
+      "id": 79,
+      "name": "Ref Charger USB",
+      "suppressed": false,
+      "body_names": [
+        "Ref Charger USB"
+      ],
+      "requested_body_names": [
+        "Ref Charger USB"
+      ],
+      "param_names": [
+        "d203",
+        "d204",
+        "d205"
+      ],
+      "type": "box",
+      "corner": [
+        "tp_x0 + s_clr + tp_w/2",
+        "-Din/2 + s_clr - 0.5 mm + 7.35 mm/2",
+        "usb_z"
+      ],
+      "length": "8.94 mm",
+      "width": "7.35 mm",
+      "height": "3.2 mm",
+      "operation": "new_body",
+      "centred": true
+    },
+    {
+      "id": 80,
+      "name": "Ref C5 PCB",
+      "suppressed": false,
+      "body_names": [
+        "Ref C5 PCB"
+      ],
+      "requested_body_names": [
+        "Ref C5 PCB"
+      ],
+      "param_names": [
+        "d206",
+        "d207",
+        "d208"
+      ],
+      "type": "box",
+      "corner": [
+        "c5_x0 + s_clr + c5_w/2",
+        "-Din/2 + s_clr + c5_l/2",
+        "t + sb_lift + pcb/2"
+      ],
+      "length": "c5_w",
+      "width": "c5_l",
+      "height": "pcb",
+      "operation": "new_body",
+      "centred": true
+    },
+    {
+      "id": 81,
+      "name": "Ref C5 USB",
+      "suppressed": false,
+      "body_names": [
+        "Ref C5 USB"
+      ],
+      "requested_body_names": [
+        "Ref C5 USB"
+      ],
+      "param_names": [
+        "d209",
+        "d210",
+        "d211"
+      ],
+      "type": "box",
+      "corner": [
+        "c5_x0 + s_clr + c5_w/2",
+        "-Din/2 + s_clr - 0.5 mm + 7.35 mm/2",
+        "usb_z"
+      ],
+      "length": "8.94 mm",
+      "width": "7.35 mm",
+      "height": "3.2 mm",
+      "operation": "new_body",
+      "centred": true
+    },
+    {
+      "id": 82,
+      "name": "Ref DAC PCB",
+      "suppressed": false,
+      "body_names": [
+        "Ref DAC PCB"
+      ],
+      "requested_body_names": [
+        "Ref DAC PCB"
+      ],
+      "param_names": [
+        "d212",
+        "d213",
+        "d214"
+      ],
+      "type": "box",
+      "corner": [
+        "dac_x0 + s_clr + dac_l/2",
+        "dac_y0 + s_clr + dac_w/2",
+        "t + sb_lift + pcb/2"
+      ],
+      "length": "dac_l",
+      "width": "dac_w",
+      "height": "pcb",
+      "operation": "new_body",
+      "centred": true
+    },
+    {
+      "id": 83,
+      "name": "Ref Boost PCB",
+      "suppressed": false,
+      "body_names": [
+        "Ref Boost PCB"
+      ],
+      "requested_body_names": [
+        "Ref Boost PCB"
+      ],
+      "param_names": [
+        "d215",
+        "d216",
+        "d217"
+      ],
+      "type": "box",
+      "corner": [
+        "mt_x0 + s_clr + mt_l/2",
+        "mt_y0 + s_clr + mt_w/2",
+        "t + sb_lift + pcb/2"
+      ],
+      "length": "mt_l",
+      "width": "mt_w",
+      "height": "pcb",
+      "operation": "new_body",
+      "centred": true
+    },
+    {
+      "id": 84,
+      "name": "Lid Print Copy",
+      "suppressed": false,
+      "body_names": [
+        "Lid Print"
+      ],
+      "requested_body_names": [
+        "Lid Print"
+      ],
+      "param_names": [
+        "d218",
+        "d219",
+        "d220",
+        "d221"
+      ],
+      "type": "move",
+      "bodies": [
+        "Lid"
+      ],
+      "translate": [
+        "0",
+        "-(Dout + 15 mm)",
+        "H + tl"
+      ],
+      "rotate_axis": [1.0, 0.0, 0.0],
+      "origin": [0.0, 0.0, 0.0],
+      "angle": "180 deg",
+      "copy": true,
+      "copy_frames": [
+        [
+          [1.0, 0.0, 0.0, 0.0],
+          [0.0, 1.0, 0.0, 0.0],
+          [0.0, 0.0, 1.0, 0.0],
+          [0.0, 0.0, 0.0, 1.0]
+        ]
+      ]
+    }
+  ],
+  "next_id": 85,
+  "next_component_color_index": 0,
+  "appearances": {
+    "bodies": {
+      "Case": {
+        "name": "Custom",
+        "color": [217, 212, 199],
+        "opacity": 1.0
+      },
+      "Lid": {
+        "name": "Custom",
+        "color": [217, 212, 199],
+        "opacity": 1.0
+      },
+      "Lid Print": {
+        "name": "Custom",
+        "color": [217, 212, 199],
+        "opacity": 1.0
+      },
+      "Ref Amp PCB": {
+        "name": "Custom",
+        "color": [47, 125, 74],
+        "opacity": 1.0
+      },
+      "Ref Amp Parts": {
+        "name": "Custom",
+        "color": [79, 143, 95],
+        "opacity": 0.45
+      },
+      "Ref Boost PCB": {
+        "name": "Custom",
+        "color": [47, 125, 74],
+        "opacity": 1.0
+      },
+      "Ref C5 PCB": {
+        "name": "Custom",
+        "color": [47, 125, 74],
+        "opacity": 1.0
+      },
+      "Ref C5 USB": {
+        "name": "Custom",
+        "color": [169, 176, 184],
+        "opacity": 1.0
+      },
+      "Ref Charger PCB": {
+        "name": "Custom",
+        "color": [47, 125, 74],
+        "opacity": 1.0
+      },
+      "Ref Charger USB": {
+        "name": "Custom",
+        "color": [169, 176, 184],
+        "opacity": 1.0
+      },
+      "Ref DAC PCB": {
+        "name": "Custom",
+        "color": [107, 63, 160],
+        "opacity": 1.0
+      },
+      "Ref Exciter": {
+        "name": "Custom",
+        "color": [200, 100, 60],
+        "opacity": 1.0
+      },
+      "Ref Foam": {
+        "name": "Custom",
+        "color": [232, 195, 90],
+        "opacity": 1.0
+      },
+      "Ref Holder": {
+        "name": "Custom",
+        "color": [58, 63, 70],
+        "opacity": 1.0
+      },
+      "Ref Pot 1": {
+        "name": "Custom",
+        "color": [169, 176, 184],
+        "opacity": 1.0
+      },
+      "Ref Pot 2": {
+        "name": "Custom",
+        "color": [169, 176, 184],
+        "opacity": 1.0
+      },
+      "Ref Pot 3": {
+        "name": "Custom",
+        "color": [169, 176, 184],
+        "opacity": 1.0
+      },
+      "Ref Rocker": {
+        "name": "Custom",
+        "color": [34, 38, 43],
+        "opacity": 1.0
+      },
+      "Ref Rocker Bezel": {
+        "name": "Custom",
+        "color": [34, 38, 43],
+        "opacity": 1.0
+      }
+    }
+  },
+  "visibility": {
+    "hidden_bodies": [
+      "Lid Print"
+    ],
+    "hidden_occurrences": [],
+    "hidden_origin": [],
+    "hidden_sketches": [],
+    "shown_sketches": []
+  }
+}

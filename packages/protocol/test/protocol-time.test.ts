@@ -56,7 +56,7 @@ describe('time ops', () => {
   });
 
   it('names time.threshold among the hub events, with its fields', () => {
-    expect(HUB_EVENT_TYPES.at(-1)).toBe('time.threshold');
+    expect(HUB_EVENT_TYPES.at(-4)).toBe('time.threshold');
     const ok = { level: 6, depth: 7, symbol: 'η', unit: 'Helion', quarter: 'end', cycle: '717211', at: '1791464172427957', stamp: 'α#6 β#4 γ#4 δ#2 ε#7 35η 0ι 0λ 0ν' };
     expect(HUB_EVENT_FIELDS['time.threshold'].safeParse(ok).success).toBe(true);
     expect(HUB_EVENT_FIELDS['time.threshold'].safeParse({ ...ok, unit: null }).success).toBe(true);

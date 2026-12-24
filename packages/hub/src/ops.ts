@@ -15,6 +15,8 @@ import type { Handler, HubContext } from './context.ts';
 import { CAMERA_HANDLERS } from './camera/ops.ts';
 import { CSI_HANDLERS } from './csi/ops.ts';
 import { DISPLAY_HANDLERS } from './display/ops.ts';
+import { SCREEN_HANDLERS } from './screens/ops.ts';
+import { WIDGET_HANDLERS } from './widgets/ops.ts';
 import { HUB_HANDLERS } from './doctor/ops.ts';
 import { mintCursor, mintTimeUs, sinceSeqOf } from './events/index.ts';
 import { fenceDiag, fenceDiagDevice, portDevice } from './fixture/fence.ts';
@@ -40,6 +42,7 @@ import { DEVICE_PINS_HANDLERS } from './wiring/pins.ts';
 import { STORAGE_HANDLERS } from './storage/ops.ts';
 import { APP_HOST_HANDLERS } from './app-host/ops.ts';
 import { CLOCK_HANDLERS } from './clock/ops.ts';
+import { SENSOR_HANDLERS } from './sensor/ops.ts';
 import { SCALE_HANDLERS } from './scale/ops.ts';
 import { diagLinkTarget, diagOverLink } from './router/diag.ts';
 import { routerStatus } from './router/index.ts';
@@ -49,7 +52,9 @@ import { OTA_HANDLERS } from './ota/ops.ts';
 import { normalizeMac, pathKey } from './serial.ts';
 import { TESTS_HANDLERS } from './tests/ops.ts';
 import { TIME_HANDLERS } from './time/ops.ts';
-import { RECORD_HANDLERS } from './records/ops.ts';
+import { FEED_HANDLERS } from './feed/ops.ts';
+import { FLOW_HANDLERS } from './flow/ops.ts';
+import { HTTPS_HANDLERS, RECORD_HANDLERS } from './records/ops.ts';
 import { VIEW_HANDLERS } from './apps/views.ts';
 
 // Moved to context.ts (design c3 §4); re-exported for existing importers.
@@ -288,7 +293,7 @@ export const HANDLERS: Record<OpName, Handler> = {
       // a registry that cannot list yet: the count is unknown, not an error of hub_status
     }
     // C6 parts (design c6 §3.3): each may add warnings (LNP_DENIED, the advert, a stale dashboard, ...).
-    for (const part of [hub.portPolicy, hub.prompts, hub.leases, hub.lnp, hub.advert, hub.appServer, hub.wsServer, hub.staticSite, hub.latencyProbe, hub.fixture, hub.peers, hub.records]) {
+    for (const part of [hub.portPolicy, hub.prompts, hub.leases, hub.lnp, hub.advert, hub.appServer, hub.wsServer, hub.staticSite, hub.latencyProbe, hub.fixture, hub.peers, hub.records, hub.flows]) {
       warnings.push(...(part?.warnings?.() ?? []));
     }
     const lnp = hub.lnp?.status();
@@ -586,6 +591,10 @@ export const HANDLERS: Record<OpName, Handler> = {
     hub.jobs.logs(input.job_id, input.after_line, input.max_lines, input.errors_only),
   job_list: (input: { limit: number; origin?: JobOrigin }, hub) => ({ jobs: hub.jobs.list(input.limit, input.origin) }),
   job_cancel: (input: { job_id: string }, hub) => hub.jobs.cancel(input.job_id),
+  job_finish: async (input: { job_id: string; wait_s?: number }, hub) => {
+    await hub.jobs.finish(input.job_id);
+    return hub.jobs.wait(input.job_id, Math.min(input.wait_s ?? 0, MAX_WAIT_S));
+  },
 
   // Checkpoint C3 groups (design c3 §4): registry and provisioning (H1), node links, router, events (H2).
   ...REGISTRY_HANDLERS,
@@ -608,6 +617,7 @@ export const HANDLERS: Record<OpName, Handler> = {
   ...FIXTURE_HANDLERS,
   // M2-C5 (design m2-c5-display D10): display_snapshot, display_render (H; input_simulate's touch is in LINKS_HANDLERS).
   ...DISPLAY_HANDLERS,
+  ...SCREEN_HANDLERS, // screen_show: anything on a screen that is a page (design web-device-w1 D4)
   // A1 (design audio-a1 D8): audio_record, audio_play, audio_level; A2 (design audio-a2 D5): audio_monitor.
   ...AUDIO_HANDLERS,
   // CSI-1 (design csi-c1 D13): csi_stream, csi_status (stream C's stubs until H).
@@ -627,5 +637,10 @@ export const HANDLERS: Record<OpName, Handler> = {
   // WIRING-2 (design wiring-w2 D2): device_pins.
   ...DEVICE_PINS_HANDLERS,
   ...VIEW_HANDLERS, // view_open (design phone-p1 D11)
+  ...FEED_HANDLERS, // feed_*: the record store as one timeline (design feed-f1)
+  ...FLOW_HANDLERS, // capture_*, trigger_*, flow_*: what is taken from the boards, and when (design flow-f1)
+  ...HTTPS_HANDLERS, // client_cert: the certificate of the client port's https (design web-device-w1 §2)
+  ...WIDGET_HANDLERS, // widget_*: something to see and to answer on a screen (design screen-s1 D5)
+  ...SENSOR_HANDLERS, // sensor_*: what a device measures, now and over time (design phone-p1 D2)
   ...RECORD_HANDLERS, // record_*, client_*, pairing_make: the record store and the hub's clients (design unify-u1)
 };

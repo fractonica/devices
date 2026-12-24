@@ -216,7 +216,8 @@
   }
 
   .devs-row {
-    grid-template-columns: 14px minmax(0, 1fr) auto;
+    /* a long last event is cut short, never the name */
+    grid-template-columns: 14px minmax(0, 1fr) fit-content(58%);
     grid-template-areas:
       'bead name actions'
       '. signal event';

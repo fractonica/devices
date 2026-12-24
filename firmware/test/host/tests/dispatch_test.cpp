@@ -80,6 +80,7 @@ public:
     bool on() const override { return on_; }
     uint8_t brightness() const override { return brightness_; }
     uint32_t color() const override { return color_; }
+    fr::cap::LedAccess access() const override { return fr::cap::LedAccess::open; }
     fr::cap::LedTraits traits() const override { return traits_; }
 
     using Led::emit_effect_done;
@@ -233,7 +234,7 @@ TEST(dispatch_identity)
     CHECK_EQ(led.cap_id(), 0x0002);
     CHECK_EQ(std::string_view(led.type_name()), "fr.led");
     CHECK_EQ(led.version().major, 1);
-    CHECK_EQ(led.version().minor, 0);
+    CHECK_EQ(led.version().minor, 1);
     FakeNode node;
     CHECK_EQ(node.cap_id(), 0x00F0);
 }
@@ -692,8 +693,8 @@ TEST(diag_json_prints_traits)
         return Json(fr::cap::traits_to_json(cap, bytes)).print();
     };
     CHECK_EQ(traits(fr::cap::Button::kId, "08 01 10 02"), R"({"long_press":true,"multi_press_max":2})");
-    CHECK_EQ(traits(fr::cap::Led::kId, "08 01 10 01"), R"({"color":"rgb","dimmable":true})");
-    CHECK_EQ(traits(fr::cap::Led::kId, ""), R"({"color":"mono","dimmable":false})");
+    CHECK_EQ(traits(fr::cap::Led::kId, "08 01 10 01"), R"({"color":"rgb","dimmable":true,"lent":false})");
+    CHECK_EQ(traits(fr::cap::Led::kId, ""), R"({"color":"mono","dimmable":false,"lent":false})");
     CHECK_EQ(traits(fr::cap::Node::kId, ""), "{}");                // a capability without traits
     CHECK_EQ(traits(fr::cap::Led::kId, "08 07"), "<null>");        // not a LedColorMode member
     CHECK_EQ(traits(fr::cap::Button::kId, "0a"), "<null>");        // does not decode

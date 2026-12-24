@@ -258,10 +258,129 @@ private:
 
 - **Release the card before a serial flash:** a diag or flashing step that sends CMD0 (go idle) to the card so DAT0 (GPIO2) floats low again, letting `fr flash`/provision over the bridge work with the card in; until then the pytools hint says to power-cycle with the card out.
 - **A `tasks` diag command** (`uxTaskGetSystemState`, needs `CONFIG_FREERTOS_USE_TRACE_FACILITY`): the stack high-water marks of fr_stream, fr_core and the audio engine, to size `kStackBytes` from a measurement instead of a guess.
-- **A memory class between `default` and `small`** (codegen `memory:`): the FR_* table shrinks only, no IRAM moves and no Wi-Fi buffer caps, for a board with PSRAM and a stream (this one: 36 KB free at idle).
+- ~~**A memory class between `default` and `small`**~~: built as `memory: lean` (§14).
 - **The free-space figure:** check the 32 GB card on the Mac; if it is near empty, set `FF_FS_NOFSINFO` to recount free clusters at mount (slow on a large FAT32: measure).
 - **`sd_mount` for a hot insert** (the card is probed at init only; today a card put in later needs a reboot).
 - **A dimmable flash** (LEDC on GPIO4) and a motion-detection mode (frame difference on a qvga grab, an event with a snap).
 - **An S3 camera board manifest** (`esp32s3-wroom1-cam-n16r8` has the DVP pins) for a second `fr.camera` device and the `both`-target soak.
 - **Serial at 921600** on the bridge (the CH340 takes it) for faster provisioning and the serial OTA route.
 - **`portSel`'s description** in the op schema should name `path:<basename>` beside `usb:` and the device id.
+
+## 13. Pictures that never arrive: the RAM the matrix took (2026-12-22)
+
+**Seen** on cam-esp32-2 (build `9204e7c253d7`, the first with the LED matrix, on it since 2026-11-27): a snap or a live
+view sent 0 to 8 frames, then nothing passed for 3 s (`net_lost`), then the hub session was lost for tens of seconds.
+The same at −65…−72 dBm beside the router as at −73…−84. Boots 189–193 all report `reset_reason` 1 (power on or the
+RESET button): no panic, watchdog or brownout. The build before the matrix (`61a74691f5aa`) took
+pictures on it on 2026-11-25, some only on a second try (`DELIVERY_FAILED`).
+
+**Measured:**
+
+| | free, as the board reports it | of it, usable for data |
+|---|---|---|
+| §11's streams that worked (340 KB/s) | 36–39 KB | 23–26 KB |
+| this board before the matrix | 33.8 KB | about 21 KB |
+| with the matrix, idle | 23.6 KB | about 10.5 KB |
+| with the matrix, after a stream began | 14.5–17 KB | about 1.5–4 KB |
+
+- The right column is the left one less 13,088 B: the instruction RAM between `_iram_end` (0x4009CCE0) and 0x400A0000 is
+  given to the heap for 32-bit access only, and `MALLOC_CAP_INTERNAL` counts it. An estimate: whatever already sits in
+  that RAM was not counted as free, so the usable figure can be a little higher.
+- A full-size Wi-Fi frame takes about 1.6 KB in each direction, from this same RAM.
+
+**Conclusion, inferred, and borne out by the board since (below):** Wi-Fi and lwIP run out of buffers while a picture goes out. The
+restarts are not explained by it: a supply that dips under Wi-Fi's load would look the same.
+
+**Changed:**
+- `PixelsService` sizes its buffers by the driver (pixels-p1): 7,152 B less static RAM in `e32a-cam`, 448 B of heap.
+- `dvp_camera` sets `CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=6` (10): about 6.4 KB from boot. Six is the block-ack window,
+  the least ESP-IDF recommends. The buffers a picture leaves through (dynamic TX, 32) keep their number.
+- The heap figures count data RAM only, with `heap_min` ([05 §5.7](../spec/05-network.md)).
+
+Together about 13 KB: some 23 KB usable at idle is expected, what §11's streams had. **A trap when reading it:** the new
+`heap=` will say about what the old build said (23 KB), but it no longer counts the 13 KB that nothing could use.
+
+**Checked without the board:** the host suite, the `e32a-cam` image (the static RAM above is from its ELF) and
+`c3t-tap`, the other board with a chain. **To check on it:** a snap, a live view of a minute, `heap_min` after both.
+If that is still short, §12's memory class between `default` and `small` is next.
+
+**On the board (2026-12-22, build `81cd8f2e528c`):** it works, the owner says. Four photos of 800×600 came into
+the Feed, and 40 minutes on it had not restarted. But once, `heap_min` was **480 bytes**: a picture
+gets through with next to nothing to spare. So the class of §12 is worth building (done: §14); a longer live view was
+not measured.
+
+## 14. The memory class `lean` (2026-12-23)
+
+**What.** A profile's `memory:` takes a third value, `lean`, between `default` and `small` (`LEAN_MEMORY` in
+`packages/codegen/src/board.ts`); `e32a-cam` is set to it. It lowers eleven `FR_*` sizes and nothing else: Wi-Fi keeps
+its buffers and its code in IRAM, since taking those away is what broke this board's stream under `small` (§11). A
+gateway may not use it. No firmware code changed, only comments.
+
+**Where the RAM was.** `.dram0.bss` of the flashed build (`81cd8f2e528c`) is 129,672 B, and its largest pieces are ours:
+
+| table (ELF symbol) | before | `lean` | what was lowered |
+|---|---|---|---|
+| `fr_core` `s_net` | 30,248 | 23,184 | duplicate windows and directory 64 → 32, scheduled commands, relays and board-to-board frames 8 → 4, `air bench` sources 4 → 1 |
+| `fr_net` `s_hub` | 11,760 | 7,664 | the hub session's send queue 8 → 4 KB (a picture has a socket of its own) |
+| `fr_serial` `s_frames` | 8,212 | 4,116 | the serial frame ring 8 → 4 KB |
+| `fr_net` `s_sched` | 5,200 | 2,896 | ESP-NOW frames to send 16 → 8 |
+| `fr_net` `s_rx` | 4,608 | 2,304 | ESP-NOW frames received 16 → 8 |
+| `fr_serial` `s_logs` | 4,116 | 2,068 | the serial log ring 4 → 2 KB |
+| **`.dram0.bss`, whole image** | **129,672** | **107,760** | **21,912 B less** |
+
+**Why these sizes.**
+- The board has two LEDs, a camera and a matrix, and no button: it relays, schedules and talks to other boards little.
+- Its stored directory held 20 entries at its last boot, and 19 boards are registered. `small`'s 16 would refuse that
+  table; 32 leaves room.
+- **Kept at the default on purpose:** the outbox and the response cache (3 KB more to win), which repair losses on a weak
+  link and this board's is one; the ESP-NOW neighbours (0.4 KB); and the network log ring, which holds the boot's lines
+  until the hub's session is up: at 4 KB the last boot already lost some (`11 log lines dropped`), and those are the
+  lines that explain a restart.
+- What a full table does is unchanged: a fifth scheduled command answers BUSY, a fifth relay is not relayed, a full
+  queue drops a frame and counts it (diag `stats`).
+
+**Checked without the board:** both images built in a private copy before and after. `e32a-cam`: no compiler warning,
+the ESP-IDF options are those of the flashed build line for line, IRAM and `.dram0.data` unchanged, 1,645,296 B.
+`c3t-tap`: byte for byte the same image. The class's own tests hold it to `FR_*` sizes between `small`'s and the
+defaults. The host suite runs with the default sizes, so it does not exercise these; `small`'s lower ones run on the C5.
+
+**To check on the board** (both figures are in the `alive` log line, every 10 s):
+1. At idle: `heap=` about 43,000 (22,300 before, plus what the tables gave back, less §15's 1.2 KB).
+2. After a snap, and again after a live view of a few minutes: `heap_min=`, the least since the boot. It was 480.
+   About 20,000 is expected if a picture needs what it needed before. That is *inferred*: at 480 some requests had
+   probably failed already, so the real need may be higher. Under about 5,000 would mean it is still too tight.
+3. The stream's rate and drops are no worse than before, and `reset_reason` shows no restart.
+
+## 15. An update that crashed the board (2026-12-23)
+
+**Seen.** The first Wi-Fi update to `lean` failed on cam-esp32-2 (it ran `81cd8f2e528c`): the board restarted twice
+during the download, was `device_offline`, and stayed on its old image. Its log over USB, right after
+`fr_ota: slot ota_1 open`:
+
+```
+cam_hal: Guru Meditation Error: Core  0 panic'ed (Cache error).
+Cache disabled but cached memory region accessed
+```
+
+**Cause,** from the backtrace, read against a build of the same source: `esp_ota_write` → the flash driver writing a
+page → `ll_cam_dma_isr` → `ll_cam_send_event` (`cam_hal.c:259`). The sensor runs from boot, stream or not. While flash
+is written no task runs, so `cam_task` does not empty its event queue; the queue fills, and the interrupt prints a
+warning. Its format is in RAM (`DRAM_STR`), but the text it is given, `"EV-EOF-OVF"`, is an ordinary constant in flash,
+which cannot be read just then. It prints at the first overflow of a boot and at every hundredth, so an update can
+also go through: the one of 2026-12-22 did. The second restart stopped at the same `cam_hal: ` with the interrupt
+watchdog; that it is the same fault is *inferred*. **Any** flash write can do it, a saved setting too, not only an update.
+
+**Changed.** `hardware/drivers/dvp_camera/linker.lf` puts the constants of `cam_hal.c` in DRAM (`noflash_data`), as
+`drv8833_stepper` and `fixture_gpio` do for their own interrupts. The managed component itself is untouched, and its
+warnings are still printed. Stopping the camera during an update was the other way: it would not cover the other flash
+writes, and would need the camera brought up again after a failed one.
+
+**Checked without the board:** the `e32a-cam` image built in a private copy. The text is in `.dram0.data`, and of what
+the camera's two interrupts can reach, only FreeRTOS's assert texts (read when an assert fails) and
+`xTaskPriorityDisinherit` (mutexes only) are still in flash. 1,196 B more static RAM, so `lean` gives 20,716 B on
+balance; `.flash.text`, IRAM and the options are unchanged. Two tests in `packages/codegen/test/board.test.ts` hold
+the file and its place in the build.
+
+**To do on the board:** the image it runs now has the fault, so the first update goes **over USB** (no card in the
+slot): `fr deploy cam-esp32-2 --via serial`. Then one more over Wi-Fi, to see it go through (`fr ota cam-esp32-2 --via
+wifi --force`), and §14's three figures. `cam-esp32` has the same fault until it is updated.

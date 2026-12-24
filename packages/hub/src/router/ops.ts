@@ -12,6 +12,7 @@ import { formatCursor, FrError, INPUT_GESTURES, type JobOrigin, type LinksOpName
 import { ANALOG_IN_CONFIG_DEFAULTS, decodeMember, encodeMember, findCap, jsonSchema, statusName } from '@fractonica/protocol/gen';
 
 import { manifestCapsByFwPrefix } from '../artifacts.ts';
+import { accessOf } from '../apps/keep.ts';
 import type { Device, Handler, HubContext, HubEvent, OpInput, Presence } from '../context.ts';
 import type { Db } from '../db.ts';
 import { type EventQuery, EventStore, matchTypes, matchWhere, mintCursor, mintTimeUs, parseTypes, sinceSeqOf, subscribeFleet, tailEvents } from '../events/index.ts';
@@ -22,7 +23,7 @@ import { hubName } from '../peers/identity.ts';
 import { netPresence, presenceView } from '../peers/index.ts';
 import { humanPrompt, type WaitPrompt } from '../prompts.ts';
 import { nowUs } from '../ring.ts';
-import { CapDirectory, instanceNamed, type PortCap } from './caps.ts';
+import { CapDirectory, instanceNamed, keptInstances, type PortCap } from './caps.ts';
 import { routerInfo, routerInstances } from './index.ts';
 import { guarded } from '../crash.ts';
 
@@ -242,8 +243,11 @@ export function inputMismatch(hub: Pick<HubContext, 'db' | 'router'>, dev: Devic
   return { device: dev.device_id, alias: dev.alias, status: 'invalid_input', error: `${dev.alias} ${instance} is ${inst.cap}: ${INPUT_WHAT[kind]} needs ${want}${also}` };
 }
 
-/** The instances of a device: what the router knows (live HELLO firmware, descriptor), else its registry firmware's manifest. */
-export function instancesOf(hub: Pick<HubContext, 'db' | 'router'>, dev: Device): PortCap[] | null {
+/** The instances of a device: what this hub knows by itself, else what the board's own hub said (peers/instances.ts). */
+export const instancesOf = (hub: Pick<HubContext, 'db' | 'router'>, dev: Device): PortCap[] | null => instancesKnownHere(hub, dev) ?? keptInstances(hub.db, dev.device_id);
+
+/** What the router knows of a device (live HELLO firmware, descriptor), else its registry firmware's manifest. */
+export function instancesKnownHere(hub: Pick<HubContext, 'db' | 'router'>, dev: Device): PortCap[] | null {
   const live = routerInstances(hub.router, dev.device_id);
   if (live) {
     return live;
@@ -301,7 +305,11 @@ export interface CommandOutcome {
   /** When the RESULT arrived (µs since the Unix epoch); for ack none, when the CMD was written (design c6 §3.3). */
   t_hub_us?: number;
   error?: string;
-  /** The router's CommandResult.details (UNSUPPORTED over a gateway: `{ via: 'gateway', reason: 'too_big' }`). */
+  /**
+   * The router's CommandResult.details (UNSUPPORTED over a gateway: `{ via: 'gateway', reason: 'too_big' }`), and
+   * `access` when the command was refused because the person who holds the device switched the instrument off (`off`),
+   * or because the device uses it itself (`taken`).
+   */
   details?: Record<string, unknown>;
 }
 
@@ -340,6 +348,18 @@ function planCommand(hub: HubContext, dev: Device, instance: string, command: st
   return { base, inst, cap, cmd, bytes, outcome: null };
 }
 
+/** What a refusal says that the device's `access` explains: its status alone reads as a board that cannot, or that has another program. */
+const HELD_BACK = { off: 'switched off on the device', taken: 'in use on the device itself' } as const;
+
+/** The instance's `access` when it is why the device refused (UNSUPPORTED while off, BUSY while taken; design phone-p1 D13, D16). */
+function heldBack(hub: HubContext, deviceId: string, instance: string, status: string): 'off' | 'taken' | null {
+  if (status !== 'unsupported' && status !== 'busy') {
+    return null;
+  }
+  const access = accessOf(routerInfo(hub.router, deviceId)?.properties?.[`${instance}.access`]);
+  return access === 'off' && status === 'unsupported' ? access : access === 'taken' && status === 'busy' ? access : null;
+}
+
 /** Sends a planned command; offline and timeout are outcomes, other failures throw. */
 async function sendPlanned(hub: HubContext, p: CommandPlan, opts: { ack: 'none' | 'result'; timeoutMs: number; duplicate?: boolean }): Promise<CommandOutcome> {
   if (p.outcome) {
@@ -352,15 +372,18 @@ async function sendPlanned(hub: HubContext, p: CommandPlan, opts: { ack: 'none' 
     if (opts.ack === 'none') {
       return { ...base, status: 'sent', link: r.link, t_hub_us: r.t_hub_us };
     }
+    const status = statusName(r.status)?.toLowerCase() ?? String(r.status);
+    const held = heldBack(hub, base.device, inst.name, status);
     const fields = r.fields.length ? decodeMember(cap.id, 'result', cmd.id, r.fields) : null;
     return {
       ...base,
-      status: statusName(r.status)?.toLowerCase() ?? String(r.status),
+      status,
       fields: fields === null ? {} : fields.ok ? fields.value : { raw: Buffer.from(r.fields).toString('hex'), error: fields.error },
       rtt_ms: r.rtt_ms,
       link: r.link,
       t_hub_us: r.t_hub_us,
-      ...(r.details ? { details: r.details } : {}),
+      ...(held ? { error: HELD_BACK[held] } : {}),
+      ...(r.details || held ? { details: { ...r.details, ...(held ? { access: held } : {}) } } : {}),
     };
   } catch (e) {
     if (e instanceof FrError && (e.code === 'DEVICE_OFFLINE' || e.code === 'TIMEOUT')) {

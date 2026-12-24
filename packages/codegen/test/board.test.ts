@@ -15,6 +15,7 @@ import {
   headerPositions,
   listDrivers,
   loadBoardManifest,
+  LEAN_MEMORY,
   loadDriver,
   MAX_INSTANCES,
   PROFILE_ROLES,
@@ -154,10 +155,10 @@ describe('the M1 profiles', () => {
           port: 2,
           cap: 'fr.led',
           cap_id: 2,
-          version: '1.0',
+          version: '1.1',
           driver: 'led_ws2812',
           config: { max_brightness: 64 },
-          traits: { color: 'rgb', dimmable: true },
+          traits: { color: 'rgb', dimmable: true, lent: false },
           bind: 'leds.rgb',
           pins: [{ gpio: 8, role: 'gpio' }],
         },
@@ -193,7 +194,7 @@ describe('the M1 profiles', () => {
       port: 2,
       driver: 'led_gpio',
       config: { max_brightness: 255 },
-      traits: { color: 'mono', dimmable: false },
+      traits: { color: 'mono', dimmable: false, lent: false },
     });
     expect(file(r, 'fr_board/fr_board.cpp')).toContain('c.gpio = 15;');
     expect(file(r, 'fr_board/CMakeLists.txt')).toContain('PRIV_REQUIRES button_gpio led_gpio)');
@@ -439,7 +440,7 @@ describe('validation', () => {
       y.caps.status.bind = 'leds.status';
     });
     expect(messages(dir)).toEqual([
-      "unknown driver 'button_touch' (known: adc_audio, adc_oneshot, button_gpio, button_pin, cst816_i2c, drv8833_stepper, ds3231_i2c, dvp_camera, espnow_tx, fixture_gpio, fixture_ws2812_rx, fractonica_face, gc9a01_spi, haptic_ledc, haptic_sdm, hx711_gpio, i2s_amp, i2s_mic, led_gpio, led_ws2812, ledc_buzzer, pixels_ws2812, sdmmc_card, sdspi_card, ssd1306_i2c, ssd1683_spi, st7789_spi, tp4056, tp5000, wifi_csi)",
+      "unknown driver 'button_touch' (known: adc_audio, adc_oneshot, button_gpio, button_pin, cst816_i2c, drv8833_stepper, ds3231_i2c, dvp_camera, espnow_tx, fixture_gpio, fixture_ws2812_rx, fractonica_face, gc9a01_spi, haptic_ledc, haptic_sdm, hx711_gpio, i2s_amp, i2s_mic, led_gpio, led_ws2812, ledc_buzzer, pcm5102a, pixels_ws2812, sdmmc_card, sdspi_card, ssd1306_i2c, ssd1683_spi, st7789_spi, tp4056, tp5000, wifi_csi)",
       "driver led_ws2812 does not accept leds.status of kind 'gpio' (accepts: ws2812)",
     ]);
   });
@@ -501,14 +502,14 @@ describe('validation', () => {
     });
     expect(gen(dir, 'c6-pad').manifest.caps.map((c) => c.traits)).toEqual([
       { long_press: false, multi_press_max: 3 },
-      { color: 'rgb', dimmable: true },
+      { color: 'rgb', dimmable: true, lent: false },
       {},
     ]);
     // A driver that declares nothing leaves the capability's defaults.
     edit(dir, 'hardware/drivers/led_ws2812/driver.yaml', (y) => {
       delete y.traits;
     });
-    expect(gen(dir, 'c6-pad').manifest.caps[1].traits).toEqual({ color: 'mono', dimmable: false });
+    expect(gen(dir, 'c6-pad').manifest.caps[1].traits).toEqual({ color: 'mono', dimmable: false, lent: false });
   });
 
   it("rejects driver traits the capability does not have or cannot hold", () => {
@@ -578,7 +579,7 @@ describe('validation', () => {
 describe('driver manifests', () => {
   const drivers = listDrivers(ROOT);
 
-  it('lists the M1 drivers, the M2-C1 fixture drivers, M2-C3\'s adc_oneshot, the M2-C5 panel and touch drivers, A1\'s I2S ones, A2\'s adc_audio, CSI-1\'s radio drivers, CAM-1\'s camera and card, SCALE-1\'s HX711 and ROUND-1\'s panel, POWER-1\'s chargers and haptic output, STEPPER-1\'s DRV8833, BUZZER-1\'s LEDC buzzer and HAPTIC-1\'s sigma-delta motor', () => {
+  it('lists the M1 drivers, the M2-C1 fixture drivers, M2-C3\'s adc_oneshot, the M2-C5 panel and touch drivers, A1\'s I2S ones, A2\'s adc_audio, CSI-1\'s radio drivers, CAM-1\'s camera and card, SCALE-1\'s HX711 and ROUND-1\'s panel, POWER-1\'s chargers and haptic output, STEPPER-1\'s DRV8833, BUZZER-1\'s LEDC buzzer, HAPTIC-1\'s sigma-delta motor and THUMPER-1\'s PCM5102A', () => {
     expect(drivers).toEqual([
       'adc_audio',
       'adc_oneshot',
@@ -601,6 +602,7 @@ describe('driver manifests', () => {
       'led_gpio',
       'led_ws2812',
       'ledc_buzzer',
+      'pcm5102a',
       'pixels_ws2812',
       'sdmmc_card',
       'sdspi_card',
@@ -653,6 +655,18 @@ describe('driver manifests', () => {
       expect(features).toBeDefined();
       expect(d.traits).toEqual({ color: /\.rgb = true/.test(features!) ? 'rgb' : 'mono', dimmable: /\.dimmable = true/.test(features!) });
     }
+  });
+
+  // A linker.lf that CMakeLists.txt forgets builds without a word, and its interrupt then reads flash during an update.
+  it.each(drivers)('%s: its linker.lf is part of the build, and its CMakeLists.txt names no other', (id) => {
+    const dir = join(ROOT, 'hardware', 'drivers', id);
+    const cmake = readFileSync(join(dir, 'CMakeLists.txt'), 'utf8');
+    expect(/^\s*LDFRAGMENTS "linker\.lf"\)/m.test(cmake)).toBe(existsSync(join(dir, 'linker.lf')));
+  });
+
+  it("dvp_camera keeps esp32-camera's cam_hal.c out of flash: its interrupt prints from there (design camera-c1 §15)", () => {
+    const lf = readFileSync(join(ROOT, 'hardware', 'drivers', 'dvp_camera', 'linker.lf'), 'utf8');
+    expect(lf).toMatch(/^archive: libespressif__esp32-camera\.a\nentries:\n {4}cam_hal \(noflash_data\)$/m);
   });
 
   it('rejects a driver.yaml whose gpio count does not match its pin fields', () => {
@@ -1520,7 +1534,7 @@ describe('displays, touch and the Touch-LCD-2 (design m2-c5-display D9)', () => 
     const r = gen(dir, S3T, false);
     expect(r.manifest.caps.map((c) => [c.name, c.traits])).toEqual([
       ['boot', { long_press: true, multi_press_max: 2 }],
-      ['lcd', { width: 240, height: 320, color: 'rgb565', ui: true, touch: false, round: false, epaper: false }],
+      ['lcd', { width: 240, height: 320, color: 'rgb565', ui: true, touch: false, round: false, epaper: false, page: false, lent: false }],
       ['touch', { width: 0, height: 0, display: 0 }],
       ['tx', {}],
     ]);
@@ -1640,7 +1654,7 @@ describe('audio: multi-pin binds, I2S controllers and the audio board (design au
     expect(r.instances.spk).toEqual({
       bind: '{bclk: gpio.14, ws: gpio.13, dout: gpio.12}',
       pins: [14, 13, 12],
-      driverConfig: { bclk: 14, ws: 13, dout: 12, sd: -1, port: 1, share_with: 0 },
+      driverConfig: { bclk: 14, ws: 13, dout: 12, sd: -1, port: 1, share_with: 0, slot_bits: 'b16' },
     });
     const cpp = file(r, 'fr_board/fr_board.cpp');
     expect(cpp).toContain('    c.slot = fr::drv::I2sMic::Slot::left;\n');
@@ -2027,7 +2041,43 @@ describe('CSI-1: the C5 target, doit-espc5-32 and c5d-csi (design csi-c1 D1, D3,
     edit(dir, PROFILE('c3o-pad'), (y) => {
       y.memory = 'tiny';
     });
-    expect(issuesOf(() => gen(dir, 'c3o-pad', false)).map((i) => `${i.path}: ${i.message}`)).toEqual(['memory: Invalid option: expected one of "default"|"small"']);
+    expect(issuesOf(() => gen(dir, 'c3o-pad', false)).map((i) => `${i.path}: ${i.message}`)).toEqual(['memory: Invalid option: expected one of "default"|"lean"|"small"']);
+  });
+
+  it('memory: lean only shrinks FR_* tables: every size between small\'s and the Kconfig default, and no IDF option', () => {
+    // "config FR_X", then its range and default, from the components' Kconfig files.
+    const kconfig = ['fr_net', 'fr_serial', 'fr_core'].map((c) => readFileSync(join(ROOT, 'firmware', 'components', c, 'Kconfig'), 'utf8')).join('\n');
+    const limits = (sym: string) => {
+      const m = new RegExp(`config ${sym.slice('CONFIG_'.length)}\\n(?:(?!\\n {4}config )[^])*?range (\\d+) (\\d+)\\n\\s+default (\\d+)`).exec(kconfig);
+      expect(m, sym).not.toBeNull();
+      return { min: Number(m![1]), max: Number(m![2]), default: Number(m![3]) };
+    };
+    const small = new Map(SMALL_MEMORY);
+    for (const [sym, value] of LEAN_MEMORY) {
+      expect(sym).toMatch(/^CONFIG_FR_/);
+      const k = limits(sym);
+      expect(Number(value), sym).toBeGreaterThanOrEqual(k.min);
+      expect(Number(value), sym).toBeLessThan(k.default);
+      expect(Number(value), sym).toBeGreaterThanOrEqual(Number(small.get(sym)));
+    }
+    const names = LEAN_MEMORY.map(([sym]) => sym);
+    expect(new Set(names).size).toBe(names.length);
+    // What repairs losses on a weak link, and the boot's log lines, keep their size (design camera-c1 §14).
+    for (const kept of ['CONFIG_FR_NET_OUTBOX', 'CONFIG_FR_NET_RESP_CACHE', 'CONFIG_FR_SERIAL_NET_LOG_RING']) {
+      expect(names).not.toContain(kept);
+    }
+
+    const dir = fixture({ locks: true });
+    edit(dir, PROFILE('c3o-pad'), (y) => {
+      y.memory = 'lean';
+    });
+    const sdk = file(gen(dir, 'c3o-pad', false), 'sdkconfig.board');
+    expect(sdk).toContain('# memory: lean (design camera-c1 §14)');
+    expect(sdk).toContain(`\n${LEAN_MEMORY.map(([sym, value]) => `${sym}=${value}`).join('\n')}\n`);
+    edit(dir, PROFILE('c6g-gateway'), (y) => {
+      y.memory = 'lean';
+    });
+    expect(messages(dir, 'c6g-gateway')).toEqual(["memory: lean is a streaming node's class; a gateway bridges the whole fleet and keeps the full tables"]);
   });
 
   it('every pad profile gained fr.radio_tx tx after its other ports', () => {
@@ -2119,8 +2169,10 @@ describe('CAM-1: the esp32 target, aithinker-esp32-cam and e32a-cam (design came
     expect(sdk).toContain('\nCONFIG_FR_SERIAL_UART=y\n');
     expect(sdk).not.toContain('CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG');
     expect(sdk).toContain('CONFIG_SPIRAM=y\nCONFIG_SPIRAM_MODE_QUAD=y\nCONFIG_SPIRAM_USE_CAPS_ALLOC=y\n');
-    expect(sdk).toContain("# From the bound drivers' driver.yaml `sdkconfig` (design m2-c1-hil D5).\nCONFIG_CAMERA_CORE0=y\n");
-    expect(sdk).not.toMatch(/memory: small|CONFIG_FR_CORE_TASK_STACK/);
+    expect(sdk).toContain("# From the bound drivers' driver.yaml `sdkconfig` (design m2-c1-hil D5).\nCONFIG_CAMERA_CORE0=y\nCONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=6\n");
+    // Design camera-c1 §14: smaller tables, and none of `small`'s Wi-Fi and IRAM options (§11: they broke the stream).
+    expect(sdk).toContain(`\n${LEAN_MEMORY.map(([sym, value]) => `${sym}=${value}`).join('\n')}\n`);
+    expect(sdk).not.toMatch(/memory: small|IRAM_OPT|WIFI_DYNAMIC|INTO_FLASH|CONFIG_FR_CORE_TASK_STACK/);
     const cpp = file(r, 'fr_board/fr_board.cpp');
     expect(cpp).toContain('#include "fr/drv/dvp_camera.hpp"\n#include "fr/drv/led_gpio.hpp"\n#include "fr/drv/pixels_ws2812.hpp"\n#include "fr/drv/sdmmc_card.hpp"\n');
     expect(cpp).toContain('// cam: fr.camera on port 3, driver dvp_camera on cameras.main, store sdmmc_card on sd_cards.card\n');
@@ -2551,7 +2603,7 @@ describe('HAPTIC-1: a solenoid and a vibration motor on c3s-stepper, LEDC channe
     expect(r.instances.kick.driverConfig).toEqual({ out: 1, pwm_hz: 20000, channel: 5 });
     expect(r.instances.buzz.driverConfig).toEqual({ out: 0, rate_hz: 312500 });
     expect(r.manifest.caps[4]).toMatchObject({ cap_id: 0x000d, config: { chemistry: 'lic', full_mv: 4200, report_hz: 10 } });
-    expect(r.manifest.caps[5]).toMatchObject({ cap_id: 0x000e, version: '1.1', config: { kind: 'solenoid', rated_mv: 4200, supply: 'cap' }, traits: { pwm: true } });
+    expect(r.manifest.caps[5]).toMatchObject({ cap_id: 0x000e, version: '1.2', config: { kind: 'solenoid', rated_mv: 4200, supply: 'cap' }, traits: { pwm: true } });
     expect(r.manifest.caps[6]).toMatchObject({ cap_id: 0x000e, config: { kind: 'erm', rated_mv: 3000, supply: 'cap' }, traits: { pwm: true } });
     const cpp = file(r, 'fr_board/fr_board.cpp');
     expect(cpp).toContain('#include "fr/drv/haptic_sdm.hpp"');
@@ -2657,5 +2709,60 @@ describe('WIRING-2: the manifest says which GPIO each instance uses (design wiri
   it('a driver that binds nothing has no bind and no pins', () => {
     expect(of('c6-pad', 'tx')).not.toHaveProperty('bind');
     expect(of('c6-pad', 'tx').pins).toEqual([]);
+  });
+});
+
+describe('THUMPER-1: the DIYMall C5 Mini, a PCM5102A and an 18650 (design thumper-t1 D2-D6)', () => {
+  const THUMPER = 'c5m-thumper';
+  const messages = (dir: string) => issuesOf(() => gen(dir, THUMPER, false)).map((i) => i.message);
+
+  it('the board manifest: its LED and BOOT, each header GPIO in one place, ambiguous with doit-espc5-32 both ways', () => {
+    const b = loadBoardManifest(ROOT, 'diymall-esp32c5-mini') as Yaml;
+    expect(b.idf_target).toBe('esp32c5');
+    expect(b.psram).toBeNull();
+    expect(b.leds.status).toMatchObject({ gpio: 23, kind: 'gpio', active_level: 'low', strapping: false });
+    expect(b.buttons.boot).toMatchObject({ gpio: 28, active_level: 'low', strapping: true });
+    const placed = [...Object.values(b.pins.reserved as Record<string, number[]>).flat(), ...b.pins.strapping, ...b.pins.free];
+    expect(new Set(placed).size).toBe(placed.length);
+    const onHeaders = [...b.headers.left, ...b.headers.right].filter((p: unknown) => typeof p === 'number');
+    expect(onHeaders.filter((p: number) => !placed.includes(p))).toEqual([]);
+    expect(b.detection.ambiguous_with).toEqual(['doit-espc5-32']);
+    expect((loadBoardManifest(ROOT, 'doit-espc5-32') as Yaml).detection.ambiguous_with).toContain('diymall-esp32c5-mini');
+  });
+
+  it('c5m-thumper generates against the committed slots.lock: the DAC on I2S0 at 64 fs, the cell on bare pins', () => {
+    const r = generateFirmware({ sourceDir: ROOT, profile: THUMPER, outDir: join(tmpdir(), 'unused'), write: false, model: MODEL });
+    expect(r.slotsLockChanged).toBe(false);
+    expect(r.manifest).toMatchObject({ board: 'diymall-esp32c5-mini', target: 'esp32c5', test_pin: null });
+    expect(r.manifest.caps.map((c) => [c.name, c.port, c.cap, c.driver])).toEqual([
+      ['boot', 1, 'fr.button', 'button_gpio'],
+      ['status', 2, 'fr.led', 'led_gpio'],
+      ['spk', 3, 'fr.audio_out', 'pcm5102a'],
+      ['battery', 4, 'fr.battery', 'tp4056'],
+    ]);
+    expect(r.manifest.caps[2]).toMatchObject({ cap_id: 0x0004, config: { volume: 50, sample_hz: 32000 }, traits: { max_sample_hz: 48000, bits: 16 } });
+    expect(r.instances.spk).toEqual({
+      bind: '{bclk: gpio.10, dout: gpio.9, ws: gpio.8}',
+      pins: [10, 8, 9],
+      driverConfig: { bclk: 10, ws: 8, dout: 9, xsmt: -1, port: 0 },
+    });
+    expect(r.instances.battery.driverConfig).toMatchObject({ sense: 4, chrg: -1, stdby: -1 }); // no charger status since 2026-12-15 (design thumper-t1 §4)
+    const cpp = file(r, 'fr_board/fr_board.cpp');
+    expect(cpp).toContain('fr::drv::Pcm5102a driver{kDriverConfig};\nfr::AudioOutService service{driver, kConfig};');
+    // pcm5102a `uses: [i2s_amp]`: the component comes in with it.
+    expect(file(r, 'fr_board/CMakeLists.txt')).toMatch(/PRIV_REQUIRES [^)]*\bi2s_amp\b[^)]*\bpcm5102a\b/);
+    expect(r.warnings).toEqual([expect.stringMatching(/^boot: GPIO28 \(buttons\.boot\) is a strapping pin/)]);
+  });
+
+  it('pcm5102a needs bclk, ws and dout, and may not take GPIO11 (the ROM log on the TXD pin)', () => {
+    const dir = fixture({ locks: true });
+    edit(dir, PROFILE(THUMPER), (y) => {
+      y.caps.spk.bind = { bclk: 'gpio.10', ws: 'gpio.8' };
+    });
+    expect(messages(dir)).toEqual(["driver pcm5102a needs pin 'dout' in the bind"]);
+    edit(dir, PROFILE(THUMPER), (y) => {
+      y.caps.spk.bind = { bclk: 'gpio.10', ws: 'gpio.8', dout: 'gpio.11' };
+    });
+    expect(messages(dir)).toEqual(['GPIO11 ({bclk: gpio.10, ws: gpio.8, dout: gpio.11}) is reserved for uart0 on diymall-esp32c5-mini']);
   });
 });

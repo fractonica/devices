@@ -2,7 +2,7 @@
  * chrome.mjs - drive a headless Chrome from Node with nothing but Node.
  *
  * Copied from the web repository's tools/chrome.mjs (Apache-2.0, same organisation) for the dashboard's
- * screenshots (tools/dash-shoot.mjs); changes: `screenshot(file, { fullPage })`. The dashboard keeps the same
+ * screenshots (tools/dash-shoot.mjs); changes: `screenshot(file, { fullPage })`, `launchChrome({ args })`. The dashboard keeps the same
  * readiness contract: it sets data-ready="1" on <html> once the shell has drawn.
  *
  * WHY NOT `chrome --screenshot`: the new headless mode never makes a window
@@ -60,13 +60,13 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
  *             drag: (x0: number, y0: number, x1: number, y1: number, steps?: number) => Promise<void>,
  *             key: (key: string) => Promise<void>, settle: () => Promise<any>, close: () => Promise<void> }} Page
  */
-export async function launchChrome() {
+export async function launchChrome({ args = [] } = {}) {
   if (!haveChrome()) throw new Error(`no browser at ${CHROME} (set CHROME=)`);
   // a profile of its own, so a Chrome the user has open is neither used nor disturbed
   const profile = mkdtempSync(join(tmpdir(), 'fractonica-chrome-'));
   const child = spawn(
     CHROME,
-    ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--hide-scrollbars', 'about:blank'],
+    ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--hide-scrollbars', ...args, 'about:blank'],
     { stdio: ['ignore', 'ignore', 'pipe'] },
   );
 

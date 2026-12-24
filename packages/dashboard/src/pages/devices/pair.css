@@ -1,0 +1,76 @@
+/*
+ * pair.css - the PAIR panel (pages/devices/pair.tsx). Tokens only. Classes `pair-`.
+ * A QR code is read by a camera, not by a person: its ground is bone and its modules void whatever the page is, the
+ * most contrast the tokens have. It is the one filled ground on the page that is not pressed.
+ */
+
+.pair {
+  display: grid;
+  gap: var(--sp-4);
+}
+
+.pair-open {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-5);
+  align-items: flex-start;
+}
+
+.pair-qr {
+  flex: none;
+  width: min(264px, 100%);
+  height: auto;
+  border-radius: var(--radius);
+}
+
+.pair-qr-ground {
+  fill: var(--c-bone);
+}
+
+.pair-qr-dark {
+  fill: var(--c-void);
+}
+
+.pair-words {
+  flex: 1 1 260px;
+  display: grid;
+  gap: var(--sp-4);
+  min-width: 0;
+  max-width: 460px;
+}
+
+.pair-words p,
+.pair-done {
+  margin: 0;
+}
+
+.pair-typed {
+  display: grid;
+  gap: var(--sp-3);
+  margin: 0;
+}
+
+.pair-typed dd {
+  margin: var(--sp-1) 0 0;
+  color: var(--c-bone);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.pair-code {
+  font-family: var(--mono);
+  font-size: var(--fs-title);
+  letter-spacing: 0.08em;
+}
+
+.pair-done {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  font-size: var(--fs-value);
+  color: var(--c-bone);
+}
+
+.pair-name {
+  color: var(--c-lumen);
+}

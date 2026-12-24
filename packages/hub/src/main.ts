@@ -38,7 +38,9 @@ import { createPortHolders } from './ports/holders.ts';
 import { createLeases } from './ports/leases.ts';
 import { createPortPolicy } from './ports/policy.ts';
 import { createPrompts } from './prompts.ts';
+import { createFlows } from './flow/engine.ts';
 import { createRecords } from './records/index.ts';
+import { widgetsOf } from './widgets/index.ts';
 import { createRegistry, sweepIdentAtStart } from './registry/index.ts';
 import { compactDb, JobRetention } from './retention.ts';
 import { RingRetention } from './ring.ts';
@@ -47,6 +49,7 @@ import { createScaleCounters } from './router/scale.ts';
 import { settlePowerTests } from './power/test.ts';
 import { cellTracker, stopCellTracker } from './power/tracker.ts';
 import { CursorSeq } from './seq.ts';
+import { sweepSampleTempsAtStart } from './sensor/ops.ts';
 import { SerialPortManager } from './serial.ts';
 import { listenLoopbackV6 } from './web/guard.ts';
 import { restoreApps } from './app-host/ops.ts';
@@ -123,6 +126,8 @@ async function main(): Promise<void> {
   // 7424 for a hub on the usual node port; a test hub takes any free port unless told one. It binds where the node
   // links do.
   const clientPort = Number(arg('--client-port', String(nodePort === NODE_LINK_PORT ? CLIENT_PORT : 0)));
+  // The same over https, with this hub's own certificate (design web-device-w1 §2): the port after it.
+  const clientTlsPort = Number(arg('--client-tls-port', String(clientPort === 0 ? 0 : clientPort + 1)));
   // `--serial-bridge 127.0.0.1:<port>` (design m2-c1-hil §5.1, tests only): the serial ports are a test's virtual
   // USB hub on loopback (packages/hub/test/virtual-usb.ts), never the Mac's; it implies leaving those alone. A
   // malformed flag (no value, `=` with nothing, not loopback) stops the start, before any port is opened.
@@ -141,6 +146,7 @@ async function main(): Promise<void> {
     serial: useSerial,
     peerPort,
     clientPort,
+    clientTlsPort,
   };
   mkdirSync(paths.home(), { recursive: true });
   // Single instance: hold the API address before opening hub.db or any serial port.
@@ -175,6 +181,11 @@ async function main(): Promise<void> {
   const csiTemps = sweepCsiTempsAtStart();
   if (csiTemps.length) {
     console.log(JSON.stringify({ event: 'csi_temps_removed', count: csiTemps.length }));
+  }
+  // And .csv temps of sensor recordings (phone-p1 D2).
+  const sampleTemps = sweepSampleTempsAtStart();
+  if (sampleTemps.length) {
+    console.log(JSON.stringify({ event: 'sample_temps_removed', count: sampleTemps.length }));
   }
   // Frame-file temps of jpeg streams a killed hub left (camera-c1 D10, D14).
   const jpegTemps = sweepJpegTempsAtStart();
@@ -337,6 +348,7 @@ async function main(): Promise<void> {
     fixture: createFixture(ctx, runOpts, { benchName }),
     peers: createPeers(ctx, runOpts),
     records: createRecords(ctx, runOpts, { nodePort: () => router.ports()?.tcp ?? nodePort }),
+    flows: createFlows(ctx),
   };
   const app = buildServer(hub, port);
   await new Promise<void>((r) => guard.close(() => r()));
@@ -375,6 +387,10 @@ async function main(): Promise<void> {
   // Apps (design uno-q-services, apps-a2 D1): under systemd, recorded apps get their units back after a reflash; a hub
   // that runs its apps itself (a Mac) starts the enabled ones now that `/app` answers.
   await restoreApps(hub);
+  // What screens were asked to show and nobody answered yet (design screen-s1 D5): sent again as each comes back.
+  widgetsOf(hub).start();
+  // Triggers and flows (design flow-f1): last, so whatever a flow may use already runs.
+  await Promise.resolve(hub.flows!.start()).catch((e: unknown) => console.error(JSON.stringify({ event: 'flows_failed', message: (e as Error).message })));
   // Fractonica time: time.threshold events as quarter boundaries pass (config.json time; stored down to the Helion).
   const thresholds = createTimeThresholds({ events, config: () => hubConfig.read().config.time });
   await thresholds.start().catch((e: unknown) => console.error(JSON.stringify({ event: 'time_thresholds_failed', message: (e as Error).message })));
@@ -402,6 +418,7 @@ async function main(): Promise<void> {
       ...(hub.peers!.status().link.port !== null ? { peer_port: hub.peers!.status().link.port } : {}),
       // The client port (records over /v1); absent when it could not be bound (hub_status says why).
       ...(hub.records!.status().port !== null ? { client_port: hub.records!.status().port } : {}),
+      ...(hub.records!.status().https.port !== null ? { client_tls_port: hub.records!.status().https.port } : {}),
       pid: process.pid,
     }),
   );
@@ -420,6 +437,9 @@ async function main(): Promise<void> {
     clearInterval(logTimer);
     jobsRetention.stop();
     thresholds.stop();
+    // Flows first: a capture that is cancelled because the hub stops must not send a flow down its `failed` side.
+    await Promise.resolve(hub.flows?.stop()).catch(() => undefined);
+    widgetsOf(hub).stop();
     // Jobs still running here (`fr hub stop --force`, or a signal from elsewhere) are aborted: that
     // kills their build groups and sidecars, and lets them record "cancelled" while the db is open.
     jobs.cancelAll();

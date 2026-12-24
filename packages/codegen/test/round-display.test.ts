@@ -82,7 +82,7 @@ describe('gc9a01_spi (design scale-round-c1 D3, D5)', () => {
     const r = gen(checkout(BENCH));
     const round = r.manifest.caps.find((c) => c.name === 'round')!;
     expect(round).toMatchObject({ cap: 'fr.display', driver: 'gc9a01_spi', config: { rotation: 'r0' } });
-    expect(round.traits).toEqual({ width: 240, height: 240, color: 'rgb565', ui: true, touch: false, round: true, epaper: false });
+    expect(round.traits).toEqual({ width: 240, height: 240, color: 'rgb565', ui: true, touch: false, round: true, epaper: false, page: false, lent: false });
     expect(r.instances.round).toEqual({
       bind: '{sclk: gpio.6, mosi: gpio.7, cs: gpio.10, dc: gpio.2}',
       pins: [6, 7, 10, 2],

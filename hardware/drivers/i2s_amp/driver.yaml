@@ -1,6 +1,7 @@
 # Driver manifest (design audio-a1 D6, D7; spec 07 §7.8). `fr gen firmware` validates profiles against it and fills
 # fr::drv::I2sAmp::Config from the instance's multi-pin bind, `bind: { bclk: gpio.<n>, ws: gpio.<n>, dout: gpio.<n> }`
 # plus an optional `sd`, (each in the board's pins.free), and resolves `port` to a controller. Stream F implements it (A1).
+# pcm5102a (design thumper-t1 D4) wraps this class with slot_bits b32 (its driver.yaml `uses: [i2s_amp]`).
 schema: fractonica/driver@1
 id: i2s_amp
 summary: An I2S DAC / class-D amplifier (MAX98357A), mono 16-bit on an I2S TX channel, with an optional shutdown pin.
@@ -19,6 +20,10 @@ config:                                 # same order as I2sAmp::Config
   # Shared-clock duplex (design D6) for one-I2S chips: the other instance of the pair, by name in the profile, its
   # capability port in the Config (0: none). Set on one side only; codegen fills the other side's.
   share_with: { type: instance, doc: "an i2s_mic instance on the same controller, BCLK and WS shared" }
+  # The slot width of a simplex channel (design thumper-t1 D4): b16, BCLK 32 x rate (a MAX98357A); b32, BCLK 64 x rate,
+  # the 16-bit sample in the top half (a DAC clocked from BCLK, e.g. a PCM5102A, whose PLL wants 64 fs). A share_with
+  # pair always runs the microphone's 32-bit slots.
+  slot_bits: { type: enum, values: [b16, b32], default: b16, doc: "b16: BCLK 32 x rate; b32: BCLK 64 x rate (a PCM5102A)" }
 # fr.audio_out traits its service reports (design D2): up to 48 kHz, 16-bit samples (both slots carry the mono sample).
 traits: { max_sample_hz: 48000, bits: 16 }
 resources: { gpio: 4, i2s: 1 }          # i2s: one controller (TX), or none of its own as a share_with follower

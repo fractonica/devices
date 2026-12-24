@@ -28,8 +28,8 @@ config:
   format:      { type: Format, default: auto, doc: "the CSI asked of the hardware; auto keeps every format the frames carry" }
   features_hz: { type: u8, default: 10, range: [1, 20], unit: Hz, doc: "`motion`, `rssi` and `rate` reports per second" }
 properties:
-  motion: { id: 1, type: u16, doc: "0..65535: the mean absolute amplitude change against the ~2 s baseline, normalised; a still room reads low" }
-  rssi:   { id: 2, type: i8, unit: dBm, doc: "mean RSSI of the kept frames over the last report window" }
+  motion: { id: 1, type: u16, measure: movement, doc: "0..65535: the mean absolute amplitude change against the ~2 s baseline, normalised; a still room reads low" }
+  rssi:   { id: 2, type: i8, unit: dBm, measure: signal strength, doc: "mean RSSI of the kept frames over the last report window" }
   rate:   { id: 3, type: u16, unit: Hz, doc: "CSI records kept per second over the last report window" }
 events:
   stream_ended:

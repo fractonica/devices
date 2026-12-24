@@ -82,6 +82,7 @@ public:
     struct Heard {
         uint8_t cls, kind, port;
         std::vector<uint8_t> body;
+        uint8_t status = 0;  // of a RESULT
     };
     std::vector<Heard> heard;
     /** A CMD to the node, on every connection there is. */
@@ -142,7 +143,7 @@ public:
                 if (!e) {
                     continue;
                 }
-                heard.push_back({e->header.cls, e->header.kind, e->header.port, {e->body.begin(), e->body.end()}});
+                heard.push_back({e->header.cls, e->header.kind, e->header.port, {e->body.begin(), e->body.end()}, e->result.status});
                 if (e->header.cls != wire::kClsPresence) {
                     continue;
                 }

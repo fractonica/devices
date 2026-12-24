@@ -12,6 +12,8 @@ import { MAX_WAIT_S, op, waitS } from './common.ts';
 
 /** Where a hub's clients sign in (spec 13 §13.1): HTTP, `/v1/...`. A test hub takes any free port instead. */
 export const CLIENT_PORT = 7424;
+/** The same routes over https, with the hub's own certificate (design web-device-w1 §2). */
+export const CLIENT_TLS_PORT = 7425;
 
 /** What a client may do (spec 13 §13.2): its records, the embedding queue, the hub's clients, the fleet, a place in it. */
 export const CLIENT_SCOPES = ['read', 'write', 'search', 'worker', 'admin', 'devices', 'node'] as const;
@@ -96,6 +98,8 @@ export const ClientSchema = z.looseObject({
   kinds: z.array(z.string()),
   created: z.number(),
   lastSeen: z.number().nullable(),
+  /** When it last turned a pairing code into its token; absent for one paired before this was kept. */
+  paired: z.number().optional(),
   revoked: z.number().optional(),
   /** Live records it made. */
   records: z.number().optional(),
@@ -103,6 +107,20 @@ export const ClientSchema = z.looseObject({
   node: z.looseObject({ device_id: z.string(), alias: z.string(), addr: z.number().nullable() }).optional(),
 });
 export type ClientView = z.infer<typeof ClientSchema>;
+
+/** The client port over https (design web-device-w1 §2). */
+export const HttpsStatusSchema = z.looseObject({
+  /** The bound port; null while there is none (the reason in `error`). */
+  port: z.number().nullable(),
+  /** The address by name, which its certificate is for. */
+  url: z.string().nullable(),
+  error: z.string().optional(),
+  /** What the certificate is good for, when it ends (ISO 8601), and the SHA-256 of the root a device installs. */
+  names: z.array(z.string()).optional(),
+  until: z.string().optional(),
+  fingerprint: z.string().optional(),
+});
+export type HttpsStatus = z.infer<typeof HttpsStatusSchema>;
 
 /** record_status, and hub_status `records`. */
 export const RecordsStatusSchema = z.looseObject({
@@ -114,6 +132,8 @@ export const RecordsStatusSchema = z.looseObject({
   listen_error: z.string().optional(),
   /** The base URL a client is given. */
   url: z.string().nullable(),
+  /** Absent from a hub older than its https. */
+  https: HttpsStatusSchema.optional(),
   advert: z.looseObject({ state: z.string() }).optional(),
   store_id: z.string().optional(),
   records: z.number().optional(),
@@ -336,7 +356,7 @@ export const RECORD_OPS = [
     kind: 'command',
     tier: 'mutate',
     summary:
-      "Make a one-time pairing code for a new client of the client port. Answers the code (XXXX-XXXX), when it expires, the hub's URL and the link fractonica://pair?hub=<url>&code=<code> (what a QR code carries). The app, script or worker turns the code into its token with POST <url>/v1/pair { code, name, kind, device }; the token is answered there once and never by an op. Defaults: scopes read, write, search, devices, node (the owner's own app: it also drives the boards and is a device itself); every kind; 10 minutes. A worker needs scope worker; a script that only logs needs write and its own kinds (sensor.*). The code grants access to the hub's records and boards: show it only to who should pair.",
+      "Make a one-time pairing code for a new client of the client port. Answers the code (XXXX-XXXX), when it expires, the hub's URL and the link fractonica://pair?hub=<url>&code=<code> (what a QR code carries). The client turns the code into its token with POST <url>/v1/pair { code, name, kind, device }; the token is answered there once and never by an op. Defaults: scopes read, write, search, devices, node (the owner's own app: it also drives the boards and is a device itself); every kind; 10 minutes. kind browser (a browser's page that becomes a device: a screen, a button, a speaker): scope node alone, and the answer has `page`, the address that opens and pairs it (http://<hub>.local:7424/device#code=…), and `page_addr`, the same by number. A worker needs scope worker; a script that only logs needs write and its own kinds (sensor.*). The code grants access to the hub's records and boards: show it only to who should pair.",
     input: z.object({
       name: z.string().min(1).max(120).optional().describe('the client\'s name unless it gives one when it pairs'),
       kind: z.enum(CLIENT_KINDS).optional().describe('what it is, unless it says when it pairs (default device)'),
@@ -345,7 +365,7 @@ export const RECORD_OPS = [
       ttl_s: z.number().int().min(30).max(30 * 86400).default(600).describe('seconds the code lasts (30 s to 30 days)'),
       hub_url: z.string().min(1).max(512).optional().describe('the base URL to put in the link instead of this hub\'s own (when clients reach it another way)'),
     }),
-    output: z.looseObject({ code: z.string(), expires: z.number(), link: z.string(), url: z.string() }),
+    output: z.looseObject({ code: z.string(), expires: z.number(), link: z.string(), url: z.string(), page: z.string().optional(), page_addr: z.string().optional() }),
     cli: { path: ['records', 'pair'], commas: ['scopes', 'kinds'] },
   }),
 ] as const;

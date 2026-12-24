@@ -363,7 +363,7 @@ export const AUDIO_HANDLERS: Record<AudioOpName, Handler> = {
     streamsOf(hub); // refused at once when the listener is not running
     const dev = onlineDevice(hub, input.device);
     const inst = audioInstance(hub, dev, 'fr.audio_in', input.instance);
-    const job = hub.jobs.start('audio', [dev.device_id], [`audio:${dev.device_id}:${inst.name}`], (ctx) => recordJob(hub, ctx, dev, inst, input, out));
+    const job = hub.jobs.start('audio', [dev.device_id], [`audio:${dev.device_id}:${inst.name}`], (ctx) => recordJob(hub, ctx, dev, inst, input, out), undefined, { finish: true });
     return hub.jobs.wait(job.job_id, Math.min(input.wait_s ?? 0, MAX_WAIT_S));
   },
 
@@ -385,7 +385,7 @@ export const AUDIO_HANDLERS: Record<AudioOpName, Handler> = {
     const inst = audioInstance(hub, dev, 'fr.audio_in', input.instance);
     const o = await sendCommandTo(hub, dev, inst.name, 'level_get', {}, { ack: 'result', timeoutMs: input.timeout_s * 1000 });
     if (o.status !== 'ok') {
-      throw startFailed(hub, dev, inst, 'level_get', o);
+      throw startFailed(dev, inst.name, 'level_get', o);
     }
     const f = (o.fields ?? {}) as { dbfs_x10?: number; peak_dbfs_x10?: number; clipping?: number };
     return {

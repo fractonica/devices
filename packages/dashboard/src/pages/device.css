@@ -851,8 +851,11 @@ button.dev-group-head {
 }
 
 /* an instrument's page: its strip, its caption, the panel. The strip is the second level of tabs: no box, shorter
-   row-tone plates, the current one lit. */
+   row-tone plates, the current one lit. A phone lends more than a row holds: it wraps, so that each is in sight,
+   the open one with them. */
 .dev-strip .ui-subnav {
+  flex-wrap: wrap;
+  overflow-x: visible;
   gap: 4px;
   padding: 0;
   border: 0;

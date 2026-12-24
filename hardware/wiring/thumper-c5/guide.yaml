@@ -1,0 +1,195 @@
+schema: fractonica/wiring@1
+id: thumper-c5
+title: Thumper, a resonance speaker on an 18650, ESP32-C5 Mini
+summary: >-
+  A DIYMall ESP32-C5 Mini sends sound over I2S (GPIO10 BCK, GPIO9 DIN, GPIO8 LRCK) to a PCM5102A DAC module, whose line
+  out feeds an HW-715B class-D amplifier; its left channel drives a 4 Ω 25 W surface exciter. Power: one 18650 on a
+  protected TP4056 module, a rocker switch, an MT3608 boost set to 12 V for the amplifier, and the cell through a
+  1N5819 into the C5's 5V pin. The cell is sensed on GPIO4 (the TP4056 module brings out no CHRG or STDBY pad). Once it
+  all works on the bench, it goes into a printed case (hardware/enclosures/thumper/) screwed under a tabletop, the
+  exciter's face pressed onto the wood.
+board: diymall-esp32c5-mini
+profile: c5m-thumper
+device: thumper
+design: docs/design/thumper-t1.md
+covers: [spk, battery]
+safety:
+  - "Switch off, and unplug both USB cables (the C5's and the TP4056's), before connecting or moving any wire."
+  - "Check the cell holder's + and − before inserting the cell: a reversed cell destroys the TP4056 module, and a shorted 18650 heats its leads in seconds."
+  - "Use the TP4056's OUT− as the ground for everything, never B−, so the module's protection can still cut the load."
+  - "Set the MT3608 to 12 V with nothing on its output before anything is connected to it: as sold it can sit anywhere up to 28 V, above what the amplifier (24 V) and the 1000 µF (25 V) take."
+  - "The 1000 µF and the 1N5819 are polarised: the capacitor's stripe to VOUT−, the diode's stripe toward the C5's 5V pin."
+  - "The amplifier's speaker outputs are both driven (bridge-tied): never join a speaker − to ground or to the other channel."
+  - "Turn the amplifier's volume knob fully down before switching on; it pops at power-up and power-down."
+bom:
+  - { part: esp32c5-mini-board, qty: 1, note: thumper }
+  - { part: pcm5102a-module, qty: 1 }
+  - { part: hw-715b-amp, qty: 1 }
+  - { part: exciter-4ohm-25w, qty: 1 }
+  - { part: mt3608-module, qty: 1, note: "set to 12.0 V" }
+  - { part: tp4056-protected, qty: 1 }
+  - { part: cell-18650, qty: 1, note: "in a single-cell holder with leads" }
+  - { part: rocker-switch, qty: 1, note: "on the TP4056's OUT+; rated several amps" }
+  - { part: diode, value: 1N5819, qty: 1, note: "SW+ to the C5's 5V pin, stripe toward the pin" }
+  - { part: capacitor-electrolytic, value: "1000 µF", qty: 1, note: "25 V, across the boost's output" }
+  - { part: resistor, value: "1 MΩ", qty: 2, note: "the cell's sense divider" }
+  - { part: capacitor-ceramic, value: "100 nF", qty: 1, note: "across the divider's lower 1 MΩ" }
+  - { part: thumper-case, value: body, qty: 1, note: "hardware/enclosures/thumper/thumper-case.stl" }
+  - { part: thumper-case, value: lid, qty: 1, note: "hardware/enclosures/thumper/thumper-lid.stl" }
+  - { part: fastener, value: "M3 heat-set insert", qty: 5, note: "in the body's bosses" }
+  - { part: fastener, value: "M3 x 8 countersunk screw", qty: 5, note: "the lid" }
+  - { part: fastener, value: "3.5 x 16 countersunk wood screw", qty: 4, note: "the ears into the table; check the length" }
+  - { part: foam-pad, value: "40 mm disc, 6 mm thick", qty: 1, note: "behind the exciter" }
+diagrams:
+  - { id: map, title: "The C5 Mini, the PCM5102A and the taps", file: map.svg }
+  - { id: power, title: "Cell, charger, switch, boost and the C5's supply", file: power.svg }
+  - { id: audio, title: "DAC, amplifier and exciter", file: audio.svg }
+  - { id: case, title: "The case: where each part sits, and the exciter on the table", file: case.svg }
+connections:
+  - { pin: gpio.10, instance: spk, bind: bclk, to: "PCM5102A BCK" }
+  - { pin: gpio.9, instance: spk, bind: dout, to: "PCM5102A DIN" }
+  - { pin: gpio.8, instance: spk, bind: ws, to: "PCM5102A LRCK" }
+  - { pin: 5v, to: "PCM5102A VIN; SW+ (the cell after the switch) in", via: "1N5819, stripe toward the 5V pin" }
+  - { pin: gnd, to: "PCM5102A GND (and its SCK); TP4056 OUT−, the ground star" }
+  - { pin: gpio.4, instance: battery, bind: sense, to: "the sense divider's middle", via: "1 MΩ from SW+, 1 MΩ and 100 nF to GND" }
+sections:
+  - id: check
+    title: Before wiring
+    diagram: map
+    steps:
+      - id: cell-volts
+        text: "Multimeter on V across the 18650's ends (+ is the button end)."
+        check: "3.0–4.2 V. Below 2.5 V: put it aside, it may be damaged."
+      - id: exciter-ohms
+        text: "Multimeter on Ω across the exciter's red and black leads."
+        check: "About 3–4 Ω. Open or near 0 Ω: a broken lead or a shorted coil; do not use it."
+      - id: dac-pads
+        text: "Turn the PCM5102A module over. Four solder jumpers sit by the 6-pin edge, three pads each, labelled H1L, H2L (top) and H4L, H3L (bottom); all four come open. Meter on beep first: on each jumper the right-hand pad beeps to GND (the L side), the left-hand one does not (the H side). Then bridge with a blob of solder: H1L (FLT) middle to right, H2L (DEMP) middle to right, H3L (XSMT) middle to LEFT, H4L (FMT) middle to right."
+        check: "Meter on beep: the middle pads of H1L, H2L and H4L beep to GND; H3L's middle does not, and reads 3.3 V to GND once the module is powered (step 'dac-power')."
+        note: "On your module the left-hand pad beeps to GND instead? Then it is laid out the other way: swap left and right for all four. Leave the header pins FLT, DEMP, XSMT and FMT unconnected: a jumper and its pin are the same net. Open jumpers give silence or noise."
+      - id: dac-sck
+        text: "Tie the module's SCK to its GND: if the component side has a small bridge pad marked SCK, bridge it; otherwise solder a short wire from the SCK pin to the GND pin on the 6-pin edge (SCK is the end pin, GND the fifth)."
+        check: "Beep between SCK and GND."
+        note: "SCK left floating can keep the DAC from switching to its own PLL: no sound."
+      - id: amp-labels
+        text: "On the HW-715B's back: power + and − marked DC:12-24V; the 3-pin input R_IN_L (R nearest the power pads, L on the square pad, ground in the middle); the speaker outputs +ROUT− and +LOUT−. The pot with the knob is 音量 (volume); 低音 is bass, 高音 treble. If you can see the chip's marking under the heatsink, note it (TPA3116D2 or TPA3110D2)."
+        check: "Beep between the input's middle pin and power −: they are the same ground."
+  - id: power
+    title: Cell, charger and switch
+    diagram: power
+    steps:
+      - id: cell-in
+        text: "No cell in the holder yet. The holder's red lead to the TP4056 module's B+, black to B−. Then insert the cell."
+        check: "Meter on V: OUT+ to OUT− reads the cell's voltage (3.0–4.2 V)."
+        note: "Nothing? A new protected module may stay off until it sees its charger once: plug USB-C into the TP4056 for a second."
+      - id: switch
+        text: "One leg of the rocker switch to OUT+. Its other leg is SW+, the switched rail everything else takes. Leave SW+ unconnected for now."
+        check: "Switch on: SW+ to OUT− reads the cell's voltage. Switch off: 0 V."
+      - id: charge
+        text: "Plug a 5 V USB-C charger into the TP4056."
+        check: "The red LED lights while charging; the blue or green one when full (4.2 V). Unplug it again."
+  - id: boost
+    title: The boost at 12 V
+    diagram: power
+    steps:
+      - id: boost-in
+        text: "Switch off. SW+ to the MT3608's VIN+, OUT− to VIN−. Nothing on VOUT+ or VOUT−."
+        check: "Switch on: VIN+ to VIN− reads the cell's voltage."
+      - id: boost-set
+        text: "Switch on, meter on VOUT+ to VOUT−. Turn the brass screw of the blue trimmer until it reads 12.0 V. Anticlockwise lowers it; it may take ten turns before anything moves."
+        check: "12.0 V ± 0.2 V, and it stays there for a minute."
+        note: "Stuck at the cell's voltage? The trimmer is at its low end: turn clockwise. Stuck near 28 V: anticlockwise. Write 12.0 V on the module with a marker."
+      - id: boost-cap
+        text: "Switch off. The 1000 µF 25 V across VOUT+ and VOUT−: its stripe (−) to VOUT−."
+        check: "Switch on: still 12.0 V. The capacitor stays cold."
+  - id: c5
+    title: The C5 on the cell
+    diagram: map
+    steps:
+      - id: c5-diode
+        text: "Switch off. The 1N5819 from SW+ to the C5's 5V pin, its stripe toward the 5V pin. A wire from the C5's GND pin to OUT− (its own wire, not chained through another module)."
+        pins: [5v, gnd]
+        check: "Switch on: the C5's red power LED lights; its 5V pin reads the cell's voltage less 0.2–0.4 V."
+        note: "Diode reversed: nothing lights. Never leave it out: the C5's USB would then charge the cell through the board, unprotected."
+      - id: c5-usb
+        text: "Switch off, plug the C5's USB-C into the Mac."
+        check: "SW+ reads near 0 V (the diode blocks USB from the cell; a few hundred mV of leakage is normal). Unplug again."
+      - id: c5-flash
+        text: "With the C5 on USB and the switch off, build and provision it: fr build --profile c5m-thumper, then fr devices provision --port <the C5's port> --profile c5m-thumper --alias thumper (fr ports shows the port; stop anything that holds it)."
+        check: "fr devices get thumper shows it online, with the instances boot, status, spk and battery."
+        note: "esptool cannot tell this board from the DOIT ESPC5-32 (the same chip): the profile you name decides. It joins Wi-Fi on either band."
+  - id: dac
+    title: The DAC
+    diagram: map
+    steps:
+      - id: dac-power
+        text: "Switch off, USB out. The C5's 5V pin to the module's VIN, the C5's GND to the module's GND, under the board."
+        pins: [5v, gnd]
+        check: "C5 on USB: VIN to GND on the module reads 4.4–4.9 V. On the cell (switch on, USB out): the cell's voltage less 0.2–0.4 V."
+      - id: dac-i2s
+        text: "With the module beside the C5's right row (USB at the bottom), header facing the board: GPIO10 to BCK, GPIO9 to DIN, GPIO8 to LRCK. Three straight wires, under 10 cm, side by side."
+        pins: [gpio.10, gpio.9, gpio.8]
+      - id: dac-headphones
+        text: "Before the amplifier: headphones in the module's 3.5 mm jack, held away from your ears. C5 on USB: fr audio tone thumper 440 --ms 2000 --volume 10"
+        check: "A clean 440 Hz tone for two seconds; fr events thumper --types 'spk.*' ends with spk.play_done done. Then fr audio tone thumper 1000 --ms 1000 --volume 10 is higher."
+        note: "Silence: check SCK is tied to GND and the four back pads (step 'dac-pads'); BCK and LRCK swapped also give silence. Hiss or crackle only: DIN on the wrong pin. INVALID_ARGS: 8 and 22.05 kHz are refused (the DAC's PLL has no setting for them); the profile runs 32 kHz."
+  - id: amp
+    title: The amplifier and the exciter
+    diagram: audio
+    steps:
+      - id: amp-power
+        text: "Switch off. The 音量 (volume) knob fully anticlockwise (down). The MT3608's VOUT+ to the HW-715B's power +, VOUT− to its power −."
+        check: "Switch on: the amplifier's LED (if it has one) lights; its power pads read 12 V. Expect a pop."
+        note: "The boost reads far below 12 V with the amplifier on: switch off and check for a short or a reversed power lead."
+      - id: amp-input
+        text: "Switch off. Three wires, twisted together, from the DAC's 9-pin edge to the amplifier's input: LROUT to L, AGND (the one beside LROUT) to the middle pin, ROUT to R."
+        check: "Beep between the DAC's AGND and the amplifier's power −."
+      - id: amp-exciter
+        text: "The exciter's red lead to +LOUT, black to LOUT−. +ROUT− stays empty. Stand the exciter on a wooden table, face down."
+        check: "Meter on Ω across +LOUT and LOUT− (switch off): about 3–4 Ω, the exciter. Neither beeps to the power −."
+      - id: first-tone
+        text: "Switch on, C5 off USB (on the cell now). fr audio tone thumper 220 --ms 2000 --volume 30, then turn the 音量 knob up slowly while it plays again."
+        check: "The table hums a clean 220 Hz. fr audio play thumper some.wav --volume 40 plays a file (the hub resamples it to 32 kHz)."
+        note: "Thumper goes dark on a loud bass note: the cell's protection cut near 3 A. Switch off and on, and keep the knob lower. A whine that follows Wi-Fi traffic: shorten and twist the line-out wires, and keep them away from the boost."
+  - id: battery
+    title: Cell sense
+    diagram: power
+    steps:
+      - id: sense
+        text: "Switch off, USB out. 1 MΩ from SW+ to GPIO4, 1 MΩ from GPIO4 to GND, 100 nF across that lower 1 MΩ."
+        pins: [gpio.4]
+        check: "Switch on: GPIO4 to GND reads half the cell (1.5–2.1 V). After a minute, fr devices get thumper shows battery.mv within 50 mV of SW+ on the meter."
+        note: "Further off: fr send thumper battery.calibrate with the meter's reading in mV. With the switch off and the C5 on USB, battery.mv reads whatever leaks through the diode: ignore it."
+  - id: case
+    title: Into the case
+    diagram: case
+    intro: "Once every section above works on the bench. The case screws under a tabletop with the exciter's face on the wood: the table is the speaker. Its files are in hardware/enclosures/thumper/."
+    steps:
+      - id: measure
+        text: "Before printing, calipers on the parts against the case's numbers: the HW-715B 60 x 31 mm, its pot shafts 15 mm apart and the first 15 mm from the input edge; the PCM5102A 32 x 18; the MT3608 36 x 17; the TP4056 26 x 17.5; the C5 27.9 x 17.8; the cell holder 78 x 22; the exciter 50 mm across."
+        check: "Each board within 0.5 mm, the pot shafts within 1 mm."
+        note: "One is off: open hardware/enclosures/thumper/thumper.solidcraft.json in SolidCraft, change its parameter (amp_l, amp_w, pot1, pot_pitch, dac_l, dac_w, mt_l, mt_w, tp_l, tp_w, c5_l, c5_w, bat_l, bat_w, ex_d; the full list is in the design note §9) and export the two STLs again."
+      - id: print
+        text: "Print thumper-case.stl and thumper-lid.stl as they lie (the body on its mounting face, the lid on its outer face): PETG, 0.2 mm layers, 4 walls, 25 % infill, no supports."
+        check: "The exciter drops into its round pocket with air all round; each board drops into its fence; the rocker switch's body passes its cutout."
+      - id: inserts
+        text: "With the soldering iron at about 220 °C, set an M3 heat-set insert into each of the five bosses: square, and flush with the rim."
+        check: "An M3 screw turns into each by hand."
+      - id: lay-in
+        text: "Switch off, cell out. Lay the tested parts in from the back: the cell holder on a strip of double-sided tape along the back wall, the MT3608 trimmer up, the PCM5102A, then the TP4056 and the C5 with their USB-C sockets against the two front openings. The amplifier last: its three shafts drop into the slots in the front wall."
+        check: "Both USB-C plugs go fully home from outside; the shafts sit in their slots without pushing on the wall; no wire is pinched under a board."
+        note: "A board that rattles in its fence: a dot of hot glue on a corner post. Wires run over the fences; keep the three line-out wires away from the MT3608."
+      - id: rocker
+        text: "Thread the rocker switch's two wires in through its cutout from outside, then push the switch in until its clips snap behind the thinned panel."
+        check: "Cell in, switch on: the C5's LED lights. Switch off: it goes out."
+      - id: exciter-in
+        text: "Stand the body on its mounting face. Stick the foam disc to the middle of the exciter's back, and lower the exciter face down into its pocket, leads up; its face rests on the bench. Its leads stay on the amplifier's +LOUT and LOUT−."
+        check: "The exciter turns freely in its pocket, touching nothing but the bench and the foam."
+      - id: close
+        text: "Volume knob fully down. A ring of double-sided tape on the lid's round foam seat; the lid on, its lip inside the walls, the seat over the foam; five M3 x 8 countersunk screws."
+        check: "Lift the case: the exciter stays in, its face about 1.5 mm out of the plate; press it in with a thumb and it springs back."
+        note: "It sinks back or falls out: the foam is not stuck to the exciter or to the seat, or it is thinner than 6 mm (stack two)."
+      - id: mount
+        text: "Under the tabletop, away from the legs and rails (they stiffen the wood): hold the case flat against the underside, its front toward where you sit, and drive the four countersunk wood screws through the ears."
+        check: "The plate sits flat on the wood all round. fr audio tone thumper 220 --ms 2000 --volume 30: the table hums, and the case itself does not rattle."
+        note: "Check the screws' length first: at most the ear (4 mm) plus the top's thickness, less 3 mm. Seen from the front the volume knob is now on the right (the case hangs lid down). Solid wood and MDF sing; glass and stone barely move."

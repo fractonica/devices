@@ -2,6 +2,7 @@
 #include "fr/services/haptic_service.hpp"
 
 #include <algorithm>
+#include <utility>
 
 // fr::core::link_info(): the hub's newest frame and run, for the hub-silence rule (as FixtureService's D11 rule).
 #include "fr/core/node_net.hpp"
@@ -19,7 +20,7 @@ constexpr size_t kBuckets = HapticService::kWindowUs / HapticService::kBucketUs;
 
 HapticService::HapticService(hal::HapticOutput &out, const cap::HapticConfig &cfg) : out_(out), cfg_(cfg)
 {
-    traits_.pwm = out_.pwm();
+    static_assert(std::to_underlying(cap::HapticAccess::taken) == std::to_underlying(hal::Access::taken));
     const bool solenoid = cfg_.kind == cap::HapticKind::solenoid;
     max_on_ms_ = cfg_.max_on_ms != 0 ? cfg_.max_on_ms : (solenoid ? kSolenoidMaxOnMs : kErmMaxOnMs);
     cooldown_pct_ = cfg_.cooldown_pct != 0 ? cfg_.cooldown_pct : (solenoid ? kSolenoidCooldownPct : kErmCooldownPct);
@@ -47,6 +48,7 @@ Status HapticService::init(Core &core)
         return std::unexpected(Err::invalid_args);
     }
     core_ = &core;
+    access_ = static_cast<cap::HapticAccess>(out_.access());
     tick_ = core.timer([this] { on_tick(); });
     if (tick_ == nullptr) {
         return std::unexpected(Err::failed);
@@ -204,8 +206,36 @@ bool HapticService::train_fits(uint16_t period_ms, uint16_t ms, uint8_t cooldown
     return taps * (static_cast<uint32_t>(ms) + 1) < budget_ms;
 }
 
+Status HapticService::may_use() const
+{
+    switch (out_.access()) {
+    case hal::Access::open:
+        break;
+    case hal::Access::off:
+        return std::unexpected(Err::unsupported);
+    case hal::Access::taken:
+        return std::unexpected(Err::busy);
+    }
+    return {};
+}
+
+void HapticService::access_changed()
+{
+    const auto now = static_cast<cap::HapticAccess>(out_.access());
+    if (now != access_) {
+        access_ = now;
+        report_access(access_);  // first: whoever hears of the end knows why
+    }
+    if (access_ != cap::HapticAccess::open) {
+        static_cast<void>(stop());
+    }
+}
+
 Status HapticService::admit(TimeUs now)
 {
+    if (auto st = may_use(); !st) {
+        return st;
+    }
     if (supply_refuses()) {
         return std::unexpected(Err::busy);
     }
@@ -266,7 +296,7 @@ Status HapticService::tap(const cap::HapticTapArgs &args)
         return std::unexpected(Err::invalid_args);
     }
     const TimeUs now = core_->now();
-    const bool change = active_ && program_ == cap::HapticProgram::tap;
+    const bool change = active_ && program_ == cap::HapticProgram::tap && may_use();
     if (!change) {
         if (auto st = admit(now); !st) {
             return st;
@@ -419,8 +449,13 @@ void HapticService::run(TimeUs now)
         } else {
             duty = compensate(level, cfg_.rated_mv, supply);  // an ERM, or a solenoid's kick (1.1: at its level)
         }
-        if (!traits_.pwm && duty > 0) {
+        if (!out_.pwm() && duty > 0) {
             duty = 1000;
+        }
+        if (on_start != told_start_ || next != told_end_) {
+            told_start_ = on_start;
+            told_end_ = next;
+            out_.lasts(static_cast<uint32_t>((next - now + 999) / 1000));
         }
     }
     write(duty);
@@ -438,6 +473,7 @@ void HapticService::run(TimeUs now)
 void HapticService::finish(cap::HapticDoneReason why, TimeUs now)
 {
     write(0);
+    told_start_ = -1;
     account(now);
     tick_->stop();
     active_ = false;

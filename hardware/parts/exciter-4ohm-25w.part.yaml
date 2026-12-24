@@ -1,0 +1,20 @@
+schema: fractonica/part@1
+id: exciter-4ohm-25w
+name: Resonance speaker (surface exciter), 4 Ω 25 W
+category: actuator
+summary: A voice coil in a sealed puck that shakes whatever it stands on, so a table, a box or a window becomes the speaker; red and black leads.
+specs:
+  impedance: 4 Ω
+  power: 25 W (rated)
+  dc_resistance: "about 3.2–3.6 Ω (inferred: measure yours)"
+  size: "50 mm across, 21.5 mm tall (the owner's, measured 2026-12-14)"
+  thread: "an outside thread 11 mm tall with 11 turns (about 1 mm pitch), about 1 mm deep (the owner's estimate); which end and its exact diameter: to measure for the case"
+inferred: [dc_resistance]
+pins:
+  - { name: red, desc: + }
+  - { name: black, desc: − }
+notes:
+  - "It needs a surface: held in the air it is quiet and buzzy. Stand it on a wooden table or glue the face to a thin panel."
+  - "Measure across the leads before the first run: about 3–4 Ω. Open or near 0 Ω means a broken lead or a shorted coil."
+  - "A hard tabletop rattles loose objects at its resonances: keep the first runs quiet."
+  - "The thread takes a mounting ring or a threaded cup: a printed part can screw onto it to press the face to a panel."

@@ -163,6 +163,11 @@ Status DisplayService::hold(const cap::DisplayHoldArgs &args)
     return backend_.hold(args.ms);
 }
 
+Status DisplayService::show(const cap::DisplayShowArgs &)
+{
+    return std::unexpected(Err::unsupported);
+}
+
 void DisplayService::on_refreshed(const cap::DisplayRefreshed &e)
 {
     emit_refreshed(e);

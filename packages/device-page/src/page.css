@@ -1,0 +1,734 @@
+/*
+ * The device page. Colours and faces only from the tokens (packages/dashboard design/tokens.js, applied in main.ts), as
+ * on the hub's pages. No color-mix(), inset or dvh: it starts on tablets that do not have them.
+ */
+
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  background: var(--c-void);
+  color: var(--c-bone);
+  font: 300 17px/1.45 var(--font-reading);
+  font-variant-numeric: tabular-nums lining-nums;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+p,
+h1,
+dl,
+dd {
+  margin: 0;
+  font-weight: inherit;
+}
+
+.u {
+  color: var(--c-ash);
+}
+
+/* ---- what is shown ---- */
+
+.stage,
+.piece,
+.drawing,
+.drawing > *,
+.veil {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+.stage {
+  overflow: hidden;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.stage[data-pressed]::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border: 2px solid var(--c-lumen-mid);
+  pointer-events: none;
+}
+
+.full {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border: 0;
+}
+iframe.full {
+  background: var(--c-void);
+}
+canvas.full:not([data-had]) {
+  visibility: hidden;
+}
+.heard,
+.still {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0.01;
+  pointer-events: none;
+}
+.still {
+  bottom: 0;
+  left: 0;
+}
+
+.piece-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 5vh 5vw;
+  text-align: center;
+}
+.say-all {
+  width: 100%;
+}
+.say {
+  font-weight: 200;
+  line-height: 1.12;
+  white-space: pre-wrap;
+  overflow-wrap: normal;
+}
+.say-emoji {
+  font-size: 1.2em;
+  line-height: 1.25;
+}
+.piece-text > .say-emoji:not(:only-child):first-child + .words {
+  margin-top: 12px;
+}
+.words {
+  color: var(--c-ash);
+  font-size: 22px;
+}
+
+.view-line {
+  position: absolute;
+  right: 16px;
+  bottom: 56px;
+  left: 16px;
+  color: var(--c-ash);
+  font: 500 11px/1.4 var(--font-caps);
+  letter-spacing: 0.24em;
+  text-align: center;
+}
+
+.level {
+  width: 70vw;
+  height: 2px;
+  margin-top: 40px;
+  background: var(--c-etch2);
+}
+.level-now {
+  height: 100%;
+  background: var(--c-lumen);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.values {
+  display: flex;
+  flex-flow: row wrap;
+  justify-content: center;
+  margin-top: 4vh;
+}
+.values > div {
+  margin: 0 5vw 3vh;
+}
+.values dt {
+  color: var(--c-ash);
+  font: 500 11px/1.4 var(--font-caps);
+  letter-spacing: 0.24em;
+}
+.values dd {
+  font-size: 40px;
+  font-weight: 200;
+}
+.values > :first-child {
+  flex: 1 0 100%;
+}
+.values > :first-child dd {
+  font-size: 96px;
+  font-size: min(26vw, 26vh);
+  line-height: 1.1;
+}
+.values[data-old='true'] dd {
+  color: var(--c-etch3);
+}
+
+/* ---- the clock ---- */
+
+/* clock.ts sets the font's size from the room there is; everything in it is in em. */
+.clock-place {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 48px;
+  left: 0;
+}
+html:not([data-sound]) .piece-clock .clock-place {
+  bottom: 132px; /* START stands there until it is pressed */
+}
+.clock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  line-height: 1.2;
+  text-align: center;
+}
+.clock[data-wide] {
+  flex-direction: row;
+}
+.clock-ring {
+  position: relative;
+  flex: none;
+  width: 27em;
+}
+.clock-ring svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.clock canvas {
+  display: block;
+  height: auto;
+}
+.clock-ring canvas {
+  position: absolute;
+}
+.clock-text {
+  margin-top: 1em;
+}
+.clock[data-wide] .clock-ring + .clock-text {
+  width: 25em;
+  margin: 0 0 0 2em;
+}
+.clock-name {
+  font-size: 2.6em;
+  font-weight: 200;
+}
+.clock-meaning,
+.clock-words {
+  color: var(--c-ash);
+  font: 500 0.8em/1.5 var(--font-caps);
+  letter-spacing: 0.3em;
+}
+.clock-reading {
+  margin-top: 0.1em;
+  font-size: 3em;
+  font-weight: 200;
+  white-space: nowrap;
+}
+.clock-fine {
+  color: var(--c-ash);
+  font-size: 0.55em;
+}
+.clock-earth {
+  color: var(--c-earth);
+  font-size: 1.1em;
+  font-weight: 400;
+}
+.clock-earth:empty {
+  display: none;
+}
+.clock-next {
+  display: flex;
+  justify-content: center;
+  margin-top: 1.4em;
+}
+.clock-next > div {
+  padding: 0 1.4em;
+}
+.clock-next > div + div {
+  border-left: 1px solid var(--c-etch2);
+}
+.clock-next svg {
+  display: block;
+  height: 0.8em;
+  margin: 0 auto 0.5em;
+}
+.clock-next .clock-words span {
+  font-family: var(--font-reading);
+}
+.clock-span {
+  font-size: 1.7em;
+  font-weight: 200;
+}
+.clock-next .clock-earth {
+  font-size: 0.9em;
+}
+
+/* the reading alone */
+.clock[data-face='reading'] .clock-reading {
+  font-size: 4em;
+}
+.clock[data-face='reading'] .clock-fine {
+  display: block;
+  font-size: 0.7em;
+}
+.clock[data-face='reading'][data-wide] {
+  flex-direction: column;
+}
+.clock[data-face='reading'][data-wide] .clock-fine {
+  display: inline;
+}
+.clock[data-face='reading'] .clock-text > .clock-words {
+  margin-top: 1.4em;
+}
+
+/* the Earth's phase: the mirrored pair, and the moment between them */
+.clock-disc {
+  flex: none;
+  width: 16em;
+}
+.clock[data-face='earth-phase'] .clock-text {
+  flex: none;
+  width: 21em;
+  margin: 0;
+}
+.clock[data-face='earth-phase'] .clock-reading {
+  font-size: 1.7em;
+}
+.clock[data-face='earth-phase'] .clock-reading + .clock-reading {
+  font-size: 2.1em;
+}
+
+.clock-ring path,
+.clock-ring circle,
+.clock-next circle {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.clock-ring .etch2 {
+  stroke: var(--c-etch2);
+}
+.clock-ring .etch3 {
+  stroke: var(--c-etch3);
+}
+.clock-ring .lumen {
+  stroke: var(--c-lumen);
+}
+.clock-ring .lumen-mid {
+  stroke: var(--c-lumen-mid);
+}
+.clock-ring .lumen-dim {
+  stroke: var(--c-lumen-dim);
+}
+.clock-ring .now {
+  stroke: var(--c-now);
+}
+.clock-ring circle.fill-now {
+  fill: var(--c-now);
+}
+.clock-ring circle.fill-core {
+  fill: var(--c-now-core);
+}
+.clock circle.bead {
+  fill: var(--c-void);
+  stroke: var(--c-etch3);
+}
+.clock circle.bead.on {
+  fill: var(--c-bone);
+  stroke: var(--c-bone);
+}
+.clock-ring text {
+  stroke: none;
+  text-anchor: middle;
+}
+.clock-ring .name {
+  fill: var(--c-bone);
+  font-weight: 200;
+}
+.clock-ring .meaning {
+  fill: var(--c-ash);
+  font-family: var(--font-caps);
+  font-weight: 500;
+  letter-spacing: 0.3em;
+}
+
+/* ---- drawn by commands ---- */
+
+.drawing {
+  font-family: var(--font-reading);
+  font-weight: 400;
+}
+.ink {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.w {
+  position: absolute;
+  overflow: hidden;
+  line-height: 1.2;
+  white-space: pre;
+}
+.w-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 14px;
+  border-radius: 6px;
+  background: var(--c-etch2);
+  cursor: pointer;
+}
+.w-button:active {
+  opacity: 0.7;
+}
+.w-bar {
+  border-radius: 999px;
+  background: var(--c-etch2);
+}
+.w-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--c-lumen);
+}
+.w-arc path {
+  fill: none;
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+.w-arc .w-rest:not([stroke]) {
+  stroke: var(--c-etch2);
+}
+.w-arc .w-lit:not([stroke]) {
+  stroke: var(--c-lumen);
+}
+.w-arc svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.w-slider input {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  color: var(--c-lumen);
+  accent-color: currentColor;
+  touch-action: none;
+}
+.w-switch {
+  min-width: 44px;
+  min-height: 24px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--c-etch2);
+  cursor: pointer;
+}
+.w-knob {
+  height: 100%;
+  min-height: 18px;
+  width: 50%;
+  border-radius: inherit;
+  background: var(--c-bone);
+}
+.w-switch[aria-checked='true'] {
+  background: var(--c-lumen-mid);
+}
+.w-switch[aria-checked='true'] .w-knob {
+  margin-left: 50%;
+}
+
+.veil {
+  background: var(--c-void);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---- the page's own words ---- */
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+.corner {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0 16px;
+  padding-bottom: env(safe-area-inset-bottom, 0);
+  border: 0;
+  background: none;
+  color: var(--c-ash);
+  font-size: 15px;
+  cursor: pointer;
+  transition: opacity 400ms linear;
+}
+.bead {
+  width: 7px;
+  height: 7px;
+  margin-right: 9px;
+  border: 1px solid var(--c-etch3);
+  border-radius: 50%;
+}
+[data-node='online'] .bead {
+  border-color: var(--c-lumen);
+  background: var(--c-lumen);
+}
+.corner-word:not(:empty) {
+  margin-left: 12px;
+  color: var(--c-bone);
+  font: 500 11px/1 var(--font-caps);
+  letter-spacing: 0.24em;
+}
+[data-quiet] .corner {
+  opacity: 0;
+}
+[data-quiet][data-node='away'] .corner {
+  opacity: 1;
+}
+[data-node='unpaired'] .corner,
+[data-node='refused'] .corner,
+[data-node='elsewhere'] .corner,
+html:not([data-node]) .corner {
+  visibility: hidden;
+}
+
+.plate {
+  min-height: 48px;
+  padding: 0 24px;
+  border: 1px solid var(--c-etch3);
+  border-radius: 3px;
+  background: var(--c-etch2);
+  color: var(--c-bone);
+  font: 500 13px/1.2 var(--font-caps);
+  letter-spacing: 0.2em;
+  cursor: pointer;
+}
+.plate:active {
+  background: var(--c-etch1);
+}
+.plate:focus-visible,
+.corner:focus-visible,
+input:focus-visible {
+  outline: 1px solid var(--c-lumen);
+  outline-offset: 2px;
+}
+.plate.quiet {
+  border-color: var(--c-etch2);
+  background: var(--c-etch1);
+}
+.plate[aria-pressed='true'] {
+  border-color: var(--c-lumen-mid);
+  color: var(--c-lumen);
+}
+.plate:disabled {
+  opacity: 0.5;
+}
+
+.start {
+  position: absolute;
+  bottom: 60px;
+  bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  padding: 10px 28px;
+  border-color: var(--c-lumen-mid);
+  color: var(--c-lumen);
+  transform: translateX(-50%);
+}
+.start small {
+  display: block;
+  margin-top: 4px;
+  color: var(--c-ash);
+  font: 300 13px/1.2 var(--font-reading);
+  letter-spacing: 0;
+}
+/* The camera or the microphone runs: said over everything the page shows. */
+.live {
+  position: absolute;
+  top: 16px;
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  display: flex;
+  align-items: center;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 8px 8px 8px 18px;
+  border: 1px solid var(--c-now);
+  border-radius: 4px;
+  background: var(--c-plate);
+  color: var(--c-bone);
+  font: 500 12px/1.4 var(--font-caps);
+  letter-spacing: 0.2em;
+  transform: translateX(-50%);
+}
+.live-mark {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-right: 12px;
+  border-radius: 50%;
+  background: var(--c-now);
+}
+.live > span + span {
+  min-height: 32px;
+  padding: 8px 10px 0 0;
+}
+.live .plate {
+  flex: none;
+  min-height: 40px;
+  padding: 0 18px;
+}
+
+[data-sound] .start,
+html:not([data-node='online']):not([data-node='away']):not([data-node='waiting']):not([data-node='connecting']) .start {
+  display: none;
+}
+
+.sheet {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  width: 420px;
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 32px);
+  padding: 28px;
+  overflow: auto;
+  border: 1px solid var(--c-etch2);
+  border-radius: 4px;
+  background: var(--c-plate);
+  transform: translate(-50%, -50%);
+}
+.sheet > * + *,
+.sheet form > * + * {
+  margin-top: 16px;
+}
+.sheet h1 {
+  font: 500 17px/1.3 var(--font-caps);
+  letter-spacing: 0.24em;
+}
+.panel h1 {
+  font: 200 30px/1.2 var(--font-reading);
+  letter-spacing: 0;
+}
+.sheet .words-title {
+  font: 500 17px/1.4 var(--font-caps);
+  letter-spacing: 0.24em;
+}
+.sheet p,
+.sheet li {
+  color: var(--c-ash);
+}
+.sheet .small {
+  font-size: 15px;
+}
+.sheet .fine {
+  font-size: 15px;
+}
+.sheet .hex {
+  word-break: break-all;
+}
+.sheet ol {
+  margin-bottom: 0;
+  padding-left: 22px;
+}
+.sheet li + li {
+  margin-top: 14px;
+}
+.sheet li > .plate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin-top: 10px;
+}
+a.plate {
+  text-decoration: none;
+}
+.plate.switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sheet form {
+  display: flex;
+  flex-direction: column;
+}
+.sheet label > span {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--c-ash);
+  font: 500 11px/1 var(--font-caps);
+  letter-spacing: 0.24em;
+}
+.sheet input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--c-etch3);
+  border-radius: 3px;
+  background: var(--c-void);
+  font-size: 20px;
+}
+.sheet input::placeholder {
+  color: var(--c-etch3);
+}
+.sheet .bad {
+  color: var(--c-fault);
+}
+.sheet .bad:empty {
+  display: none;
+}
+
+.who {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 10px solid var(--c-lumen);
+  background: var(--c-void);
+  font-size: 12vw;
+  font-weight: 200;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* ---- as the screen of an app (app.ts) ---- */
+
+[data-app] .clock-place {
+  bottom: 0 !important;
+}
+[data-bare] .stage {
+  top: env(safe-area-inset-top, 0);
+  bottom: env(safe-area-inset-bottom, 0);
+}

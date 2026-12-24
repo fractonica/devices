@@ -385,12 +385,12 @@ describe('record_import: into a store with records (a merge)', () => {
 
     await expect(run(h, { from: j.dir })).rejects.toMatchObject({ code: 'INVALID_ARGS', details: { reason: 'store_not_empty', records: 3 } });
     const dry = await run(h, { from: j.dir, dry_run: true });
-    expect(dry).toMatchObject({ mode: 'merge', dry_run: true, records: { read: 6, written: 5, kept: 1 }, clients: { written: 3 }, vectors: 0 });
+    expect(dry).toMatchObject({ mode: 'merge', dry_run: true, records: { read: 6, written: 5, kept: 1 }, clients: { written: 3 }, vectors: 2 });
     expect(h.store.maxRev()).toBe(revBefore);
 
     const r = await run(h, { from: j.dir, merge: true });
-    expect(r).toMatchObject({ mode: 'merge', records: { read: 6, written: 5, kept: 1 }, blobs: { copied: 3, missing: 1 }, clients: { read: 3, written: 3 }, vectors: 0 });
-    expect(r.warnings.some((w) => w.startsWith('a merge takes no vectors'))).toBe(true);
+    expect(r).toMatchObject({ mode: 'merge', records: { read: 6, written: 5, kept: 1 }, blobs: { copied: 3, missing: 1 }, clients: { read: 3, written: 3 }, vectors: 2 });
+    expect(r.warnings).toContain("3 of the journal's records have no vectors here yet: the embedding worker makes them");
     expect(j.snapshot()).toEqual(before);
     expect(h.store.identity().id).toBe(own); // this store stays itself
 
@@ -406,9 +406,77 @@ describe('record_import: into a store with records (a merge)', () => {
     const feed = (await mine.get(`/v1/changes?after=${revBefore}`)).body.changes;
     expect(feed.map((c: { id: string }) => c.id)).toEqual(['e1', 'gone', 'd1', 'miss', 'dispatch.calls.a']);
     expect(feed.every((c: { rev: number }) => c.rev > revBefore)).toBe(true);
-    // The journal's clients work here too; the worker embeds what came in.
+    // The journal's clients work here too.
     expect((await h.api(PHONE_TOKEN).get('/v1/me')).body.id).toBe('c_phone');
-    expect((await h.admin.get('/v1/worker')).body.queue.queued).toBeGreaterThanOrEqual(3);
-    expect((await h.admin.get('/v1/vectors')).body.vectors.filter((v: { vector: string | null }) => v.vector !== null)).toEqual([]);
+    // e1 came with its vectors and is not embedded again. e2 is another text here, so the journal's vector of it is not
+    // taken; it, d1, miss and only-here wait for the worker.
+    const vectors = (await h.admin.get('/v1/vectors')).body.vectors.filter((v: { vector: string | null }) => v.vector !== null);
+    expect(vectors.map((v: { record: string; part: string }) => [v.record, v.part])).toEqual([['e1', 'record'], ['e1', `blob:${sha(PHOTO)}`]]);
+    expect(h.store.db.prepare('SELECT record FROM jobs ORDER BY record').pluck().all()).toEqual(['d1', 'e2', 'miss', 'only-here']);
+    expect([h.store.getMeta('model'), h.store.getMeta('dim')]).toEqual(['test/journal-model', '768']);
+
+    // Again, with nothing new: nothing is written, and the vectors stay as they are.
+    const top = h.store.getMeta('vrev');
+    expect(await run(h, { from: j.dir, merge: true })).toMatchObject({ records: { written: 0, kept: 6 }, vectors: 0 });
+    expect(h.store.getMeta('vrev')).toBe(top);
+  });
+
+  it('a record that is here already without vectors gets them from a later merge', async () => {
+    const j = journal();
+    const h = await testHub();
+    const mine = await pairClient(h, { name: 'Tablet' });
+    await mine.put('/v1/records/e2', rec({ time: T0 + 100, data: { emoji: '☕', title: 'Café Noir', markdown: 'Crème brûlée and an espresso' } }));
+    const r = await run(h, { from: j.dir, merge: true });
+    expect(r).toMatchObject({ records: { written: 5, kept: 1 }, vectors: 3 });
+    expect(h.store.hasVectors('e2')).toBe(true);
+    expect(h.store.db.prepare("SELECT count(*) FROM jobs WHERE record = 'e2'").pluck().get()).toBe(0);
+  });
+
+  it('vectors of another model stay behind: the worker makes them again, and the merge says so', async () => {
+    const j = journal();
+    const h = await testHub();
+    const mine = await pairClient(h, { name: 'Tablet' });
+    await mine.put('/v1/records/only-here', rec());
+    h.store.setMeta('model', 'test/another-model');
+    const dry = await run(h, { from: j.dir, dry_run: true });
+    expect(dry.vectors).toBe(0);
+    const r = await run(h, { from: j.dir, merge: true });
+    expect(r.vectors).toBe(0);
+    expect(r.warnings.some((w) => w.startsWith("the journal's vectors were made with another model (test/journal-model)"))).toBe(true);
+    expect(h.store.getMeta('model')).toBe('test/another-model');
+    expect(h.store.db.prepare('SELECT record FROM jobs ORDER BY record').pluck().all()).toEqual(['d1', 'e1', 'e2', 'miss', 'only-here']);
+  });
+
+  it('a merge that fails leaves no vector behind, on disk or in memory', async () => {
+    const j = journal();
+    const db = new Database(join(j.dir, 'hub.sqlite'));
+    db.prepare("UPDATE records SET tags = 'not json' WHERE id = 'dispatch.calls.a'").run(); // the last one written
+    db.close();
+    const h = await testHub();
+    const mine = await pairClient(h, { name: 'Tablet' });
+    await mine.put('/v1/records/only-here', rec());
+    await expect(run(h, { from: j.dir, merge: true })).rejects.toThrow();
+    expect(h.store.hasVectors('e1')).toBe(false);
+    expect(h.store.counts()).toMatchObject({ records: 1 });
+    expect(h.store.getMeta('model')).toBeNull();
+  });
+});
+
+describe('record_import: the disk', () => {
+  it('where files cannot be cloned and there is no room to copy them, it is refused before the first one', async () => {
+    const j = journal();
+    const h = await testHub();
+    const full = { ...h.blobs, clones: () => false, free: () => 1000 };
+    const go = (input: ImportInput) => importJournal(h.store, full, input, { stage: () => undefined, progress: () => undefined });
+    await expect(go({ from: j.dir })).rejects.toMatchObject({ code: 'INVALID_ARGS', details: { reason: 'no_space', free: 1000 } });
+    expect(h.store.counts()).toMatchObject({ records: 0, blobs: 0 });
+    expect(h.blobs.exists(sha(PHOTO))).toBe(false);
+    const dry = await go({ from: j.dir, dry_run: true });
+    expect(dry.warnings.some((w) => w.startsWith('an import would be refused: the files are'))).toBe(true);
+    // Room enough: copied, and said.
+    const roomy = { ...full, free: () => 1e12 };
+    const r = await importJournal(h.store, roomy, { from: j.dir }, { stage: () => undefined, progress: () => undefined });
+    expect(r.blobs.copied).toBe(3);
+    expect(r.warnings.some((w) => w.startsWith('the files were copied, not cloned'))).toBe(true);
   });
 });

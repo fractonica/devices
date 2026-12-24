@@ -64,9 +64,12 @@ read [plugin/AGENTS.md](plugin/AGENTS.md).
    `hub.events.subscribe(fn)` gets this hub's own events, and is what any part that acts on this hub's sessions uses
    (the router, bindings, OTA, a job). Only what shows a client the fleet subscribes with `subscribeFleet` and reads
    with `relayed: true` (`/ws`, `/app`, the waits, `events_read`): it also gets what the other hubs relay, marked
-   `hub`. A new event type crosses when it has a `device`; one without a device, or one each hub makes for itself,
+   `hub`. One part that acts does so too: the flows (`src/flow`, spec 14). A flow is kept at one hub only, so it acts
+   once, on any board of the network. A new event type crosses when it has a `device`; one without a device, or one each hub makes for itself,
    needs a line in `crosses` and in §17.1's table. Never put a secret or a path of this machine into an event: every
-   hub of the network and every `/ws` client reads it. Do not move `REGISTRY_HASH` for a change to the `event`
+   hub of the network and every `/ws` client reads it. The same goes for what a `quiet` sensor says (a phone's place,
+   design phone-p1 D2): it is in the answer, the stream or the recording's file somebody asked for, and in no event, job
+   result or log line; no command of `fr.sensor` is open to a LAN client. Do not move `REGISTRY_HASH` for a change to the `event`
    message or the stream channel: each has its own version in the hello (`EVENTS_WIRE`, `STREAMS_WIRE`).
 
 11. **Records are the data plane, apart from the control plane** (design unify-u1; `packages/hub/src/records/`,
@@ -77,7 +80,16 @@ read [plugin/AGENTS.md](plugin/AGENTS.md).
    kinds, whose record it is) are checked in `store.ts`: a new route or op calls the store's functions with a client
    (the ops with `store.local()`), never its tables. A token is answered once, to the client that redeems a pairing
    code: never store one (the store keeps its hash), log one, answer one from an op or put one in an event; record
-   text stays out of events and logs too. The client port serves `/v1` and nothing else.
+   text stays out of events and logs too. The client port serves `/v1`, and one page: `/device`, which makes a browser a
+   device (design web-device-w1, `records/page.ts`; it is here because it talks to this port). It carries nothing of the
+   hub and no secret; put no other page there. The same port over `https` is 7425 (`records/cert.ts`, spec 13 §13.12): its
+   root's private key is thrown away once it has signed, never keep it, and never install or trust a certificate on a
+   machine for a test (Node is given the root; Chrome's warning is clicked, or a Chrome with a profile
+   of its own is told to trust the one key, as `tools/device-trust-check.ts` does; `fr records cert --trust` is the owner's to run). A paired browser gets the scope `node` alone, and what it may fetch and
+   watch is what its own screen was told to show (`screens/`, `records/web-node.ts`): never widen that to `devices`.
+   The page inside an app has a key that opens still less (`POST /v1/me/screen`, spec 13 §13.13): never give it the app's token.
+   A widget (`widgets/`, spec 13 §13.14) tells its page that a question can be judged, never what is right before it was
+   judged. What was asked and answered is in no event, job or log line, and the `widget_*` ops stay closed to LAN clients.
    What a client may do to the fleet is decided in one place, `records/fleet.ts`, which then calls `runOp` like the
    loopback API: never open a second way from the client port to a handler. A client that is a device
    (`records/node.ts`) never gets a board's row. `record_import` only reads
@@ -162,7 +174,9 @@ The dashboard (`packages/dashboard`, stage 4) is drawn in the site's Astrolabe l
   `state/cap-words.ts` (a test fails on a `_x10`/`_ms`/`_mb`/… member it does not cover); a command whose field only the
   hub can issue (`state/hub-issued.ts`) is never a form, it renders `HubRuns`. No button under `pages/device` says
   "Send". The camera panel reads the `/app` token the hub injects into the dashboard's index (`api/app-token.ts`) and
-  streams through `api/stream.ts` (only `@fractonica/sdk/wire`, `/camera` and `/audio` are bundled).
+  streams through `api/stream.ts` (only `@fractonica/sdk/wire`, `/camera`, `/audio` and `/samples` are bundled).
+- **The Feed** (`pages/feed.tsx`): an entry is drawn by `pages/feed/draw.tsx`: `TYPES[<type>]` if there is one, else by
+  its medium. A drawing for a type of the owner's own is one line there.
 - **A view** (`src/views/`, design phone-p1 D8, [08 §8.14](docs/spec/08-hub.md)) is one instrument shown live. The same
   component stands on the instrument's page, on the wall (`pages/wall.tsx`) and in a window (`pages/view.tsx`, no shell).
   `VIEWS` in `views/instrument-view.tsx` names the ones made for a capability; a capability without one gets its panel or
@@ -181,8 +195,8 @@ node --conditions=@fractonica/source tools/dash-dev.ts --url-file /tmp/hub.url  
 #     its haptics too: the LIC `cap`, the solenoid `kick` and the vibration motor `buzz` (tools/fake-haptic.ts); SIGUSR2 drains the LIC to 3.0 V)
 #   add --epaper for a fake e-paper board (paper-c6: c6e-paper's 400 x 300 `paper`, refreshes in the vendor's times, the ghost budget,
 #     refreshed events, tools/fake-epaper.ts; SIGUSR1 also makes its next refresh time out). display_text and display_html need a Chrome.
-#   add --phone for a fake phone (iphone: two cameras and a microphone that stream, tools/fake-phone.ts). A GET to the address it prints
-#     does what happens to a phone: /off/back, /taken/back, /open/back, /stop/mic, /leave, /back, /lose, /less/network
+#   add --phone for a fake phone (iphone: two cameras, a microphone, six sensors, a button, tools/fake-phone.ts). A GET to the address it prints
+#     does what happens to a phone: /off/back, /taken/back, /open/back, /stop/mic, /leave, /back, /lose, /less/network, /off/motion, /press
 node tools/dash-shoot.mjs --url "$(cat /tmp/hub.url)" --out <dir> /=hub /devices=devices   # PNGs at 1440 and 390
 ```
 
@@ -194,12 +208,13 @@ node tools/dash-shoot.mjs --url "$(cat /tmp/hub.url)" --out <dir> /=hub /devices
 | Path | What |
 |---|---|
 | `schema/` | `protocol.yaml`, `registry.yaml`, `capabilities/*.cap.yaml`; `vectors/` generated |
-| `hardware/` | `boards/`, `drivers/`, `parts/`, `wiring/`; `bench/bench.example.yaml` |
+| `hardware/` | `boards/`, `drivers/`, `parts/`, `wiring/`; `enclosures/` (printed cases: STL, STEP, parametric source); `bench/bench.example.yaml` |
 | `Package.swift` | the node runtime for iOS and macOS programs, over `firmware/components/fr_embed` and `fr_posix` (design unify-u1-stage3 D8): its source list follows `fractonica-posix.cmake` |
 | `firmware/` | `apps/` (node, gateway, hwprobe), `components/fr_*`, `profiles/`, `partitions/`, `config/`, `test/host/` |
 | `packages/protocol` | ops registry, frames, generated types; `packages/codegen`: the YAML → C++/TS/vectors generator |
-| `packages/hub` | the daemon (serial, links, registry, jobs, OTA, bench modules: camera, audio, CSI, scale, power, fixture; `src/app-host`: the apps a hub runs, through a runner, systemd's units or the hub's own child processes, design apps-a2; `src/peers`: the link between the hubs of one network, the ops, jobs, files and firmware it passes on, the registry it replicates, and the events and live streams it relays, design multi-hub-m2; `src/records`: the record store, the client port (7424) with its tokens and pairing, the embedding worker's queue, search, and the import of the journal hub's data, design unify-u1, spec 12 and 13) |
+| `packages/hub` | the daemon (serial, links, registry, jobs, OTA, bench modules: camera, audio, CSI, scale, power, fixture; `src/app-host`: the apps a hub runs, through a runner, systemd's units or the hub's own child processes, design apps-a2; `src/peers`: the link between the hubs of one network, the ops, jobs, files and firmware it passes on, the registry it replicates, and the events and live streams it relays, design multi-hub-m2; `src/records`: the record store, the client port (7424, over `https` 7425) with its tokens and pairing, the embedding worker's queue, search, and the import of the journal hub's data, design unify-u1, spec 12 and 13; `src/feed`: the Feed's timeline over the record store, design feed-f1, spec 12 §12.14; `src/flow`: captures, triggers and flows, design flow-f1, spec 14) |
 | `packages/cli` | `fr` and `fr mcp`; `packages/host`: doctor, IDF env, pytools; `packages/sdk` (`/app`: `startApp()` for hub apps); `packages/dashboard` |
+| `packages/node` | `@fractonica/node`: a device in TypeScript, for a browser or Node.js (design web-device-w1, spec 13 §13.11); `packages/device-page`: the page made of it, a Vite build the hub serves at `/device` on the client port. `node --conditions=@fractonica/source tools/device-page-check.ts` tries the page in headless Chrome against a private hub, `tools/device-secure-check.ts` its secure page with a made-up camera and microphone |
 | `apps/` | example hub apps (`fr app new`, `fr app dev`, `fr app deploy`; [apps/README.md](apps/README.md)) |
 | `packages/time` | the temporal core (vendored wasm and binding, `time.lock`), its readings and layouts: `fr time`, the `time_*` ops |
 | `tests/` | `e2e/` gate scenarios, `sim/` virtual fleet, `spikes/` |

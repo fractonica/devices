@@ -9,7 +9,10 @@ import type { Db } from './db.ts';
 
 export interface JobCtx {
   readonly jobId: string;
+  /** Cancelled: what the job made so far is not wanted. */
   readonly signal: AbortSignal;
+  /** Asked to end now and keep what it has (`finish`): only a job started with `finish: true` hears it. */
+  readonly finish: AbortSignal;
   log(text: string, stream?: 'out' | 'err' | 'event'): void;
   stage(name: string): void;
   progress(pct: number, message?: string): void;
@@ -43,6 +46,8 @@ export class JobRunner {
   #db: Db;
   #jobs = new Map<string, Job>();
   #aborts = new Map<string, AbortController>();
+  /** The jobs that can end early with something to show for it. */
+  #finishers = new Map<string, AbortController>();
   #lineNo = new Map<string, number>();
   #waiters = new Map<string, Set<() => void>>();
   #lockTails = new Map<string, Promise<void>>();
@@ -64,16 +69,23 @@ export class JobRunner {
     }
   }
 
-  /** `origin`: who started it (default: the client of the API call this runs in, if it named one). */
-  start(kind: Job['kind'], targets: string[], locks: string[], fn: JobFn, origin: JobOrigin | undefined = requestClient.getStore()): Job {
+  /**
+   * `origin`: who started it (default: the client of the API call this runs in, if it named one). `finish`: it can be
+   * ended early and keep what it has (a recording): its `ctx.finish` aborts, and it answers as it does at its end.
+   */
+  start(kind: Job['kind'], targets: string[], locks: string[], fn: JobFn, origin: JobOrigin | undefined = requestClient.getStore(), o: { finish?: boolean } = {}): Job {
     const client = requestClientId.getStore();
     const job: Job = { job_id: 'j_' + randomBytes(6).toString('hex'), kind, status: 'queued', targets, ...(origin ? { origin } : {}), ...(client ? { client } : {}), created_at: now() };
     const abort = new AbortController();
     this.#jobs.set(job.job_id, job);
     this.#aborts.set(job.job_id, abort);
+    const finish = new AbortController();
+    if (o.finish) {
+      this.#finishers.set(job.job_id, finish);
+    }
     this.#persist(job);
     this.#changed(job, 'status');
-    void this.#run(job, abort, locks, fn);
+    void this.#run(job, abort, finish.signal, locks, fn);
     return { ...job };
   }
 
@@ -98,7 +110,7 @@ export class JobRunner {
     }
   }
 
-  async #run(job: Job, abort: AbortController, locks: string[], fn: JobFn): Promise<void> {
+  async #run(job: Job, abort: AbortController, finish: AbortSignal, locks: string[], fn: JobFn): Promise<void> {
     let release = () => {};
     try {
       release = await this.#acquire(job, [...new Set(locks)].sort(), abort.signal);
@@ -113,6 +125,7 @@ export class JobRunner {
       const ctx: JobCtx = {
         jobId: job.job_id,
         signal: abort.signal,
+        finish,
         log: (text, stream = 'out') => this.#log(job.job_id, text, stream),
         stage: (name) => {
           job.stage = name;
@@ -135,12 +148,34 @@ export class JobRunner {
       release();
       delete job.blocked_by;
       job.ended_at = now();
-      this.#persist(job);
+      let kept = true;
+      try {
+        this.#persist(job);
+      } catch (err) {
+        // The disk is full, say: whoever waits for the job is told all the same, and its end stays known here.
+        kept = false;
+        console.error(JSON.stringify({ event: 'job_not_written', job_id: job.job_id, message: (err as Error).message }));
+      }
       this.#changed(job, 'status');
       for (const w of this.#waiters.get(job.job_id) ?? []) {
         w();
       }
       this.#waiters.delete(job.job_id);
+      if (kept) {
+        // Its row answers from here on: a hub that runs for months would keep every job it ever ran in memory.
+        this.#jobs.delete(job.job_id);
+        this.#aborts.delete(job.job_id);
+        this.#finishers.delete(job.job_id);
+        this.#lineNo.delete(job.job_id);
+      }
+    }
+  }
+
+  /** Takes a job that has ended out of the history: one of the many small ones that another job ran, like a timelapse's pictures. */
+  forget(jobId: string): void {
+    if (!this.#jobs.has(jobId)) {
+      this.#db.prepare('DELETE FROM job_logs WHERE job_id = ?').run(jobId);
+      this.#db.prepare('DELETE FROM jobs WHERE job_id = ?').run(jobId);
     }
   }
 
@@ -196,8 +231,11 @@ export class JobRunner {
   }
 
   #log(jobId: string, text: string, stream: string): void {
-    const line = (this.#lineNo.get(jobId) ?? 0) + 1;
-    this.#lineNo.set(jobId, line);
+    // A line that comes after the job's end goes on where its lines ended.
+    const line = (this.#lineNo.get(jobId) ?? (this.#db.prepare('SELECT max(line) n FROM job_logs WHERE job_id = ?').get(jobId) as { n: number | null }).n ?? 0) + 1;
+    if (this.#jobs.has(jobId)) {
+      this.#lineNo.set(jobId, line);
+    }
     this.#db.prepare('INSERT INTO job_logs (job_id, line, ts, stream, text) VALUES (?, ?, ?, ?, ?)').run(jobId, line, now(), stream, text);
   }
 
@@ -273,6 +311,26 @@ export class JobRunner {
         return this.wait(jobId, 1);
       }
     }
+    return this.get(jobId);
+  }
+
+  /**
+   * Ends a recording now and keeps it: the job answers as it does when its time is up. One that has not begun has
+   * nothing to keep and is cancelled; one that has ended is returned as it is.
+   */
+  async finish(jobId: string): Promise<Job> {
+    const job = this.get(jobId);
+    if (TERMINAL.has(job.status)) {
+      return job;
+    }
+    const finisher = this.#finishers.get(jobId);
+    if (!finisher) {
+      throw new FrError('INVALID_ARGS', `a ${job.kind} job keeps nothing when it ends early`, { remediation: [{ tool: 'job_cancel', args: { job_id: jobId }, cli: `fr jobs cancel ${jobId}` }] });
+    }
+    if (job.status === 'queued') {
+      return this.cancel(jobId);
+    }
+    finisher.abort(new FrError('INTERNAL', 'ended before anything was taken'));
     return this.get(jobId);
   }
 

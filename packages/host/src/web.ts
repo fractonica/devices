@@ -1,5 +1,6 @@
 // The Vite-built web packages the hub serves (design c6 D10; spec 08 §8.9-8.10): the dashboard
-// (packages/dashboard, at `/`) and the hosted apps (web/<name>, at `/apps/<name>/`). The hub runs its own
+// (packages/dashboard, at `/`), the hosted apps (web/<name>, at `/apps/<name>/`) and the page that makes a browser a
+// device (packages/device-page, on the client port at `/device`). The hub runs its own
 // TS from source, but these are bundles, so each dist keeps `.source-hash`: the hash of the sources it was
 // built from, its own and those of the workspace packages it bundles (the @fractonica/source condition
 // pulls their src in, so a protocol change makes the dashboard stale too). `fr doctor --fix` builds what
@@ -19,7 +20,8 @@ export const SOURCE_HASH_FILE = '.source-hash';
 export interface WebPackage {
   /** `dashboard`, or the app's name (web/<name>, served at /apps/<name>/). */
   name: string;
-  kind: 'dashboard' | 'app';
+  /** `device`: the page that makes a browser a device (packages/device-page), served on the client port at /device. */
+  kind: 'dashboard' | 'device' | 'app';
   /** Absolute package directory. */
   dir: string;
 }
@@ -27,6 +29,11 @@ export interface WebPackage {
 /** packages/dashboard of a checkout. */
 export function dashboardDir(sourceDir: string): string {
   return join(sourceDir, 'packages', 'dashboard');
+}
+
+/** packages/device-page of a checkout. */
+export function devicePageDir(sourceDir: string): string {
+  return join(sourceDir, 'packages', 'device-page');
 }
 
 /** web/<name> of a checkout: an app's directory, its build in dist. */
@@ -40,6 +47,10 @@ export function webPackages(sourceDir: string): WebPackage[] {
   const dash = dashboardDir(sourceDir);
   if (existsSync(join(dash, 'package.json'))) {
     out.push({ name: 'dashboard', kind: 'dashboard', dir: dash });
+  }
+  const page = devicePageDir(sourceDir);
+  if (existsSync(join(page, 'package.json'))) {
+    out.push({ name: 'device_page', kind: 'device', dir: page });
   }
   for (const name of subdirs(join(sourceDir, 'web'))) {
     if (existsSync(join(sourceDir, 'web', name, 'package.json'))) {
@@ -195,9 +206,9 @@ export async function buildDist(sourceDir: string, pkgDir: string): Promise<{ ok
   return { ok: true, output };
 }
 
-/** The doctor check id of a web package: `dashboard`, `web_<name>`. */
+/** The doctor check id of a web package: `dashboard`, `device_page`, `web_<name>`. */
 export function webCheckId(pkg: WebPackage): string {
-  return pkg.kind === 'dashboard' ? 'dashboard' : `web_${pkg.name}`;
+  return pkg.kind === 'app' ? `web_${pkg.name}` : pkg.name;
 }
 
 /**

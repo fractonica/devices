@@ -28,10 +28,13 @@ export interface HapticLimits {
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
-/** An instance's kind and limits from its build's config (capability_list), each 0 or missing as the firmware reads it. */
-export function hapticLimits(config: Readonly<Record<string, unknown>> | undefined | null): HapticLimits {
+/**
+ * An instance's kind and limits from its build's config (capability_list), each 0 or missing as the firmware reads it.
+ * A lent one (fr.haptic 1.2, a phone's) has no build here and says it is a motor with the defaults.
+ */
+export function hapticLimits(config: Readonly<Record<string, unknown>> | undefined | null, traits?: Readonly<Record<string, unknown>> | null): HapticLimits {
   const k = config?.kind;
-  const kind: HapticKind | null = k === 'solenoid' || k === 1 ? 'solenoid' : k === 'erm' || k === 0 ? 'erm' : config ? 'erm' : null;
+  const kind: HapticKind | null = k === 'solenoid' || k === 1 ? 'solenoid' : k === 'erm' || k === 0 ? 'erm' : config || traits?.lent === true ? 'erm' : null;
   const d = HAPTIC_KIND_DEFAULTS[kind ?? 'solenoid'];
   const maxOn = num(config?.max_on_ms);
   const cool = num(config?.cooldown_pct);

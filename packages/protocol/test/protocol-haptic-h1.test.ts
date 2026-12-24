@@ -60,7 +60,7 @@ describe('HAPTIC-1 ops and fr.haptic 1.1', () => {
 
   it('fr.haptic 1.1 in the catalog: tap (command 4) and done (event 2)', () => {
     const haptic = CATALOG.capabilities.find((c) => c.name === 'fr.haptic')!;
-    expect(haptic.version).toBe('1.1');
+    expect(haptic.version).toBe('1.2'); // 1.2: a phone's (protocol-sensor.test.ts)
     const tap = haptic.commands.find((c) => c.name === 'tap')!;
     expect(tap.id).toBe(4);
     expect(tap.fields.map((f) => f.name)).toEqual(['period_ms', 'ms', 'level', 'count', 'accent', 'accent_level']);

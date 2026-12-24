@@ -15,6 +15,7 @@ import { CATALOG, CATALOG_HASH } from '@fractonica/protocol/gen';
 import { manifestCapsByFwPrefix } from '../artifacts.ts';
 import type { Handler, HubContext } from '../context.ts';
 import { type Db, kvGet } from '../db.ts';
+import type { PortCap } from '../router/caps.ts';
 import { routerInfo, routerInstances } from '../router/index.ts';
 import { resolveOne } from './hub.ts';
 
@@ -37,7 +38,7 @@ export function deviceInstances(hub: Pick<HubContext, 'db' | 'router'>, deviceId
   } catch {
     // an unreadable manifest only costs the versions, drivers and traits
   }
-  const base = live ?? manifest ?? [];
+  const base: PortCap[] = live ?? manifest ?? [];
   const instances = base.map((i) => {
     const m = manifest?.find((c) => c.port === i.port && c.name === i.name);
     return {
@@ -46,7 +47,7 @@ export function deviceInstances(hub: Pick<HubContext, 'db' | 'router'>, deviceId
       cap: i.cap,
       cap_id: i.cap_id,
       v: m?.version ?? CATALOG.capabilities.find((c) => c.id === i.cap_id)?.version ?? 'unknown',
-      traits: m?.traits ?? null,
+      traits: m?.traits ?? i.traits ?? null,
       ...(m?.driver ? { driver: m.driver } : {}),
       // The build's config when it set any (design haptic-h1 D11: a haptic's kind and limits for its panel).
       ...(m?.config && typeof m.config === 'object' && Object.keys(m.config).length ? { config: m.config as Record<string, unknown> } : {}),

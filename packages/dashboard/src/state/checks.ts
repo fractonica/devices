@@ -25,6 +25,7 @@ const CHECK_NAMES: Record<string, string> = {
   lnp: 'Local Network',
   advert: 'Advert',
   loop_delay: 'Event loop',
+  ffmpeg: 'Videos (ffmpeg)',
 };
 
 /** A check's name for people ("idf_env" → "IDF environment"; an unknown id with its underscores as spaces). */

@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import type { EventEmitter } from 'node:events';
 
-import { type ErrorCode, FrError, MAX_WAIT_S, PAIRING_SCOPES, type RecordOpName } from '@fractonica/protocol';
+import { type ErrorCode, FrError, type HttpsOpName, MAX_WAIT_S, PAIRING_SCOPES, type RecordOpName } from '@fractonica/protocol';
 import { loadCore, TimeError, toInstant } from '@fractonica/time';
 
 import type { Handler, HubContext, OpInput } from '../context.ts';
@@ -37,7 +37,7 @@ export function opError(e: ApiError): FrError {
 }
 
 /** Runs a store call as the hub's own client. */
-async function local<T>(hub: HubContext, fn: (store: RecordStore, me: Client) => T | Promise<T>): Promise<T> {
+export async function local<T>(hub: HubContext, fn: (store: RecordStore, me: Client) => T | Promise<T>): Promise<T> {
   const store = part(hub).store();
   try {
     return await fn(store, store.local());
@@ -50,7 +50,7 @@ async function local<T>(hub: HubContext, fn: (store: RecordStore, me: Client) =>
 }
 
 /** An instant of an input as Unix seconds: a number is seconds; text is read by the temporal core. */
-async function seconds(v: number | string | undefined, name: string): Promise<number | undefined> {
+export async function seconds(v: number | string | undefined, name: string): Promise<number | undefined> {
   if (v === undefined) {
     return undefined;
   }
@@ -225,6 +225,20 @@ export const RECORD_HANDLERS: Record<RecordOpName, Handler> = {
     if (!url) {
       throw new FrError('ENV_MISSING', 'the client port is not listening, so no client could redeem a code', { hint: 'fr hub status says why; or give hub_url' });
     }
-    return local(hub, (store) => ({ ...store.createPairing({ name: input.name, kind: input.kind, scopes: input.scopes ?? PAIRING_SCOPES, kinds: input.kinds, ttl: input.ttl_s }, url), url }));
+    // A browser is a screen, a button, a speaker: something anybody may pick up. It is a device and nothing more.
+    const browser = input.kind === 'browser';
+    return local(hub, (store) => {
+      const made = store.createPairing({ name: input.name, kind: input.kind, scopes: input.scopes ?? (browser ? ['node'] : PAIRING_SCOPES), kinds: input.kinds, ttl: input.ttl_s }, url);
+      if (!browser) {
+        return { ...made, url };
+      }
+      const page = (at: string) => `${at}/device#code=${made.code}${input.name ? `&name=${encodeURIComponent(input.name)}` : ''}`;
+      const byName = input.hub_url === undefined ? part(hub).nameUrl() : null;
+      return { ...made, url, page: page(byName ?? url), ...(byName && byName !== url ? { page_addr: page(url) } : {}) };
+    });
   },
+};
+
+export const HTTPS_HANDLERS: Record<HttpsOpName, Handler> = {
+  client_cert: (input: OpInput<'client_cert'>, hub) => part(hub).https(input.renew),
 };

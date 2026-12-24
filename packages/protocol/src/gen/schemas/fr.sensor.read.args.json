@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:fractonica:schema:fr.sensor.read.args",
+  "title": "fr.sensor.read arguments",
+  "description": "The newest value of each channel and how old it is. An instance that measures nothing meanwhile starts for 15 s and answers BUSY until it has one: ask again (a phone's place takes some seconds). UNSUPPORTED while `access` is off, BUSY while it is taken.",
+  "type": "object",
+  "properties": {},
+  "additionalProperties": false
+}

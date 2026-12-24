@@ -32,7 +32,7 @@
 >    {number, name}` (D1). `fx` is recomputed for every stored record when the core's version changes.
 > 6. **The client port has its own advert**, beside the nodes'. It is off when the nodes' is (`--no-advert`, a test
 >    hub). That the Linux hosts run without it is *inferred* from the hosts repository's README, not tried.
-> 7. **The import** (D13): an identity import into an empty store, `--merge` otherwise (no vectors in a merge), a
+> 7. **The import** (D13): an identity import into an empty store, `--merge` otherwise (with vectors since round 4), a
 >    `--dry-run`, `--verify`. It is a job with one lock, so a second import waits for the first. It copies the
 >    database and its write-ahead log before reading, and warns when there was a log (a running journal hub).
 > 8. **An unexpected error answers `500 internal` with a fixed message**; the reason goes to the hub's log.
@@ -183,6 +183,26 @@
 >   every code back with a reader of its own, which checks each block's Reed-Solomon code.
 > - Not verified: a phone's camera on a real terminal window (size on screen, glare), and terminals without 256
 >   colours. Not done: the code in the dashboard.
+>
+> **Round 4 (2026-12-22): the living journal, ready to move.** The owner: "lets now work on entries migration from
+> fractonica/clock". The lab hub's store already holds entries of the new app, so the move is a merge, not the
+> identity import D13 was written for: the store keeps its own id, and the paired phone stays paired.
+> 26. **A merge takes the vectors along** where the record here has the text and files they were made from and both
+>     stores use the same model (`takesVectorsOf`, `adoptVectors` in `store.ts`). Before, a merge left them all behind.
+> 27. **Files are cloned on macOS now; before, they were copied.** Node's `copyFile` does not clone there: with
+>     `COPYFILE_FICLONE` 200 MB took 1 to 2 s and as much space, `_FORCE` is `ENOSYS` (Node 24.22). D13 and spec 12
+>     said "cloned" and nobody had measured it. `adopt` runs `cp -c` when both folders are on one APFS volume.
+> 28. **No room, no import.** Where files must be copied and would not fit with 1 GiB to spare, it is refused before
+>     the first one (`INVALID_ARGS`, `reason: no_space`); a dry run says so as a warning.
+> - **Rehearsed on the real folder**, which was only read, into a private store with 4 made-up entries, deleted
+>   afterwards: 657 records (33 of them deleted), 1,256 files (9.22 GB), 7 clients, 1,446 vector parts; 23 s, 18 MB of
+>   disk. Compared with the journal: 657 records equal in every field, 1,446 vectors equal byte for byte, all 1,256
+>   files hash to their names, the 4 entries kept, only those 4 left for the worker. A second merge wrote nothing.
+> - Tests: `records-import.test.ts` 11 (4 new: vectors for a record that is here already, another model, a merge that
+>   fails, no room).
+> - **Not done, the owner's to start:** the merge into the lab hub (it runs the code of before and needs a restart
+>   first), stopping the journal hub, pointing its embedding worker at port 7424. Not verified: that worker against
+>   this hub, a phone pulling 657 records from it.
 >
 > The text from §1 on is the design as approved. §5 says what was tried before building; anything marked *inferred*
 > was not read in code or tried.

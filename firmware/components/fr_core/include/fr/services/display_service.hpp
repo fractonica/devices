@@ -79,6 +79,8 @@ public:
     Status bitmap(const cap::DisplayBitmapArgs &args) override;
     std::expected<cap::DisplayRefreshResult, Err> refresh(const cap::DisplayRefreshArgs &args) override;
     Status hold(const cap::DisplayHoldArgs &args) override;
+    /** For a screen that is a page (trait page, design web-device-w1 D4): no panel is one, so UNSUPPORTED. */
+    Status show(const cap::DisplayShowArgs &args) override;
 #if FR_TEST_HOOKS
     std::expected<cap::DisplaySnapshotResult, Err> snapshot() override;
     std::expected<cap::DisplaySnapshotReadResult, Err> snapshot_read(const cap::DisplaySnapshotReadArgs &args) override;
@@ -87,6 +89,9 @@ public:
     uint8_t partials() const override { return backend_.partials(); }
     uint32_t shown_crc() const override { return backend_.shown_crc(); }
     uint16_t refresh_ms() const override { return backend_.refresh_ms(); }
+    cap::DisplayShow showing() const override { return cap::DisplayShow::drawing; }  // trait page: never reported
+    std::string_view shown() const override { return {}; }
+    cap::DisplayAccess access() const override { return cap::DisplayAccess::open; }  // trait lent: never reported
     /**
      * The level the backlight is driven at for property level `level` under config max_brightness (design lcd-clock-c1
      * D4): level x max / 255, rounded; max 255 drives `level` unchanged, so every panel without a cap behaves as before.

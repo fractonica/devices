@@ -25,7 +25,8 @@ const CLIENT_WORDS: Record<string, string> = { dashboard: 'the dashboard', cli: 
 /** "stopped, 949 frames": how a stream ended, from its stream.ended fields. */
 function streamEnd(f: Readonly<Record<string, unknown>>): string {
   const reason = typeof f.reason === 'string' ? f.reason.replace(/_/g, ' ') : null;
-  const n = typeof f.records === 'number' ? `${f.records} frame${f.records === 1 ? '' : 's'}` : null;
+  const one = f.kind === 'samples' ? 'sample' : 'frame';
+  const n = typeof f.records === 'number' ? `${f.records} ${one}${f.records === 1 ? '' : 's'}` : null;
   return [reason, n].filter(Boolean).join(', ');
 }
 

@@ -1,0 +1,13 @@
+schema: fractonica/part@1
+id: fastener
+name: Screws and threaded inserts
+category: misc
+summary: The screws and inserts that close a printed case and fix it to something.
+values: ["M3 heat-set insert", "M3 x 8 countersunk screw", "3.5 x 16 countersunk wood screw"]
+specs:
+  insert: "M3 brass heat-set insert, knurled, about 5.7 mm long, for a 4.0 mm hole"
+  countersunk: "ISO 10642 (hex socket) or ISO 7046 (cross), 90° head"
+  wood: "3.5 mm countersunk chipboard screw; the length to suit the tabletop"
+notes:
+  - "Set a heat-set insert with the soldering iron at about 220 °C (a flat or insert tip): rest it on the hole, let it sink under its own weight, square to the face, and stop flush. Pushing hard tilts it."
+  - "A wood screw must stop inside the tabletop: at most the part's thickness (4 mm for thumper's ears) plus the top's thickness, less 3 mm."

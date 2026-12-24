@@ -5,7 +5,7 @@
 import { FrError } from '@fractonica/protocol';
 
 import { manifestCapsByFwPrefix } from '../artifacts.ts';
-import { commandFailed } from '../audio/ops.ts';
+import { commandFailed, heldBackError } from '../audio/common.ts';
 import type { Device, HubContext } from '../context.ts';
 import type { PortCap } from '../router/caps.ts';
 import { routerInfo } from '../router/index.ts';
@@ -58,6 +58,10 @@ export const bool = (v: unknown): boolean | null => (typeof v === 'boolean' ? v 
  * (battery.cap.yaml, haptic.cap.yaml), the hub's own outcomes (offline, timeout, ...) as every op has them.
  */
 export function powerFailed(dev: Device, inst: string, what: string, o: CommandOutcome): FrError {
+  const held = heldBackError(dev, inst, o);
+  if (held) {
+    return held;
+  }
   const details = { status: o.status, ...(o.details ? o.details : {}) };
   const said = o.error ? ` (${o.error})` : '';
   const status = { tool: 'battery_status', args: { device: dev.alias }, cli: `fr battery status ${dev.alias}` };

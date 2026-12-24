@@ -6,6 +6,7 @@ export { decodeJson, encodeJson } from './support.ts';
 export * from './caps/index.ts';
 export * from './catalog.ts';
 export * from './envelope.ts';
+export * from './measures.ts';
 export * from './messages.ts';
 export * from './protocol.ts';
 export * from './schemas.ts';

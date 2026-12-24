@@ -5,12 +5,12 @@
 
 import { qrEncode, qrText } from './qr.ts';
 
-type Row = Record<string, unknown>;
+export type Row = Record<string, unknown>;
 
-const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-const rows = (v: unknown): Row[] => (Array.isArray(v) ? (v as Row[]) : []);
+export const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+export const rows = (v: unknown): Row[] => (Array.isArray(v) ? (v as Row[]) : []);
 
-function aligned(head: string[], cells: string[][]): string[] {
+export function aligned(head: string[], cells: string[][]): string[] {
   const w = head.map((h, i) => Math.max(h.length, ...cells.map((c) => c[i].length)));
   return [head, ...cells].map((c) => c.map((x, i) => (i === c.length - 1 ? x : x.padEnd(w[i]))).join('  ').trimEnd());
 }
@@ -24,7 +24,8 @@ const PAIRING_QR_MAX_VERSION = 10;
  * would need a larger code than a terminal shows well; one line of words when the terminal is too narrow.
  */
 export function pairingQr(data: unknown, opts: { color?: boolean; columns?: number } = {}): string {
-  const link = (data as Row | null)?.link;
+  const page = (data as Row | null)?.page; // a browser opens it; an app reads the other link
+  const link = typeof page === 'string' ? page : (data as Row | null)?.link;
   const code = typeof link === 'string' && link ? qrEncode(link, 'M', PAIRING_QR_MAX_VERSION) : null;
   if (!code) {
     return '';
@@ -34,7 +35,7 @@ export function pairingQr(data: unknown, opts: { color?: boolean; columns?: numb
   if (opts.columns !== undefined && opts.columns < width) {
     return `  (the QR code needs a terminal ${width} columns wide; this one has ${opts.columns})`;
   }
-  return ['', '  or scan this with the app:', '', ...lines.map((l) => `  ${l}`)].join('\n');
+  return ['', page ? '  or scan this with the device’s camera:' : '  or scan this with the app:', '', ...lines.map((l) => `  ${l}`)].join('\n');
 }
 
 /** Unix seconds as UTC to the second: `2026-10-08 12:00:00Z`; `-` for none. */
@@ -177,6 +178,22 @@ function renderKinds(r: Row): string {
   return aligned(['KIND', 'RECORDS', 'FIRST (UTC)', 'LAST (UTC)', 'BY'], cells).join('\n');
 }
 
+/** The client port over https in a line (design web-device-w1 §2). */
+function httpsLine(h: Row): string {
+  return h.port === null || h.port === undefined ? `not listening${h.error ? ` (${String(h.error)})` : ''}` : `${String(h.port)}, ${String(h.url)}, certificate until ${String(h.until).slice(0, 10)}`;
+}
+
+function renderCert(h: Row): string {
+  const names = (h.names as string[] | undefined) ?? [];
+  return [
+    `https: ${httpsLine(h)}`,
+    ...(names.length ? [`  good for: ${names.join(', ')}`] : []),
+    ...(h.fingerprint ? [`  SHA-256 of the root a device installs: ${String(h.fingerprint)}`] : []),
+    ...(h.trusted === 'now' ? ['  this Mac trusts it now: load the page again (a browser may have to be started again)'] : h.trusted === 'before' ? ['  this Mac trusts it already: nothing was changed'] : []),
+    ...(h.trusted ? ['  to undo it: Keychain Access › login › Certificates › the one called “Fractonica hub …” › delete'] : []),
+  ].join('\n');
+}
+
 function renderStatus(r: Row): string {
   if (r.state !== 'open') {
     return [`record store: ${String(r.state)}${r.error ? ` (${String(r.error)})` : ''}`, `  folder ${String(r.dir)}`].join('\n');
@@ -190,6 +207,7 @@ function renderStatus(r: Row): string {
     r.port === null || r.port === undefined
       ? `  client port: not listening${r.listen_error ? ` (${String(r.listen_error)})` : ''}`
       : `  client port: ${String(r.port)}, ${String(r.url)}${advert?.state === 'registered' ? `, advertised as "${String(advert.name)}"` : advert?.state === 'retrying' ? `, advert not registered${advert.error ? ` (${advert.error})` : ''}` : ', not advertised'}`,
+    ...(r.https ? [`  https: ${httpsLine(r.https as Row)}`] : []),
     `  clients: ${String(r.clients)}`,
     `  worker: ${w.connected ? 'connected' : 'not connected'}${w.model ? `, model ${String(w.model)}` : ''}${w.device ? ` on ${String(w.device)}` : ''}, ${String(queue.queued ?? 0)} queued, ${String(queue.parked ?? 0)} parked${isNum(w.vectors) ? `, ${w.vectors} vectors of ${String(w.records)} records` : ''}`,
   ];
@@ -227,6 +245,14 @@ function renderClient(c: Row): string {
 function renderPairing(r: Row): string {
   const left = isNum(r.expires) ? Math.max(0, Math.round(r.expires - Date.now() / 1000)) : null;
   const life = left === null ? '' : left >= 5400 ? ` (good for ${Math.round(left / 3600)} h)` : left >= 90 ? ` (good for ${Math.round(left / 60)} min)` : ` (good for ${left} s)`;
+  if (typeof r.page === 'string') {
+    return [
+      `code ${String(r.code)}${life}`,
+      `  open ${r.page}`,
+      ...(typeof r.page_addr === 'string' ? [`  or   ${r.page_addr}   (a device that does not know .local names)`] : []),
+      '  in the browser that is to be a device: it pairs by itself, then one press on START',
+    ].join('\n');
+  }
   return [`code ${String(r.code)}${life}`, `  hub  ${String(r.url)}`, `  link ${String(r.link)}`, '  the app, script or worker gives the code to the hub once and gets its own token'].join('\n');
 }
 
@@ -275,6 +301,8 @@ export function recordsRenderer(op: string): ((r: Row) => string) | null {
       return (r) => `revoked: ${renderClient(r)}`;
     case 'pairing_make':
       return renderPairing;
+    case 'client_cert':
+      return renderCert;
     default:
       return null;
   }

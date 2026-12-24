@@ -3,8 +3,10 @@
 // before hash the ops as they were then.
 import { z } from 'zod';
 
+import { beforeFeed } from './before-feed.ts';
+
 const OLD_FRAME_SIZE = z.enum(['qvga', 'vga', 'svga', 'xga', 'sxga', 'uxga']).optional().describe("qvga | vga | svga | xga | sxga | uxga (default: the board's current setting)");
 
 export function beforePhone<T extends { name: string; input: z.ZodType }>(ops: readonly T[]): T[] {
-  return ops.filter((o) => o.name !== 'view_open').map((o) => (/^camera_(snap|stream|set)$/.test(o.name) ? { ...o, input: (o.input as z.ZodObject).extend({ frame_size: OLD_FRAME_SIZE }) } : o));
+  return beforeFeed(ops).filter((o) => o.name !== 'view_open').map((o) => (/^camera_(snap|stream|set)$/.test(o.name) ? { ...o, input: (o.input as z.ZodObject).extend({ frame_size: OLD_FRAME_SIZE }) } : o));
 }

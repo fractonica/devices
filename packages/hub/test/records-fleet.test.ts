@@ -109,12 +109,13 @@ describe('the pieces', () => {
     expect(long.length).toBeLessThanOrEqual(31);
   });
 
-  it('a store from before stage 3 gains the column, and the hub\'s own client every scope', async () => {
+  it('a store from before stage 3 gains its columns, and the hub\'s own client every scope', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'fr-old-store-'));
     try {
       openStore(dir, { fx: await testFx() }).close();
       const db = new Database(join(dir, 'records.db'));
       db.exec('ALTER TABLE clients DROP COLUMN node');
+      db.exec('ALTER TABLE clients DROP COLUMN paired');
       db.prepare("UPDATE clients SET scopes = '[\"read\",\"admin\"]'").run();
       db.close();
       const store = openStore(dir, { fx: await testFx(), device: (id) => ({ device_id: id, alias: 'iphone', addr: 4 }) });
@@ -137,6 +138,7 @@ describe('the pieces', () => {
     expect((await t.admin.post('/v1/op/device_list', {})).status).toBe(404);
     expect((await t.admin.put('/v1/me/node', { device_id: phoneId(1), ...PHONE })).status).toBe(404);
     expect((await t.admin.get('/v1/app')).status).toBe(404);
+    expect((await t.admin.get('/v1/stream')).status).toBe(404);
   });
 });
 

@@ -1,0 +1,9 @@
+{
+  "name": "Fractonica device",
+  "short_name": "Fractonica",
+  "start_url": "/device",
+  "scope": "/device",
+  "display": "fullscreen",
+  "background_color": "#040506",
+  "theme_color": "#040506"
+}

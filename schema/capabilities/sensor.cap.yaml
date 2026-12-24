@@ -1,0 +1,85 @@
+capability: fr.sensor
+id: 0x0016
+version: "1.0"
+summary: Something measured on the node as a few numbers with one time - motion, a compass, air pressure, light, a place - its newest values reported slowly, all of its samples streamed to the hub over a separate HTTP connection.
+doc: |
+  Design phone-p1 D2, device-app D3-D9. One instance is one clock with 1 to 16 channels: what is measured together has one
+  time. `names` and `quantities` say what the channels are, in the order of `values`; they never change while the node
+  runs. A value is a whole number of its quantity's unit (Quantity below), and -2147483648 means the device cannot say
+  it now (a phone indoors knows no height).
+  Between streams `values` is reported at most every idle_ms, and only when a channel moved by more than its quantity's
+  deadband; a channel of the quantity `near` is reported at once. With idle_ms 0 the instance is `quiet`: `values` stays
+  empty, nothing is measured until somebody reads or streams, and what is measured is in that answer only (a phone's
+  place).
+  Samples never travel on the hub link: stream_start makes the node POST them to the hub's HTTP listener
+  (`POST /v1/stream/in/<stream_id>`, chunked, X-Fr-Kind samples, X-Fr-Format smp1), and stream_ended reports how it
+  ended. A stream id is one the hub issued; one stream at a time (BUSY otherwise). Samples lost to a Wi-Fi stall are
+  counted in `dropped`, never filled in.
+types:
+  # The unit is the quantity's, so no value travels without one.
+  Quantity:
+    enum:
+      number: 0          # no unit
+      acceleration: 1    # mm/s2, gravity included: a phone lying on its back reads -9807 along z
+      turn_rate: 2       # thousandths of a degree a second
+      angle: 3           # thousandths of a degree
+      magnetic_field: 4  # nT
+      pressure: 5        # mPa
+      length: 6          # mm
+      position: 7        # 1e-7 degree of latitude or longitude
+      speed: 8           # mm/s
+      illuminance: 9     # mlx
+      near: 10           # 1: something is close, 0: nothing is
+      temperature: 11    # thousandths of a degree Celsius
+      humidity: 12       # thousandths of a per cent, relative
+  # As fr.audio_in's and fr.camera's; overflow is not used (drops are counted, never fatal).
+  StreamEndReason: { enum: { stopped: 0, done: 1, net_lost: 2, overflow: 3, error: 4, interrupted: 5 } }
+  Access: { enum: { open: 0, off: 1, taken: 2 } }
+traits:
+  max_hz: { id: 1, type: u16 }                    # from the driver: the most samples a second it gives
+  quiet:  { id: 2, type: bool, default: false }   # idle_ms is 0
+config:
+  rate_hz: { type: u16, default: 50, range: [1, 1000], unit: Hz, doc: "samples a second of a stream that names no rate; never above the driver's max_hz" }
+  idle_ms: { type: u32, default: 1000, range: [0, 3600000], unit: ms, doc: "between streams `values` is reported at most this often; 0: never, and nothing is measured until somebody asks" }
+properties:
+  values:     { id: 1, type: "array<i32>", max: 16, doc: "the newest value of each channel, in its quantity's unit; empty before the first one, and always when the instance is quiet" }
+  names:      { id: 2, type: string, max: 127, doc: "the channels' names in order, a space between them: `ax ay az`" }
+  quantities: { id: 3, type: "array<Quantity>", max: 16, doc: "what each channel measures, in the same order" }
+  streaming:  { id: 4, type: bool }
+  access:     { id: 5, type: Access, doc: "whether it may be used now: open; off, switched off on the device by the person who holds it; taken, the device uses it itself. Always open on a board" }
+events:
+  stream_ended:
+    id: 1
+    priority: normal
+    doc: "A stream ended: stopped (stream_stop, or the person who holds the device), done (`seconds` reached), net_lost (a send stalled 3 s or the connection dropped), error (the sensor failed), interrupted (the device took it for itself)."
+    fields:
+      stream_id: { id: 1, type: u32 }
+      reason:    { id: 2, type: StreamEndReason }
+      samples:   { id: 3, type: u32, doc: "samples covered by the stream, dropped ones included" }
+      dropped:   { id: 4, type: u32, doc: "samples lost to a full ring (a jump of a block's first_index)" }
+commands:
+  read:
+    id: 1
+    delivery: reliable
+    doc: "The newest value of each channel and how old it is. An instance that measures nothing meanwhile starts for 15 s and answers BUSY until it has one: ask again (a phone's place takes some seconds). UNSUPPORTED while `access` is off, BUSY while it is taken."
+    result:
+      values: { id: 1, type: "array<i32>", max: 16 }
+      age_ms: { id: 2, type: u32, unit: ms }
+  stream_start:
+    id: 2
+    delivery: reliable
+    doc: "Starts streaming samples to the hub over HTTP. Dispatch never blocks: OK once the fr_stream task has the stream, BUSY while another runs or `access` is taken, UNSUPPORTED while it is off. A rate above max_hz is max_hz. A connection that cannot be opened ends the stream with stream_ended net_lost (samples 0)."
+    fields:
+      stream_id: { id: 1, type: u32, doc: "issued by the hub; the POST path names it" }
+      seconds:   { id: 2, type: u16, unit: s, doc: "0: until stream_stop" }
+      rate_hz:   { id: 3, type: u16, optional: true, unit: Hz, doc: "absent: config rate_hz" }
+    result:
+      rate_hz: { id: 1, type: u16, unit: Hz, doc: "the rate asked of the sensor" }
+    examples: [ { stream_id: 1, seconds: 60 }, { stream_id: 2, seconds: 0, rate_hz: 100 } ]
+  stream_stop:
+    id: 3
+    delivery: reliable
+    idempotent: true
+    doc: Ends stream `stream_id` (stream_ended reason stopped); NOT_FOUND when it is not the running stream.
+    fields: { stream_id: { id: 1, type: u32 } }
+    examples: [ { stream_id: 1 } ]

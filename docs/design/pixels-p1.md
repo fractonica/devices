@@ -24,6 +24,9 @@
   profile's serpentine, top-left default is right for this matrix. Free heap with it 23.6 KB (33.8 KB without).
 - Open: the same build, sent over Wi-Fi first, reset by the interrupt watchdog 6 s after boot (TG1WDT_SYS_RESET, the
   camera being read at that moment) and rolled back; flashed over USB it ran. Not reproduced since, so no cause named.
+- RAM (2026-12-22): `PixelsService` held its picture, its effect frame and its levels for the schema's 1024 LEDs, 7 KB of
+  static RAM on every board with a chain. It now makes them once, in `init`, for the driver's `max_count` (448 B for 64
+  LEDs), and a chain whose `init` failed refuses every command. Why: camera-c1 §13.
 - The UNO Q side was not tried on the ring yet (§6).
 
 What there is today:

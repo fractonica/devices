@@ -10,7 +10,7 @@ constexpr MemberInfo kButtonEvents[] = {{1, "down"}, {2, "up"}, {3, "click"}, {4
 constexpr MemberInfo kButtonProperties[] = {{1, "pressed"}};
 constexpr MemberInfo kLedCommands[] = {{1, "set"}, {2, "toggle"}, {3, "blink"}, {4, "stop"}};
 constexpr MemberInfo kLedEvents[] = {{1, "effect_done"}};
-constexpr MemberInfo kLedProperties[] = {{1, "on"}, {2, "brightness"}, {3, "color"}};
+constexpr MemberInfo kLedProperties[] = {{1, "on"}, {2, "brightness"}, {3, "color"}, {4, "access"}};
 constexpr MemberInfo kDisplayCommands[] = {
     {1, "clear"},
     {2, "text"},
@@ -23,13 +23,17 @@ constexpr MemberInfo kDisplayCommands[] = {
     {9, "bitmap"},
     {10, "refresh"},
     {11, "hold"},
+    {12, "show"},
 };
-constexpr MemberInfo kDisplayEvents[] = {{1, "ui"}, {2, "refreshed"}};
+constexpr MemberInfo kDisplayEvents[] = {{1, "ui"}, {2, "refreshed"}, {3, "showed"}};
 constexpr MemberInfo kDisplayProperties[] = {
     {1, "brightness"},
     {2, "partials"},
     {3, "shown_crc"},
     {4, "refresh_ms"},
+    {5, "showing"},
+    {6, "shown"},
+    {7, "access"},
 };
 constexpr MemberInfo kAudioOutCommands[] = {{1, "tone"}, {2, "play"}, {3, "stop"}, {4, "set_volume"}};
 constexpr MemberInfo kAudioOutEvents[] = {{1, "play_done"}};
@@ -116,7 +120,7 @@ constexpr MemberInfo kBatteryProperties[] = {
 };
 constexpr MemberInfo kHapticCommands[] = {{1, "pulse"}, {2, "play"}, {3, "stop"}, {4, "tap"}};
 constexpr MemberInfo kHapticEvents[] = {{1, "cut"}, {2, "done"}};
-constexpr MemberInfo kHapticProperties[] = {{1, "active"}, {2, "supply_mv"}};
+constexpr MemberInfo kHapticProperties[] = {{1, "active"}, {2, "supply_mv"}, {3, "access"}};
 constexpr MemberInfo kStorageCommands[] = {
     {1, "info"},
     {2, "list"},
@@ -220,6 +224,15 @@ constexpr MemberInfo kPixelsProperties[] = {
     {9, "height"},
     {10, "origin"},
 };
+constexpr MemberInfo kSensorCommands[] = {{1, "read"}, {2, "stream_start"}, {3, "stream_stop"}};
+constexpr MemberInfo kSensorEvents[] = {{1, "stream_ended"}};
+constexpr MemberInfo kSensorProperties[] = {
+    {1, "values"},
+    {2, "names"},
+    {3, "quantities"},
+    {4, "streaming"},
+    {5, "access"},
+};
 constexpr MemberInfo kNodeCommands[] = {
     {1, "identify"},
     {2, "describe"},
@@ -240,8 +253,8 @@ constexpr MemberInfo kDiagEvents[] = {{1, "mark"}};
 
 constexpr CapInfo kCaps[] = {
     {0x0001, "fr.button", {1, 0}, kButtonCommands, kButtonEvents, kButtonProperties},
-    {0x0002, "fr.led", {1, 0}, kLedCommands, kLedEvents, kLedProperties},
-    {0x0003, "fr.display", {1, 3}, kDisplayCommands, kDisplayEvents, kDisplayProperties},
+    {0x0002, "fr.led", {1, 1}, kLedCommands, kLedEvents, kLedProperties},
+    {0x0003, "fr.display", {1, 5}, kDisplayCommands, kDisplayEvents, kDisplayProperties},
     {0x0004, "fr.audio_out", {1, 0}, kAudioOutCommands, kAudioOutEvents, kAudioOutProperties},
     {0x0005, "fr.analog_in", {1, 0}, kAnalogInCommands, kAnalogInEvents, kAnalogInProperties},
     {0x0006, "fr.fixture", {0, 2}, kFixtureCommands, kFixtureEvents, kFixtureProperties},
@@ -252,13 +265,14 @@ constexpr CapInfo kCaps[] = {
     {0x000B, "fr.camera", {1, 1}, kCameraCommands, kCameraEvents, kCameraProperties},
     {0x000C, "fr.scale", {1, 0}, kScaleCommands, kScaleEvents, kScaleProperties},
     {0x000D, "fr.battery", {1, 0}, kBatteryCommands, kBatteryEvents, kBatteryProperties},
-    {0x000E, "fr.haptic", {1, 1}, kHapticCommands, kHapticEvents, kHapticProperties},
+    {0x000E, "fr.haptic", {1, 2}, kHapticCommands, kHapticEvents, kHapticProperties},
     {0x000F, "fr.storage", {1, 0}, kStorageCommands, kStorageEvents, kStorageProperties},
     {0x0010, "fr.rtc", {1, 0}, kRtcCommands, kRtcEvents, kRtcProperties},
     {0x0012, "fr.stepper", {1, 0}, kStepperCommands, kStepperEvents, kStepperProperties},
     {0x0013, "fr.buzzer", {1, 0}, kBuzzerCommands, kBuzzerEvents, kBuzzerProperties},
     {0x0014, "fr.face", {1, 0}, kFaceCommands, {}, kFaceProperties},
     {0x0015, "fr.pixels", {1, 0}, kPixelsCommands, kPixelsEvents, kPixelsProperties},
+    {0x0016, "fr.sensor", {1, 0}, kSensorCommands, kSensorEvents, kSensorProperties},
     {0x00F0, "fr.node", {1, 1}, kNodeCommands, kNodeEvents, {}},
     {0x00F1, "fr.ota", {1, 0}, {}, {}, {}},
     {0x00F2, "fr.diag", {1, 0}, kDiagCommands, kDiagEvents, {}},

@@ -140,8 +140,8 @@ describe('CAM-1 ops (design camera-c1 D11)', () => {
   });
 
   it('the hub events stream.started and stream.ended carry kind jpeg (D11, D12); no new event type', () => {
-    expect(HUB_EVENT_TYPES).toHaveLength(26); // `view.open` came with PHONE-1
-    expect(STREAM_KINDS).toEqual(['csi', 'jpeg']);
+    expect(HUB_EVENT_TYPES).toHaveLength(29); // `view.open` came with PHONE-1, trigger.fired and flow.run with FLOW-1, widget.state with SCREEN-1
+    expect(STREAM_KINDS).toEqual(['csi', 'jpeg', 'samples']); // `samples` came with fr.sensor (phone-p1 D2)
     const fields = (type: keyof typeof HUB_EVENT_FIELDS, f: unknown) => HUB_EVENT_FIELDS[type].safeParse(f).success;
     expect(fields('stream.started', { kind: 'jpeg', instance: 'cam', stream_id: 8, format: 'mjpg1', to: 'hub', interval_ms: 0, frame_size: 'svga', quality: 12, seconds: 0, live: true })).toBe(true);
     expect(fields('stream.started', { kind: 'csi', instance: 'csi', stream_id: 7, format: 'csi1', source: 'router', seconds: 0, live: true })).toBe(true);
@@ -201,8 +201,10 @@ describe('CAM-1 capability and chip (design camera-c1 D1, D7)', () => {
     // fr.clock renamed fr.rtc) made it 0xd7e86b68; its three keys and sounds (left, right, buzzer, chime, clicks) made
     // it 0xc76ae4a2, and power save waking on any of its keys (the doc) 0x4ba4b62a. PIXELS-1 (fr.pixels 0x0015) made it
     // 0x3c70369b, and its initial layout in config (the ESP32's matrix) 0x29cf473b. PHONE-1 (fr.camera 1.1, fr.audio_in
-    // 1.2: a phone's) made it 0x2a739e69.
-    expect(CATALOG_HASH).toBe(0x2a739e69);
+    // 1.2: a phone's) made it 0x2a739e69. WEB-1 (fr.display 1.4: show, for a screen that is a page) made it 0x8bedeb2f.
+    // PHONE-1 stage B made it 0xb8d70236 (fr.sensor), then 0x342e0257 (fr.led 1.1 and fr.haptic 1.2: a phone's flashlight
+    // and vibration, `lent` and `access`). SCREEN-1 made it 0xf8e2c948 (fr.display 1.5: widgets, and an app's screen).
+    expect(CATALOG_HASH).toBe(0xf8e2c948);
     expect(CATALOG_HASH).not.toBe(0x29cf473b); // PIXELS-1's
     expect(CATALOG_HASH).not.toBe(0xadfc0500); // EPAPER-1's
     expect(CATALOG_HASH).not.toBe(0x2efa5e5e); // fr.node 1.1's

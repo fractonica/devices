@@ -5,6 +5,36 @@
 
 namespace fr::cap {
 
+const char *to_name(LedAccess v)
+{
+    switch (v) {
+    case LedAccess::open:
+        return "open";
+    case LedAccess::off:
+        return "off";
+    case LedAccess::taken:
+        return "taken";
+    }
+    return nullptr;
+}
+
+bool from_name(std::string_view s, LedAccess &out)
+{
+    if (s == "open") {
+        out = LedAccess::open;
+        return true;
+    }
+    if (s == "off") {
+        out = LedAccess::off;
+        return true;
+    }
+    if (s == "taken") {
+        out = LedAccess::taken;
+        return true;
+    }
+    return false;
+}
+
 const char *to_name(LedColorMode v)
 {
     switch (v) {
@@ -62,6 +92,9 @@ size_t encode(const LedTraits &v, fr::wire::Writer &w)
     if (v.dimmable) {
         w.field_bool(2, v.dimmable);
     }
+    if (v.lent) {
+        w.field_bool(3, v.lent);
+    }
     return w.size() - start;
 }
 
@@ -77,6 +110,9 @@ std::expected<LedTraits, fr::wire::DecodeErr> decode_led_traits(std::span<const 
         case 2:
             v.dimmable = r.read_bool();
             break;
+        case 3:
+            v.lent = r.read_bool();
+            break;
         default:
             r.skip();
             break;
@@ -90,7 +126,7 @@ std::expected<LedTraits, fr::wire::DecodeErr> decode_led_traits(std::span<const 
 
 bool operator==(const LedTraits &a, const LedTraits &b)
 {
-    return a.color == b.color && a.dimmable == b.dimmable;
+    return a.color == b.color && a.dimmable == b.dimmable && a.lent == b.lent;
 }
 
 bool valid(const LedTraits &v)
@@ -334,6 +370,35 @@ std::expected<uint32_t, fr::wire::DecodeErr> decode_led_color_state(std::span<co
     return v;
 }
 
+size_t encode_led_access_state(LedAccess v, fr::wire::Writer &w)
+{
+    const size_t start = w.size();
+    if (v != LedAccess{}) {
+        w.field_uint(1, std::to_underlying(v));
+    }
+    return w.size() - start;
+}
+
+std::expected<LedAccess, fr::wire::DecodeErr> decode_led_access_state(std::span<const uint8_t> in)
+{
+    LedAccess v = LedAccess::open;
+    fr::wire::Reader r(in);
+    while (r.next()) {
+        switch (r.field()) {
+        case 1:
+            v = static_cast<LedAccess>(r.read_uint(0xFF));
+            break;
+        default:
+            r.skip();
+            break;
+        }
+    }
+    if (!r.ok()) {
+        return std::unexpected(r.error());
+    }
+    return v;
+}
+
 Status Led::dispatch(uint8_t cmd_id, std::span<const uint8_t> args, Reply &)
 {
     switch (cmd_id) {
@@ -377,6 +442,9 @@ void Led::report_all()
     }
     if (t.color == LedColorMode::rgb) {
         report_color(color());
+    }
+    if (t.lent) {
+        report_access(access());
     }
 }
 
@@ -427,6 +495,17 @@ void Led::report_color(uint32_t v, TimeUs at)
     fr::wire::Writer w(buf, sizeof(buf));
     encode_led_color_state(v, w);
     sink_->property(port_, kPropColor, w.bytes(), at);
+}
+
+void Led::report_access(LedAccess v, TimeUs at)
+{
+    if (sink_ == nullptr) {
+        return;
+    }
+    uint8_t buf[kLedAccessStateMaxSize];
+    fr::wire::Writer w(buf, sizeof(buf));
+    encode_led_access_state(v, w);
+    sink_->property(port_, kPropAccess, w.bytes(), at);
 }
 
 }  // namespace fr::cap

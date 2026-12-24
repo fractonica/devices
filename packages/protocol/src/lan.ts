@@ -18,7 +18,7 @@ const words = (text: string): readonly string[] => text.split(/\s+/).filter(Bool
  */
 export const LAN_COMMANDS: Readonly<Record<string, Readonly<Partial<Record<OpLan, readonly string[]>>>>> = {
   'fr.led': { devices: words('set toggle blink stop') },
-  'fr.display': { devices: words('clear text fill_rect set_brightness ui_load ui_set bitmap refresh hold') },
+  'fr.display': { devices: words('clear text fill_rect set_brightness ui_load ui_set bitmap refresh hold show') },
   'fr.audio_out': { devices: words('tone stop set_volume') },
   'fr.analog_in': { devices: words('read') },
   'fr.audio_in': { devices: words('level_get monitor_start monitor_stop') },

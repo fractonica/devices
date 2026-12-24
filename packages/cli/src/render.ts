@@ -4,11 +4,15 @@ import type { Check } from '@fractonica/host';
 import { cliFlag, exitCodeForResult, findOp, type Job, type LogLine, type PortInfo, type Remediation, type Result, type ToolError } from '@fractonica/protocol';
 
 import { renderProbe } from './render-latency.ts';
+import { feedRenderer } from './render-feed.ts';
+import { flowRenderer } from './render-flow.ts';
 import { recordsRenderer, renderImport } from './render-records.ts';
 import { powerRenderer, renderCellTest } from './render-power.ts';
 import { wiringRenderer } from './render-wiring.ts';
 import { renderClockDrift, renderStorageJob, storageClockRenderer } from './render-storage-clock.ts';
 import { renderScaleWatch, scaleRenderer } from './render-scale.ts';
+import { renderSensorRead, renderSensorRecord } from './render-sensor.ts';
+import { renderWidget, renderWidgets } from './widget.ts';
 import { renderGateReport, targetReport } from './render-tests.ts';
 
 function yamlish(v: unknown, indent = ''): string {
@@ -311,6 +315,9 @@ function renderJob(job: Job): string {
   }
   if (job.kind === 'scale' && job.result && typeof job.result === 'object') {
     return [head, renderScaleWatch(job.result as Row)].join('\n'); // fr scale watch (design scale-round-c1 D10)
+  }
+  if (job.kind === 'sensor' && job.result && typeof job.result === 'object') {
+    return [head, renderSensorRecord(job.result as Row)].join('\n'); // fr sensor record (design phone-p1 D2)
   }
   if (job.kind === 'storage' && job.result && typeof job.result === 'object') {
     return [head, renderStorageJob(job.result as Row)].join('\n'); // fr storage get | put | bench (design lcd-clock-c1 D9)
@@ -643,6 +650,9 @@ export function renderResult(op: string, r: Result): { out: string; err: string 
   if (op === 'csi_status') {
     return { out: renderCsiStatus(data), err: '' };
   }
+  if (op === 'sensor_read') {
+    return { out: renderSensorRead(data), err: '' };
+  }
   if (op === 'camera_status') {
     return { out: renderCameraStatus(data), err: '' };
   }
@@ -661,13 +671,23 @@ export function renderResult(op: string, r: Result): { out: string; err: string 
   if (storageClock && data && typeof data === 'object') {
     return { out: storageClock(data), err: '' };
   }
-  const records = recordsRenderer(op); // fr records (design unify-u1 D4)
+  const records = recordsRenderer(op) ?? feedRenderer(op) ?? flowRenderer(op); // fr records (design unify-u1 D4), fr feed (design feed-f1), fr capture|trigger|flow (design flow-f1)
   if (records && data && typeof data === 'object') {
     return { out: records(data), err: '' };
   }
   const wiring = wiringRenderer(op); // fr wiring|parts (design wiring-w1 D4)
   if (wiring && data && typeof data === 'object') {
     return { out: wiring(data), err: '' };
+  }
+  if (op === 'screen_show') {
+    const clock = data.shown === 'clock' ? 'the clock' : `the clock: ${String(data.shown)}`;
+    return { out: `${String(data.alias)} shows ${data.what === 'clock' ? clock : `${String(data.what)}: ${String(data.shown)}`}`, err: '' };
+  }
+  if (op === 'widget_list') {
+    return { out: renderWidgets((data as { widgets: Row[] }).widgets), err: '' };
+  }
+  if (op.startsWith('widget_') && op !== 'widget_remove') {
+    return { out: renderWidget(data), err: '' };
   }
   if (op === 'camera_snap' && !('job_id' in data)) {
     return { out: renderCameraSnap(data), err: '' };

@@ -72,10 +72,13 @@ Status PixelsService::init(Core &core)
         return st;
     }
     features_ = out_.features();
+    if (!buf_.make(std::min(features_.max_count, kMaxPixels), !features_.effects)) {
+        return std::unexpected(Err::failed);  // no LEDs, or no memory for them
+    }
     make_key(key_chain_, "pxc", port());
     make_key(key_layout_, "pxl", port());
     if (!chain_ok(chain_)) {
-        chain_ = Chain{.count = std::min<uint16_t>(std::max<uint16_t>(cfg_.count, 1), features_.max_count)};
+        chain_ = Chain{.count = std::min<uint16_t>(std::max<uint16_t>(cfg_.count, 1), buf_.size)};
     }
     load();
     if (auto st = apply_chain(); !st) {
@@ -93,7 +96,7 @@ hal::Selftest PixelsService::selftest()
 
 bool PixelsService::chain_ok(const Chain &c) const
 {
-    if (c.count < 1 || c.count > features_.max_count || c.count > kMaxPixels || !cap::is_known(c.order) ||
+    if (c.count < 1 || c.count > buf_.size || !cap::is_known(c.order) ||
         !cap::is_known(c.layout) || !cap::is_known(c.origin)) {
         return false;
     }
@@ -196,7 +199,7 @@ Status PixelsService::set(const cap::PixelsSetArgs &args)
     }
     if (args.has_color) {
         color_ = args.color & 0xFFFFFF;
-        frame_.fill(rgb_of(color_));
+        std::fill_n(buf_.frame.get(), buf_.size, rgb_of(color_));
     }
     Status st = show_steady();
     if (on_ != was_on) {
@@ -213,22 +216,28 @@ Status PixelsService::set(const cap::PixelsSetArgs &args)
 
 Status PixelsService::fill(const cap::PixelsFillArgs &args)
 {
+    if (buf_.size == 0) {
+        return std::unexpected(Err::failed);  // init failed: nothing to show it on
+    }
     if (args.start >= chain_.count) {
         return std::unexpected(Err::invalid_args);
     }
     const uint16_t n = std::min<uint16_t>(args.len, chain_.count - args.start);
-    std::fill_n(frame_.begin() + args.start, n, rgb_of(args.color));
+    std::fill_n(buf_.frame.get() + args.start, n, rgb_of(args.color));
     return show_steady();
 }
 
 Status PixelsService::pixels(const cap::PixelsPixelsArgs &args)
 {
+    if (buf_.size == 0) {
+        return std::unexpected(Err::failed);  // init failed: nothing to show it on
+    }
     const size_t n = args.data.size() / 3;
     if (args.data.size() % 3 != 0 || n == 0 || args.start >= chain_.count || args.start + n > chain_.count) {
         return std::unexpected(Err::invalid_args);
     }
     for (size_t i = 0; i < n; ++i) {
-        frame_[args.start + i] = {args.data[i * 3], args.data[i * 3 + 1], args.data[i * 3 + 2]};
+        buf_.frame[args.start + i] = {args.data[i * 3], args.data[i * 3 + 1], args.data[i * 3 + 2]};
     }
     return show_steady();
 }
@@ -250,6 +259,9 @@ uint16_t PixelsService::index_of(uint16_t x, uint16_t y) const
 
 Status PixelsService::bitmap(const cap::PixelsBitmapArgs &args)
 {
+    if (buf_.size == 0) {
+        return std::unexpected(Err::failed);  // init failed: nothing to show it on
+    }
     if (chain_.layout == cap::PixelsLayout::strip) {
         return std::unexpected(Err::invalid_args);
     }
@@ -262,7 +274,7 @@ Status PixelsService::bitmap(const cap::PixelsBitmapArgs &args)
     for (uint16_t y = 0; y < chain_.height; ++y) {
         for (uint16_t x = 0; x < chain_.width; ++x) {
             const bool lit = args.data[y * stride + x / 8] >> (7 - x % 8) & 1;
-            frame_[index_of(x, y)] = lit ? fg : bg;
+            buf_.frame[index_of(x, y)] = lit ? fg : bg;
         }
     }
     return show_steady();
@@ -270,6 +282,9 @@ Status PixelsService::bitmap(const cap::PixelsBitmapArgs &args)
 
 Status PixelsService::play(const cap::PixelsPlayArgs &args)
 {
+    if (buf_.size == 0) {
+        return std::unexpected(Err::failed);  // init failed: nothing to show it on
+    }
     if (args.effect == cap::PixelsEffect::none) {
         return stop();
     }
@@ -294,7 +309,7 @@ Status PixelsService::play(const cap::PixelsPlayArgs &args)
     } else {
         fx_ = e;
         fx_started_ = core_->now();
-        fx_level_.fill(0);
+        std::fill_n(buf_.fx_level.get(), buf_.size, uint8_t{0});
         fx_rng_ = 0x2545F491u;
         effect_ = args.effect;  // on_frame renders while an effect is set
         on_frame();
@@ -339,8 +354,8 @@ void PixelsService::on_frame()
         return;
     }
     const auto t_ms = static_cast<uint32_t>((core_->now() - fx_started_) / 1000);
-    const std::span<hal::Rgb> frame(fx_frame_.data(), chain_.count);
-    pixels::render(fx_, t_ms, frame, std::span<uint8_t>(fx_level_.data(), chain_.count), fx_rng_);
+    const std::span<hal::Rgb> frame(buf_.fx_frame.get(), chain_.count);
+    pixels::render(fx_, t_ms, frame, std::span<uint8_t>(buf_.fx_level.get(), chain_.count), fx_rng_);
     (void)out_.show(frame, on_ ? brightness_ : 0);  // a failed frame is followed by the next
     frame_timer_->start(20'000);
 }
@@ -358,7 +373,10 @@ void PixelsService::end_effect()
 Status PixelsService::show_steady()
 {
     end_effect();
-    return out_.show(std::span<const hal::Rgb>(frame_.data(), chain_.count), on_ ? brightness_ : 0);
+    if (buf_.size == 0) {
+        return std::unexpected(Err::failed);  // init failed: nothing to show it on
+    }
+    return out_.show(std::span<const hal::Rgb>(buf_.frame.get(), chain_.count), on_ ? brightness_ : 0);
 }
 
 void PixelsService::report_chain(const Chain &before)

@@ -4,7 +4,6 @@
 import { AUDIO_IN_CONFIG_DEFAULTS, AUDIO_OUT_CONFIG_DEFAULTS } from '@fractonica/protocol/gen';
 import { FrError, type ManifestCap } from '@fractonica/protocol';
 
-import { accessOf } from '../apps/keep.ts';
 import { manifestCapsByFwPrefix } from '../artifacts.ts';
 import type { Device, HubContext, HubEvent } from '../context.ts';
 import { guarded } from '../crash.ts';
@@ -116,16 +115,21 @@ export function commandFailed(dev: Device, what: string, o: CommandOutcome): FrE
  * As commandFailed, for what a camera or a microphone refuses because of its `access` (design phone-p1 D13, D16): the
  * device answers only UNSUPPORTED or BUSY, which would read as a board that cannot, or as another stream.
  */
-export function startFailed(hub: HubContext, dev: Device, inst: PortCap, what: string, o: CommandOutcome): FrError {
-  const access = accessOf(routerInfo(hub.router, dev.device_id)?.properties?.[`${inst.name}.access`]);
-  const details = { status: o.status, instance: inst.name, access };
-  if (access === 'off' && o.status === 'unsupported') {
-    return new FrError('CAPABILITY_UNSUPPORTED', `${dev.alias} ${inst.name} is switched off on the device`, { details, hint: 'only the person who holds the device can switch it on, there' });
+export function startFailed(dev: Device, inst: string, what: string, o: CommandOutcome): FrError {
+  return heldBackError(dev, inst, o) ?? commandFailed(dev, what, o);
+}
+
+/** The error for a command the device's `access` refused (CommandOutcome.details.access), or null for any other outcome. */
+export function heldBackError(dev: Device, inst: string, o: CommandOutcome): FrError | null {
+  const access = o.details?.access;
+  const details = { status: o.status, instance: inst, access };
+  if (access === 'off') {
+    return new FrError('CAPABILITY_UNSUPPORTED', `${dev.alias} ${inst} is switched off on the device`, { details, hint: 'only the person who holds the device can switch it on, there' });
   }
-  if (access === 'taken' && o.status === 'busy') {
-    return new FrError('DEVICE_BUSY', `${dev.alias} ${inst.name} is in use on the device itself`, { details, hint: 'the device gives it back when it is done; ask again then' });
+  if (access === 'taken') {
+    return new FrError('DEVICE_BUSY', `${dev.alias} ${inst} is in use on the device itself`, { details, hint: 'the device gives it back when it is done; ask again then' });
   }
-  return commandFailed(dev, what, o);
+  return null;
 }
 
 /** The first `<instance>.<member>` event of `dev` matching `pred`, from now on; off() stops listening. */

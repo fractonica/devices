@@ -131,8 +131,9 @@ L4 code reaches other nodes only through `fr::net::send_cmd(dst_addr, port, cmd_
 - **Since M2-C5 the rest is on core 0:** `fr_net` (with Wi-Fi and lwIP) and `fr_ui`. Before, `fr_net` (priority 11) was created unpinned and could run on core 1 and preempt `fr_core` (10) between an LED write and the STATE that reports it. On the M2-C5 bench pad-s3's STATE came 5.5 ms after its LED frame, past T-HIL's 5 ms pairing tolerance, and T-HIL failed one LED frame of 70 in 2 of 3 runs; pinned, it passed 4/4 with pad-s3's LED `state_to_change` p99 457–1,164 µs ([11 §11.6](11-roadmap.md) "M2-C5 result"). The fixture has no `fr_net` task (radio off).
 - **One GPIO ISR-service installer** (since M2-C5, `fr_core` `platform/gpio_isr`): every driver that needs the service goes through it, and an "already installed" answer from IDF counts as installed (the Touch-LCD-2's first boot logged it as an error when two drivers installed it).
 
-**Flash writes stall everything.** Every flash erase or write (OTA, NVS) suspends the scheduler on all three chips. On the S3 the other core is parked too. A 4 KB sector erase takes typically 30–50 ms, worst case a few hundred ms. Two consequences:
+**Flash writes stall everything.** Every flash erase or write (OTA, NVS) suspends the scheduler on all three chips. On the S3 the other core is parked too. A 4 KB sector erase takes typically 30–50 ms, worst case a few hundred ms. Three consequences:
 - **Latency-critical builds** install the GPIO ISR service with `ESP_INTR_FLAG_IRAM`, mark the driver handler `IRAM_ATTR` with its data in DRAM, and set `CONFIG_GPIO_CTRL_FUNC_IN_IRAM=y`. A flash-resident handler under an IRAM ISR service crashes during OTA. This keeps edge **timestamps** exact, but it does not deliver the event sooner.
+- **A library's IRAM interrupt is held to the same:** nothing it reads may be in flash, a warning's text included. esp32-camera's prints one when a flash write holds its task up, and crashed the board in the middle of an update; `dvp_camera`'s `linker.lf` moves that file's constants to DRAM ([design camera-c1](../design/camera-c1.md) §15).
 - Without IRAM, the ISR runs after the flash operation and samples late, so the button service treats the edge itself as proof of a transition ([07 §7.8](07-capabilities-sdk.md)).
 
 **T-LAT test pin** (since C6; debug builds). `CONFIG_FR_TEST_PIN` (−1..48, default −1) is the profile's effective `test_pin`, which `fr gen firmware` writes into `sdkconfig.board` (§3.6, [04 §4.3](04-boards.md)): the board's, or none with the profile's `test_pin: none` (since M2-C1, the HIL fixture).
@@ -282,7 +283,7 @@ The core of a node (`fr_net`, `fr_core`'s services, `fr_caps`, `fr_proto`) is C+
 |---|---|---|
 | Component | `fr_posix`: links, clock, identity file, the `Runner` (signals, exit codes for a service manager) | `fr_embed` over `fr_posix`: threads of its own behind a C header, `fr_node.h` |
 | Built by | `hosts/` images, CMake (`fractonica-posix.cmake` names the source set) | SwiftPM: `Package.swift` at the repository's root, product `FractonicaNodeCore`, for iOS and macOS |
-| Instances | what its program gives it | `battery` (`fr.battery`) beside `node`, and since phone-p1 the cameras (`fr.camera`) and microphones (`fr.audio_in`) its program lists |
+| Instances | what its program gives it | `battery` (`fr.battery`) beside `node`, and since phone-p1 the cameras (`fr.camera`), microphones (`fr.audio_in`), sensors (`fr.sensor`) and buttons (`fr.button`) its program lists |
 | Identity | `device_enroll` by hand, or `device_adopt` | the app's pairing ([13 §13.10](13-clients.md)) |
 | Stops | on SIGTERM | on `fr_node_stop`: a BYE (`sleep` when the app leaves the screen, `shutdown` when it quits), then the thread ends |
 

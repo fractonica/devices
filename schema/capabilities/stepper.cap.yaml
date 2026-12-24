@@ -45,7 +45,7 @@ config:
   limit_max:     { type: i32, default: 1000000000, range: [-1000000000, 1000000000] }
   report_hz:     { type: u8, default: 10, range: [1, 50], unit: Hz, doc: "position and speed reports a second while moving" }
 properties:
-  position:       { id: 1,  type: i32, range: [-1000000000, 1000000000], doc: "steps, counted from zero at boot or from the last zero" }
+  position:       { id: 1,  type: i32, range: [-1000000000, 1000000000], measure: position, doc: "steps, counted from zero at boot or from the last zero" }
   target:         { id: 2,  type: i32, range: [-1000000000, 1000000000], doc: "where the running move ends (the position at rest)" }
   speed_hz:       { id: 3,  type: i32, range: [-10000, 10000], unit: Hz, doc: "steps a second now; negative while turning backward" }
   motion:         { id: 4,  type: Motion }

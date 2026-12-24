@@ -30,7 +30,7 @@ config:
 properties:
   state:     { id: 1, type: StoreState }
   total_mb:  { id: 2, type: u32, unit: MB }
-  free_mb:   { id: 3, type: u32, unit: MB, doc: "refreshed after writes, at most every 10 s" }
+  free_mb:   { id: 3, type: u32, unit: MB, measure: free space, doc: "refreshed after writes, at most every 10 s" }
   card_type: { id: 4, type: CardType }
   busy:      { id: 5, type: bool }
 events:

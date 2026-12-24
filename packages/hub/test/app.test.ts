@@ -161,10 +161,10 @@ describe('/app hello', () => {
     expect(welcome.devices.map((d) => d.alias).sort()).toEqual(['pad-c3', 'pad-c6']);
     const c6 = welcome.devices.find((d) => d.alias === 'pad-c6')!;
     expect(c6).toMatchObject({ id: C6.mac, online: true, presence: 'online', fw: '00112233aabbccdd', props: { boot: { pressed: true } } });
-    // Firmware the hub did not build (a descriptor): version from the catalog, traits unknown (D13).
+    // Firmware the hub did not build (a descriptor): version from the catalog, traits as it says (D13, design web-device-w1).
     expect(c6.caps).toEqual([
-      { port: 1, name: 'boot', cap: 'fr.button', v: '1.0', traits: null },
-      { port: 2, name: 'status', cap: 'fr.led', v: '1.0', traits: null },
+      { port: 1, name: 'boot', cap: 'fr.button', v: '1.0', traits: { long_press: true, multi_press_max: 2 } },
+      { port: 2, name: 'status', cap: 'fr.led', v: '1.1', traits: { color: 'mono', dimmable: false, lent: false } },
     ]);
     expect(catalog).toMatchObject({ t: 'catalog', hash: CATALOG_HASH });
     expect(drift).toEqual({ t: 'registry.drift', registry_rev: welcome.registry_rev });

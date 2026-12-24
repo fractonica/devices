@@ -5,23 +5,31 @@
 // Plain node:http, not the API's Fastify: it binds the LAN interface, streams blobs both ways with Range, holds long
 // polls and Server-Sent Events, and shares nothing with the loopback API (7420), which stays unauthenticated and local.
 // Every route but `GET /v1` and `POST /v1/pair` needs a token; a client reads and writes only its own record kinds.
-// The fleet (design unify-u1-stage3, spec 13 §13.9-13.10): `POST /v1/op/<name>`, the app socket `GET /v1/app` and
-// `/v1/me/node` are fleet.ts's; this file routes to it.
+// The fleet (design unify-u1-stage3, spec 13 §13.9-13.10): `POST /v1/op/<name>`, the app socket `GET /v1/app`, a live
+// stream `GET /v1/stream` (design watch-w1), `/v1/me/node` and a page as a device (`/v1/node…`, design web-device-w1) are
+// fleet.ts's; this file routes to it. The one thing here that is no API is the page itself, `/device` (page.ts): it
+// has to come from the port it then talks to.
+//
+// The same routes are served over https on a port of their own (`tls`; design web-device-w1 §2, cert.ts): a browser gives
+// a page its camera and microphone only there. Plain http stays, for the clients there are and for the page's first visit.
 
 import { once } from 'node:events';
 import type { EventEmitter } from 'node:events';
 import { createReadStream, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { createServer as createTlsServer, type Server as TlsServer } from 'node:https';
 import type { AddressInfo, Socket } from 'node:net';
+import type { Duplex } from 'node:stream';
 
 import { AT_HEADER } from '@fractonica/protocol';
 import { WebSocketServer } from 'ws';
 
 import type { BlobFiles } from './blobs.ts';
 import type { Fleet } from './fleet.ts';
+import type { DevicePage } from './page.ts';
 import { HASH_RE } from './record.ts';
 import type { Client, RecordStore } from './store.ts';
-import { ApiError, bad, isObj, matchesAny, notFound, tooLarge, unauthorized, unavailable } from './util.ts';
+import { ApiError, bad, forbidden, isObj, matchesAny, notFound, tooLarge, unauthorized, unavailable } from './util.ts';
 
 /** The headers every answer carries: a browser page on another origin may call the port with its token. */
 const CORS = {
@@ -35,6 +43,8 @@ const CORS = {
 /** Body limits in bytes, by route. */
 const SMALL = 64 * 1024;
 const QUERY = 1024 * 1024;
+/** What somebody answers in a widget, its files apart. */
+const ANSWERS = 1024 * 1024;
 const RECORD = 8 * 1024 * 1024;
 const BATCH = 256 * 1024 * 1024;
 const JOB_RESULT = 64 * 1024 * 1024;
@@ -43,6 +53,9 @@ const OP = 1024 * 1024;
 
 /** The app socket's options: the loopback API's (http.ts WS_OPTIONS). */
 const APP_SOCKET = { maxPayload: 16 * 1024, perMessageDeflate: false } as const;
+/** A page's own socket for a stream it sends: one block a message, a picture at most. */
+const BLOCK_SOCKET = { maxPayload: 1024 * 1024 + 64, perMessageDeflate: false } as const;
+const NODE_STREAM_RE = /^\/v1\/node\/stream\/(\d{1,10})$/;
 /** How long closing the port waits for the app sockets' close frames. */
 const SOCKETS_CLOSE_MS = 500;
 
@@ -54,6 +67,10 @@ export interface ClientPortOptions {
   blobGcInterval?: number;
   /** The fleet for the port's clients; without it (a store on its own, in tests) the port has no such routes. */
   fleet?: Fleet;
+  /** The page that makes a browser a device, at `/device` (page.ts); without it there is none. */
+  page?: DevicePage;
+  /** The same routes over https too; a port that cannot be bound leaves plain http as it is (`tlsError`). */
+  tls?: { port: number; key: string; cert: string };
   /** An error no route expected (the answer is 500 `internal`). */
   onError?: (e: unknown) => void;
 }
@@ -72,6 +89,11 @@ export interface ClientPort {
   readonly server: Server;
   /** The bound port. */
   readonly port: number;
+  /** The bound https port, or null: none was asked for, or `tlsError` says why not. */
+  readonly tlsPort: number | null;
+  readonly tlsError: string | null;
+  /** Another certificate from the next connection on. */
+  useCert(c: { key: string; cert: string }): void;
   readonly counters: ClientPortCounters;
   /** One blob collection pass now (also run on the timer). */
   gc(): void;
@@ -141,6 +163,9 @@ export async function startClientPort(store: RecordStore, blobs: BlobFiles, opts
     const url = new URL(req.url ?? '/', 'http://hub');
     const path = url.pathname;
     const method = req.method ?? 'GET';
+    if (opts.page && (path === '/device' || path.startsWith('/device/')) && (method === 'GET' || method === 'HEAD')) {
+      return opts.page.serve(req, res, path);
+    }
     if (path !== '/v1' && !path.startsWith('/v1/')) {
       throw notFound(`no route for ${method} ${path}: this port serves /v1`);
     }
@@ -164,7 +189,7 @@ export async function startClientPort(store: RecordStore, blobs: BlobFiles, opts
     }
 
     if (seg.length === 0 && method === 'GET') {
-      return send(res, 200, store.info());
+      return send(res, 200, { ...store.info(), ...(opts.page && fleet ? { screens: true } : {}) });
     }
     if (seg[0] === 'pair' && seg.length === 1 && method === 'POST') {
       const body = await readJSON(req, SMALL);
@@ -189,8 +214,21 @@ export async function startClientPort(store: RecordStore, blobs: BlobFiles, opts
         return send(res, 201, { ...paired, node: null, node_error: why });
       }
     }
-    if (seg[0] === 'app' && seg.length === 1 && method === 'GET' && fleet) {
-      throw bad('/v1/app is a WebSocket (fr-app/1): connect with an upgrade');
+    if ((seg[0] === 'app' || seg[0] === 'stream') && seg.length === 1 && method === 'GET' && fleet) {
+      throw bad(`/v1/${seg[0]} is a WebSocket (fr-app/1): connect with an upgrade`);
+    }
+
+    if (seg[0] === 'node' && fleet && (method === 'GET' || method === 'HEAD')) {
+      if (seg.length === 1 || (seg[1] === 'stream' && seg.length === 3)) {
+        throw bad(`/v1/${seg.join('/')} is a WebSocket: connect with an upgrade`);
+      }
+      // A file a screen shows: the path itself is what the page was told and nobody else.
+      if (seg[1] === 'shown' && seg.length === 4) {
+        return fleet.web.file(req, res, Number(seg[2]), seg[3]);
+      }
+      if (seg[1] === 'widget' && seg[3] === 'shown') {
+        return fleet.web.widget({ req, res, method, seg: seg.slice(2), query: p, json: () => readJSON(req, SMALL), send: (status, body) => send(res, status, body) }, null);
+      }
     }
 
     // Everything else needs a token. EventSource, <img> and <video> cannot set headers, so those two take ?token=.
@@ -199,7 +237,14 @@ export async function startClientPort(store: RecordStore, blobs: BlobFiles, opts
     if (!token && (method === 'GET' || method === 'HEAD') && (seg[0] === 'events' || seg[0] === 'blobs')) {
       token = query('token');
     }
-    const client = store.authenticate(token);
+    let client = store.authenticate(token);
+    if (!client) {
+      // The page inside an app has a key instead of the app's token (spec 13 §13.13): what a screen shows and asks.
+      client = store.authenticateScreen(token);
+      if (client && !(seg[0] === 'node' && (seg[1] === 'widget' || (seg[1] === 'shown' && method === 'GET')))) {
+        throw forbidden('a screen\'s key opens only what that screen shows');
+      }
+    }
     if (!client) {
       counters.unauthorized += 1;
       throw unauthorized();
@@ -229,6 +274,14 @@ export async function startClientPort(store: RecordStore, blobs: BlobFiles, opts
         if (method === 'DELETE' && seg.length === 1) {
           return send(res, 200, store.revokeClient(client.id));
         }
+        // A code for this very client, to go on from another address: a page keeps its token apart for http and https.
+        if (seg[1] === 'move' && seg.length === 2 && method === 'POST') {
+          return send(res, 201, store.createMove(client));
+        }
+        // The hub's page as this client's own screen (spec 13 §13.13).
+        if (opts.page && fleet && seg[1] === 'screen' && seg.length === 2 && method === 'POST') {
+          return send(res, 201, { key: store.screenKey(client), page: '/device' });
+        }
         // The client as a device of the fleet (spec 13 §13.10).
         if (fleet && seg[1] === 'node' && seg.length === 2) {
           if (method === 'PUT') {
@@ -239,6 +292,21 @@ export async function startClientPort(store: RecordStore, blobs: BlobFiles, opts
             fleet.release(client.id);
             return send(res, 200, store.getClient(client.id));
           }
+        }
+        break;
+      case 'node':
+        // A page that is a device (spec 13 §13.11): what it was told to show and to play.
+        if (fleet && seg[1] === 'shown' && seg.length === 3 && method === 'GET') {
+          return send(res, 200, fleet.web.shown(fleet.nodeOf(client), Number(seg[2])));
+        }
+        if (fleet && seg[1] === 'widget' && seg.length >= 3) {
+          return fleet.web.widget({ req, res, method, seg: seg.slice(2), query: p, json: () => readJSON(req, ANSWERS), send: (status, body) => send(res, status, body) }, fleet.nodeOf(client));
+        }
+        if (fleet && seg[1] === 'audio' && seg.length === 3 && method === 'GET') {
+          for (const [k, v] of Object.entries(CORS)) {
+            res.setHeader(k, v);
+          }
+          return fleet.web.audio(req, res, fleet.nodeOf(client), seg[2]);
         }
         break;
       case 'op':
@@ -541,7 +609,7 @@ export async function startClientPort(store: RecordStore, blobs: BlobFiles, opts
     });
   }
 
-  const server = createServer((req, res) => {
+  const onRequest = (req: IncomingMessage, res: ServerResponse): void => {
     counters.requests += 1;
     handle(req, res).catch((e: unknown) => {
       if (res.headersSent) {
@@ -557,29 +625,56 @@ export async function startClientPort(store: RecordStore, blobs: BlobFiles, opts
       // The message of an unexpected error may name a path of this machine: the client gets none of it.
       send(res, 500, { error: { code: 'internal', message: 'the hub failed to answer this request' } });
     });
-  });
+  };
   const wss = new WebSocketServer({ noServer: true, ...APP_SOCKET });
-  server.on('upgrade', (req, socket, head) => {
+  const blocks = new WebSocketServer({ noServer: true, ...BLOCK_SOCKET });
+  const onUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer): void => {
     socket.on('error', () => socket.destroy());
-    if (closing || !fleet || (req.url ?? '').split('?')[0] !== '/v1/app') {
+    const path = (req.url ?? '').split('?')[0];
+    const stream = NODE_STREAM_RE.exec(path)?.[1];
+    if (closing || !fleet || (path !== '/v1/app' && path !== '/v1/stream' && path !== '/v1/node' && stream === undefined)) {
       socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
       return;
     }
     counters.requests += 1;
-    wss.handleUpgrade(req, socket, head, (ws) => fleet.socket(ws, socket as Socket));
-  });
-  // Big uploads over Wi-Fi take as long as they take.
-  server.requestTimeout = 0;
-  server.keepAliveTimeout = 65_000;
-  await new Promise<void>((resolve, reject) => {
-    const fail = (e: Error) => reject(e);
-    server.once('error', fail);
-    server.listen(opts.port, opts.host, () => {
-      server.off('error', fail);
-      resolve();
+    const raw = socket as Socket;
+    if (stream !== undefined) {
+      blocks.handleUpgrade(req, socket, head, (ws) => fleet.web.stream(ws, raw, Number(stream)));
+      return;
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => (path === '/v1/app' ? fleet.socket(ws, raw) : path === '/v1/node' ? fleet.web.link(ws, raw) : fleet.stream(ws, raw)));
+  };
+  const listen = async (s: Server | TlsServer, on: number): Promise<number> => {
+    s.on('request', onRequest);
+    s.on('upgrade', onUpgrade);
+    // Big uploads over Wi-Fi take as long as they take.
+    s.requestTimeout = 0;
+    s.keepAliveTimeout = 65_000;
+    await new Promise<void>((resolve, reject) => {
+      s.once('error', reject);
+      s.listen(on, opts.host, () => {
+        s.off('error', reject);
+        resolve();
+      });
     });
-  });
-  const port = (server.address() as AddressInfo).port;
+    return (s.address() as AddressInfo).port;
+  };
+  const server = createServer();
+  const port = await listen(server, opts.port);
+  let secure: TlsServer | null = null;
+  let tlsPort: number | null = null;
+  let tlsError: string | null = null;
+  if (opts.tls) {
+    try {
+      secure = createTlsServer({ key: opts.tls.key, cert: opts.tls.cert, minVersion: 'TLSv1.2' });
+      // A browser that shows its warning first drops the connection, and so does plain http sent here: nobody's error.
+      secure.on('tlsClientError', (_e, socket) => socket.destroy());
+      tlsPort = await listen(secure, opts.tls.port);
+    } catch (e) {
+      secure = null;
+      tlsError = (e as Error).message;
+    }
+  }
 
   const gc = (): void => {
     for (const h of store.collectBlobs()) {
@@ -606,12 +701,17 @@ export async function startClientPort(store: RecordStore, blobs: BlobFiles, opts
     for (const s of sse) {
       s.res.end();
     }
-    const closed = new Promise<void>((r) => server.close(() => r()));
-    server.closeAllConnections();
+    const closed = Promise.all(
+      [server, secure].map((s) => {
+        const done = new Promise<void>((r) => (s ? s.close(() => r()) : r()));
+        s?.closeAllConnections();
+        return done;
+      }),
+    );
     // The app sockets are the port's too: 1001, then cut whoever does not answer it.
     fleet?.close();
     const cut = setTimeout(() => {
-      for (const ws of wss.clients) {
+      for (const ws of [...wss.clients, ...blocks.clients]) {
         ws.terminate();
       }
     }, SOCKETS_CLOSE_MS);
@@ -619,7 +719,7 @@ export async function startClientPort(store: RecordStore, blobs: BlobFiles, opts
     clearTimeout(cut);
   }
 
-  return { server, port, counters, gc, close };
+  return { server, port, tlsPort, tlsError, useCert: (c) => secure?.setSecureContext({ key: c.key, cert: c.cert, minVersion: 'TLSv1.2' }), counters, gc, close };
 }
 
 const method = (req: IncomingMessage): string => req.method ?? 'GET';

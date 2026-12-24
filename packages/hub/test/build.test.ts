@@ -422,7 +422,7 @@ describe('cachedIdfTarget', () => {
 
 describe('spawnLogged', () => {
   const env = { PATH: process.env.PATH ?? '/usr/bin:/bin' };
-  const ctx = (signal: AbortSignal): JobCtx => ({ jobId: 'j_test', signal, log: () => undefined, stage: () => undefined, progress: () => undefined });
+  const ctx = (signal: AbortSignal): JobCtx => ({ jobId: 'j_test', signal, finish: new AbortController().signal, log: () => undefined, stage: () => undefined, progress: () => undefined });
 
   it('passes lines and the exit code through', async () => {
     const lines: string[] = [];

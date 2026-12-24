@@ -12,7 +12,7 @@ menu "Fractonica serial"
             `console: uart0`; never by hand.
 
     # The USB-Serial/JTAG rings (spec 03 §3.4, 05 §5.12.3). The defaults are every profile's; a profile's
-    # `memory: small` has `fr gen firmware` lower them in sdkconfig.board.
+    # `memory: small` or `lean` has `fr gen firmware` lower them in sdkconfig.board.
 
     config FR_SERIAL_FRAME_RING
         int "Frame ring (bytes)"

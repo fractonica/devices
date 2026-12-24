@@ -11,17 +11,19 @@ export interface TraceProps {
   spanMs: number;
   /** Two values further apart than this are not joined (Infinity: a reading that holds until the next one). */
   gapMs: number;
-  /** The values at the bottom and at the top; absent: the ones shown, with room. */
-  range?: { low: number; high: number };
+  /** The values at the bottom and at the top, or what says them at each drawing; absent: the ones shown, with room. */
+  range?: { low: number; high: number } | (() => { low: number; high: number });
+  /** A moment pointed at, as a share of the width (0 the oldest): a line there. Read at each drawing. */
+  mark?: () => number | null;
   label: string;
   /** Set to what draws it: call it when something came. */
   draw?: RefObject<(() => void) | null>;
 }
 
-export function Trace({ points, spanMs, gapMs, range, label, draw }: TraceProps) {
+export function Trace({ points, spanMs, gapMs, range, mark, label, draw }: TraceProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const latest = useRef({ points, spanMs, gapMs, range });
-  latest.current = { points, spanMs, gapMs, range };
+  const latest = useRef({ points, spanMs, gapMs, range, mark });
+  latest.current = { points, spanMs, gapMs, range, mark };
   const soon = useRef<() => void>(() => {});
   useEffect(() => {
     const el = canvas.current!;
@@ -45,7 +47,7 @@ export function Trace({ points, spanMs, gapMs, range, label, draw }: TraceProps)
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
       const pts = o.points();
-      const runs = traceRuns(pts, { width: width - 3, height, spanMs: o.spanMs, gapMs: o.gapMs, ...(o.range ?? traceRange(pts)), pad: 3 });
+      const runs = traceRuns(pts, { width: width - 3, height, spanMs: o.spanMs, gapMs: o.gapMs, ...((typeof o.range === 'function' ? o.range() : o.range) ?? traceRange(pts)), pad: 3 });
       ctx.strokeStyle = ctx.fillStyle = win().getComputedStyle(el).color;
       ctx.lineWidth = 1.25;
       ctx.lineJoin = 'round';
@@ -57,6 +59,17 @@ export function Trace({ points, spanMs, gapMs, range, label, draw }: TraceProps)
         }
       }
       ctx.stroke();
+      const at = o.mark?.() ?? null;
+      if (at !== null) {
+        ctx.globalAlpha = 0.6;
+        ctx.lineWidth = 0.75;
+        ctx.beginPath();
+        ctx.moveTo(at * (width - 3), 0);
+        ctx.lineTo(at * (width - 3), height);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        return; // the moment pointed at is what is read, not the newest
+      }
       const last = runs.at(-1)?.at(-1);
       if (last) {
         ctx.beginPath();

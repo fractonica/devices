@@ -1,6 +1,6 @@
 // The node runtime inside another program, behind fr_node.h (design unify-u1-stage3 D8): fr_posix's core, links,
-// Device and loop on one thread, `node` on port 0, `battery` on port 1 when the program has one, and its cameras and
-// microphones from port 2 on (host_sources.hpp under fr_core's services, whose streams run on two more threads). What a
+// Device and loop on one thread, `node` on port 0, `battery` on port 1 when the program has one, and its instruments
+// from port 2 on (host_sources.hpp under fr_core's services, whose streams run on two more threads). What a
 // Linux node's main() does, without its process: no signal handler, no exit code, a restart in place.
 #include "fr_node.h"
 
@@ -29,9 +29,14 @@
 #include "fr/posix/runner.hpp"
 #include "fr/posix/store.hpp"
 #include "fr/services/audio_in_service.hpp"
+#include "fr/services/button_service.hpp"
 #include "fr/services/camera_service.hpp"
+#include "fr/services/haptic_service.hpp"
+#include "fr/services/led_service.hpp"
+#include "fr/services/sensor_service.hpp"
 #include "fr/stream/stream.hpp"
 #include "host_sources.hpp"
+#include "screen_service.hpp"
 
 namespace {
 
@@ -39,8 +44,9 @@ using namespace fr;
 
 constexpr uint16_t kNodePort = 7421;  // spec 05 §5.12.1
 constexpr uint8_t kFirstInstrumentPort = 2;
-constexpr size_t kInstrumentsMax = 8;  // the streams one engine serves
+constexpr size_t kInstrumentsMax = 14;  // the ports a descriptor has room for beside `node` and `battery`
 constexpr size_t kMicsMax = 2;
+constexpr TimeUs kLampHubSilentUs = 10'000'000;  // as HapticService's: a lamp nobody can put out any more goes out
 
 /**
  * A phone's battery (design D7): it knows its share and its charger, and no voltage. mv is 0, which the hub shows as
@@ -133,16 +139,37 @@ cap::BatteryChargerMode charger_of(fr_node_charger c)
     return cap::BatteryChargerMode::none;
 }
 
-/** One camera or microphone of the program: what it is, and the driver that stands for it, for as long as the node is. */
+/** One instrument of the program: what it is, and the driver that stands for it (one of them), for as long as the node is. */
 struct Instrument {
     fr_node_kind kind{};
     std::string name;
     cap::CameraConfig camera{};
     cap::AudioInConfig mic{};
+    cap::SensorConfig sensor{};
     std::unique_ptr<embed::HostCamera> cam;
     std::unique_ptr<embed::HostMic> sound;
+    std::unique_ptr<embed::HostButton> button;
+    std::unique_ptr<embed::HostSensor> sense;
+    std::unique_ptr<embed::HostLamp> lamp;
+    std::unique_ptr<embed::HostVibration> vibration;
+    std::unique_ptr<embed::HostScreen> screen;
 
-    embed::Switches &switches() { return cam ? cam->switches : sound->switches; }
+    /** `f` with the driver it has. */
+    template <class F>
+    decltype(auto) with(F &&f)
+    {
+        return cam      ? f(*cam)
+               : sound  ? f(*sound)
+               : button ? f(*button)
+               : sense  ? f(*sense)
+               : lamp   ? f(*lamp)
+               : screen ? f(*screen)
+                        : f(*vibration);
+    }
+    embed::Switches &switches()
+    {
+        return with([](auto &d) -> embed::Switches & { return d.switches; });
+    }
 };
 
 hal::Access access_of(fr_node_access a)
@@ -243,21 +270,108 @@ namespace {
 struct Service {
     std::unique_ptr<CameraService> camera;
     std::unique_ptr<AudioInService> mic;
+    std::unique_ptr<ButtonService> button;
+    std::unique_ptr<SensorService> sensor;
+    std::unique_ptr<LedService> lamp;
+    std::unique_ptr<HapticService> vibration;
+    std::unique_ptr<embed::ScreenService> screen;
+    bool lit_by_hub = false;  // the lamp shines, and a hub was there meanwhile
 
-    cap::Capability &cap() { return camera ? static_cast<cap::Capability &>(*camera) : *mic; }
-    Status init(Core &core) { return camera ? camera->init(core) : mic->init(core); }
-    /** What the program changed since the last turn. The node's thread. */
-    void turn(embed::Switches &s, bool hot)
+    explicit Service(Instrument &in)
     {
-        if (s.access_new.exchange(false)) {
-            camera ? camera->access_changed() : mic->access_changed();
+        if (in.cam) {
+            camera = std::make_unique<CameraService>(*in.cam, nullptr, in.camera);
+        } else if (in.sound) {
+            mic = std::make_unique<AudioInService>(*in.sound, in.mic);
+        } else if (in.button) {
+            button = std::make_unique<ButtonService>(*in.button, cap::ButtonConfig{});
+        } else if (in.sense) {
+            sensor = std::make_unique<SensorService>(*in.sense, in.sensor);
+        } else if (in.lamp) {
+            lamp = std::make_unique<LedService>(*in.lamp, cap::LedConfig{});
+        } else if (in.screen) {
+            screen = std::make_unique<embed::ScreenService>(*in.screen);
+        } else {
+            vibration = std::make_unique<HapticService>(*in.vibration, cap::HapticConfig{});
         }
-        if (s.stop.exchange(false)) {
-            camera ? camera->stop_here() : mic->stop_here();
+    }
+
+    /** `f` with the service it has. */
+    template <class F>
+    decltype(auto) with(F &&f)
+    {
+        return camera   ? f(*camera)
+               : mic    ? f(*mic)
+               : button ? f(*button)
+               : sensor ? f(*sensor)
+               : lamp   ? f(*lamp)
+               : screen ? f(*screen)
+                        : f(*vibration);
+    }
+
+    cap::Capability &cap()
+    {
+        return with([](auto &s) -> cap::Capability & { return s; });
+    }
+    Status init(Core &core)
+    {
+        return with([&core](auto &s) { return s.init(core); });
+    }
+    /** What the program changed since the last turn. The node's thread. */
+    void turn(Instrument &in, bool hot, TimeUs now)
+    {
+        if (button) {
+            in.button->turn();
+            return;
         }
+        embed::Switches &s = in.switches();
+        const bool access = s.access_new.exchange(false);
+        const bool stop = s.stop.exchange(false);
+        const auto tell = [access, stop](auto &service) {
+            if (access) {
+                service.access_changed();
+            }
+            if (stop) {
+                service.stop_here();
+            }
+        };
         if (camera) {
+            tell(*camera);
             camera->set_hot(hot);
+        } else if (mic) {
+            tell(*mic);
+        } else if (sensor) {
+            tell(*sensor);
+        } else if (lamp) {
+            if (access) {
+                lamp->access_changed();
+            }
+            if (stop || hub_gone(now)) {
+                lamp->put_out();
+            }
+        } else if (screen) {
+            screen->turn(access);  // STOP is for what runs; what lies on a screen, the program takes away
+        } else {
+            if (access) {
+                vibration->access_changed();
+            }
+            if (stop) {
+                static_cast<void>(vibration->stop());
+            }
         }
+    }
+
+private:
+    /** The lamp shone while a hub was there, and nothing came from that hub for too long. */
+    bool hub_gone(TimeUs now)
+    {
+        if (!lamp->lit()) {
+            lit_by_hub = false;
+            return false;
+        }
+        const net::LinkInfo li = core::link_info();
+        lit_by_hub = lit_by_hub || li.hub_session;
+        return lit_by_hub && now - li.hub_heard_at >= kLampHubSilentUs;
     }
 };
 
@@ -353,12 +467,7 @@ bool fr_node::boot(bool first)
     }
     for (size_t i = 0; i < instruments.size(); ++i) {
         Instrument &in = instruments[i];
-        Service s;
-        if (in.cam) {
-            s.camera = std::make_unique<CameraService>(*in.cam, nullptr, in.camera);
-        } else {
-            s.mic = std::make_unique<AudioInService>(*in.sound, in.mic);
-        }
+        Service s(in);
         b->ports.push_back({static_cast<uint8_t>(kFirstInstrumentPort + i), in.name.c_str(), &s.cap(), true});
         b->services.push_back(std::move(s));
     }
@@ -434,7 +543,7 @@ bool fr_node::boot(bool first)
             b->battery.set(p, c);
         }
         for (size_t i = 0; i < b->services.size(); ++i) {
-            b->services[i].turn(instruments[i].switches(), hot.load(std::memory_order_relaxed));
+            b->services[i].turn(instruments[i], hot.load(std::memory_order_relaxed), b->core.now());
         }
         link(net.hub_link());
     };
@@ -454,7 +563,7 @@ bool fr_node::boot(bool first)
     if (!instruments.empty()) {
         audio::engine().stop();
         for (Instrument &in : instruments) {
-            in.cam ? in.cam->boot_over() : in.sound->boot_over();
+            in.with([](auto &d) { d.boot_over(); });
         }
     }
     return code == posix::kExitRestart;
@@ -463,7 +572,7 @@ bool fr_node::boot(bool first)
 const char *fr_node::take_instruments(const fr_node_config &c)
 {
     if (c.instrument_count > kInstrumentsMax || (c.instrument_count > 0 && c.instruments == nullptr)) {
-        return "instruments: 8 at most";
+        return "instruments: 14 at most";
     }
     size_t mics = 0;
     for (size_t i = 0; i < c.instrument_count; ++i) {
@@ -507,8 +616,62 @@ const char *fr_node::take_instruments(const fr_node_config &c)
                     cfg.on_microphone(cfg.ctx, i, hz);
                 }
             };
+        } else if (from.kind == FR_NODE_BUTTON) {
+            in.button = std::make_unique<embed::HostButton>();
+        } else if (from.kind == FR_NODE_SENSOR) {
+            std::vector<std::pair<std::string, hal::Quantity>> channels;
+            size_t names = 0;
+            for (size_t k = 0; from.channels != nullptr && k < from.channel_count && k <= hal::kSensorChannelsMax; ++k) {
+                const std::string name = text(from.channels[k].name);
+                const bool twice = std::any_of(channels.begin(), channels.end(), [&name](const auto &c) { return c.first == name; });
+                if (!name_ok(name) || twice || from.channels[k].quantity < 0 || from.channels[k].quantity >= hal::kQuantities) {
+                    return "instruments: a sensor's channel has a name of its own, as an instrument has, and a quantity";
+                }
+                channels.emplace_back(name, static_cast<hal::Quantity>(from.channels[k].quantity));
+                names += name.size() + 1;
+            }
+            if (channels.empty() || channels.size() > hal::kSensorChannelsMax || names > 128) {
+                return "instruments: a sensor has 1 to 16 channels, their names 127 bytes at most";
+            }
+            const uint16_t max = std::max<uint16_t>(from.max_rate_hz, 1);
+            in.sensor.rate_hz = std::min<uint16_t>(from.rate_hz != 0 ? from.rate_hz : in.sensor.rate_hz, max);
+            in.sensor.idle_ms = from.quiet ? 0 : in.sensor.idle_ms;
+            in.sense = std::make_unique<embed::HostSensor>(std::move(channels), max);
+            in.sense->on_wish = [this, i](const fr_node_sensor_wish &w) {
+                if (cfg.on_sensor != nullptr) {
+                    cfg.on_sensor(cfg.ctx, i, &w);
+                }
+            };
+        } else if (from.kind == FR_NODE_LAMP) {
+            in.lamp = std::make_unique<embed::HostLamp>();
+            in.lamp->on_shine = [this, i](uint8_t brightness) {
+                if (cfg.on_lamp != nullptr) {
+                    cfg.on_lamp(cfg.ctx, i, brightness);
+                }
+            };
+        } else if (from.kind == FR_NODE_VIBRATION) {
+            in.vibration = std::make_unique<embed::HostVibration>();
+            in.vibration->on_vibrate = [this, i](uint8_t level, uint32_t ms) {
+                if (cfg.on_vibration != nullptr) {
+                    cfg.on_vibration(cfg.ctx, i, level, ms);
+                }
+            };
+        } else if (from.kind == FR_NODE_SCREEN) {
+            if (std::any_of(instruments.begin(), instruments.end(), [](const Instrument &o) { return o.screen != nullptr; })) {
+                return "instruments: 1 screen at most";
+            }
+            if (from.width == 0 || from.height == 0) {
+                return "instruments: a screen has a width and a height";
+            }
+            in.screen = std::make_unique<embed::HostScreen>(from.width, from.height);
+            if (c.on_show != nullptr) {
+                in.screen->on_show = [this, i](const fr_node_show &s) { cfg.on_show(cfg.ctx, i, &s); };
+            }
+            if (c.on_brightness != nullptr) {
+                in.screen->on_brightness = [this, i](uint8_t level) { cfg.on_brightness(cfg.ctx, i, level); };
+            }
         } else {
-            return "instruments: neither a camera nor a microphone";
+            return "instruments: not a camera, a microphone, a button, a sensor, a lamp, a vibration or a screen";
         }
         in.switches().access.store(access_of(from.access));
         instruments.push_back(std::move(in));
@@ -600,6 +763,36 @@ extern "C" bool fr_node_give_sound(fr_node *node, size_t instrument, const int16
 {
     return node != nullptr && instrument < node->instruments.size() && node->instruments[instrument].sound &&
            node->instruments[instrument].sound->give(samples, count);
+}
+
+extern "C" bool fr_node_give_sample(fr_node *node, size_t instrument, const int32_t *values, size_t count, uint32_t age_us)
+{
+    return node != nullptr && instrument < node->instruments.size() && node->instruments[instrument].sense &&
+           node->instruments[instrument].sense->give(values, count, age_us);
+}
+
+extern "C" void fr_node_set_pressed(fr_node *node, size_t instrument, bool pressed)
+{
+    if (node != nullptr && instrument < node->instruments.size() && node->instruments[instrument].button) {
+        node->instruments[instrument].button->set(pressed);
+        node->wake();
+    }
+}
+
+extern "C" void fr_node_showed(fr_node *node, size_t instrument, uint32_t ref, fr_node_showed_how how)
+{
+    if (node != nullptr && instrument < node->instruments.size() && node->instruments[instrument].screen &&
+        node->instruments[instrument].screen->answer(ref, how)) {
+        node->wake();
+    }
+}
+
+extern "C" void fr_node_set_showing(fr_node *node, size_t instrument, fr_node_show_what what, const char *words)
+{
+    if (node != nullptr && instrument < node->instruments.size() && node->instruments[instrument].screen &&
+        node->instruments[instrument].screen->set(what, words)) {
+        node->wake();
+    }
 }
 
 extern "C" void fr_node_set_access(fr_node *node, size_t instrument, fr_node_access access)

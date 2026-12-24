@@ -20,7 +20,8 @@
 // audio-a2 D2) adds a driver field's `range`, the ADC1 unit in continuous mode (resource adc_continuous: one per
 // firmware, alone on ADC1) and its conversion ceiling (config sample_hz x oversample). CSI-1 adds the profile's
 // `memory: small` (SMALL_MEMORY): a sensor's table sizes and more IDF code in flash on a chip without PSRAM. CAM-1
-// (design camera-c1 D1, D5, D6, D9, §10) adds the classic ESP32 target, a board's `console: uart0` (CONFIG_FR_SERIAL_UART),
+// (design camera-c1 D1, D5, D6, D9, §10, §14) adds the classic ESP32 target, a board's `console: uart0`
+// (CONFIG_FR_SERIAL_UART), `memory: lean` (LEAN_MEMORY: smaller FR_* tables only, for a board that streams),
 // the board sections `cameras` (kind dvp) and `sd_cards` (kind sdmmc) with their reserved pin groups, and a service's
 // second, optional hardware dependency (ServiceFacts.store): fr.camera's card, a driver instance the profile names as
 // `store: { driver: sdmmc_card, bind: sd_cards.<name> }` beside `bind`, resolved from its board entry and handed to the
@@ -569,9 +570,10 @@ const RawProfile = z.strictObject({
   /**
    * `small`: the memory class of a chip without PSRAM whose one SRAM holds code, data and Wi-Fi (the C5 sensor): the
    * fleet tables, the serial rings and the CSI buffers at a sensor's sizes, and more IDF code in flash (SMALL_MEMORY).
-   * Without it, or `default`, nothing is rendered: every size is its Kconfig default.
+   * `lean` (design camera-c1 §14): some FR_* tables smaller and nothing else, for a board whose stream needs Wi-Fi at
+   * full speed (LEAN_MEMORY). Without it, or `default`, nothing is rendered: every size is its Kconfig default.
    */
-  memory: z.enum(['default', 'small']).optional(),
+  memory: z.enum(['default', 'lean', 'small']).optional(),
   /**
    * Design sleep-key-s1: the fr.button instance that, held for hold_ms, puts the node to sleep until it is pressed, with
    * an fr.buzzer and an fr.pixels instance for its notes and its dark. No capability: nothing of it is on the wire.
@@ -1183,14 +1185,43 @@ export const SMALL_MEMORY: readonly (readonly [string, string])[] = [
   ['CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM', '16'],
 ];
 
+/**
+ * A profile's `memory: lean` (design camera-c1 §14): FR_* sizes only, each between `small`'s and its Kconfig default.
+ * For a board with PSRAM that streams (the ESP32-CAM): `small` moves Wi-Fi's code out of IRAM and caps its buffers,
+ * which halved that board's stream and reset it with INT_WDT (§11), so no CONFIG_ESP_* or other IDF option belongs here.
+ * Lowered: what serves the mesh, a schedule or a test, and queues far longer than such a board fills. Kept at the
+ * default, on purpose: the outbox and the response cache, which repair losses on a weak link, and the net log ring,
+ * whose 4 KB a camera board's boot lines already overflow before the hub's session is up.
+ */
+export const LEAN_MEMORY: readonly (readonly [string, string])[] = [
+  ['CONFIG_FR_WINDOW_SOURCES_NODE', '32'], // Net sources, 56 B each (64)
+  ['CONFIG_FR_DIRECTORY_MAX', '32'], // directory entries, 8 B each in Net twice (64); the lab's network has 20
+  ['CONFIG_FR_NET_EXEC_SLOTS', '4'], // exec_at CMDs, 280 B each (8)
+  ['CONFIG_FR_NET_RELAY_QUEUE', '4'], // pending relays, 280 B each (8)
+  ['CONFIG_FR_NET_NODE_OUT', '4'], // node -> node frames in flight, 304 B each (8)
+  ['CONFIG_FR_NET_BENCH_SOURCES', '1'], // `air bench rx` sources, 424 B each (4)
+  ['CONFIG_FR_NET_TCP_TX_BYTES', '4096'], // the hub TCP send FIFO (8192); a stream has a socket of its own
+  ['CONFIG_FR_NET_AIR_QUEUE', '8'], // ESP-NOW frames queued, 288 B each (16)
+  ['CONFIG_FR_NET_AIR_RX_SLOTS', '8'], // ESP-NOW frames received, 288 B each (16)
+  ['CONFIG_FR_SERIAL_FRAME_RING', '4096'], // the serial frame ring (8192)
+  ['CONFIG_FR_SERIAL_LOG_RING', '2048'], // the serial log ring (4096)
+];
+
 function memoryLines(inp: Inputs): string[] {
-  if (inp.profile.memory !== 'small') {
-    return [];
+  switch (inp.profile.memory) {
+    case 'small':
+      return [
+        "# memory: small (no PSRAM, one SRAM for code, data and Wi-Fi): a sensor's table sizes, more code in flash.",
+        ...SMALL_MEMORY.map(([sym, value]) => `${sym}=${value}`),
+      ];
+    case 'lean':
+      return [
+        '# memory: lean (design camera-c1 §14): smaller FR_* tables only; Wi-Fi keeps its buffers and its code in IRAM.',
+        ...LEAN_MEMORY.map(([sym, value]) => `${sym}=${value}`),
+      ];
+    default:
+      return [];
   }
-  return [
-    "# memory: small (no PSRAM, one SRAM for code, data and Wi-Fi): a sensor's table sizes, more code in flash.",
-    ...SMALL_MEMORY.map(([sym, value]) => `${sym}=${value}`),
-  ];
 }
 
 /**
@@ -1712,6 +1743,9 @@ function checkProfile(inp: Inputs, issues: Issues): void {
   }
   if (profile.memory === 'small' && profile.role === 'gateway') {
     issues.add(pf, ['memory'], "memory: small is a sensor node's class; a gateway bridges the whole fleet and keeps the full tables");
+  }
+  if (profile.memory === 'lean' && profile.role === 'gateway') {
+    issues.add(pf, ['memory'], "memory: lean is a streaming node's class; a gateway bridges the whole fleet and keeps the full tables");
   }
   if (profile.role === 'fixture') {
     if (profile.test_pin !== 'none') {

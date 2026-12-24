@@ -140,6 +140,36 @@ const BASALT = Object.freeze({
   ground: ASTROLABE.ground,
 });
 
+/**
+ * PAPER: the ink of the DIARY's printed pages (screens/diary/), the same in every theme (the faces are the
+ * theme's). A page is white paper drawn on with dark ink, as an engraving is printed: the plate's light becomes
+ * the paper's dark. `lit` stands for lumen (what has elapsed on a wave), `sol` for the Sun (the solar glyphs),
+ * `closing` for the one red (YHWH). Written to CSS as --p-<colour> by `applyTheme`.
+ */
+export const PAPER = Object.freeze({
+  color: Object.freeze({
+    paper: '#ffffff', //  the sheet
+    ink: '#15181c', //    numerals, names, the edge tabs
+    soft: '#5b636d', //   secondary words, page numbers
+    faint: '#a7aeb6', //  arcs to come, grid lines, corner marks
+    hair: '#d3d8dd', //   writing lines
+    lit: '#1d7d74', //    what has elapsed on a wave, this Pentad's cells (lumen on paper)
+    sol: '#b0860a', //    the solar glyphs (the Sun's yellow, dark enough to read on paper)
+    closing: '#cc3324', // YHWH
+    desk: '#1a1f25', //   what the preview lays the pages on
+  }),
+  /** The Earth seen from the Moon on paper (screens/diary/diary-earth.js: the core's rasters, SPEC 19): day light,
+   * night dark, land a shade deeper than sea; the Moon's shadow on it. Canvas only (no CSS variables). */
+  earth: Object.freeze({
+    sea: '#eef1f4', //       the day side's ocean
+    land: '#bcc4cb', //      its land
+    nightSea: '#838b94', //  the night side's ocean
+    nightLand: '#525a63', // its land
+    penumbra: '#8c7a55', //  in the Moon's penumbra
+    umbra: '#15181c', //     in its umbra (or antumbra)
+  }),
+});
+
 /** Every theme, by its ?theme= name. */
 export const THEMES = Object.freeze({ astrolabe: ASTROLABE, basalt: BASALT });
 export const DEFAULT_THEME = 'astrolabe';
@@ -171,6 +201,7 @@ const kebab = (name) => name.replace(/[A-Z]/g, (match) => `-${match.toLowerCase(
  *   --c-<colour>       every colour            (lumenMid -> --c-lumen-mid, etch2 -> --c-etch2)
  *   --font-reading, --font-caps, --w-<weight>, --track-<name>, --earth-style
  *   --glow-<name>      opacities, --glow-sigma-phone / -desktop
+ *   --p-<colour>       the DIARY's paper and ink (PAPER, the same in every theme)
  * styles/app.css uses these and nothing else for colour and type.
  * @param {HTMLElement} root usually document.documentElement
  * @param {string} name a key of THEMES (unknown names fall back to the default)
@@ -194,6 +225,7 @@ export function applyTheme(root, name) {
   set('--glow-sigma-desktop', `${current.glow.sigmaDesktop}px`);
   set('--c-glow-sol', withAlpha(current.color.sol, current.glow.glyph));
   set('--c-glow-lumen', withAlpha(current.color.lumen, current.glow.glyph));
+  for (const [key, value] of Object.entries(PAPER.color)) set(`--p-${kebab(key)}`, value);
   root.dataset.theme = current.name;
   return current;
 }

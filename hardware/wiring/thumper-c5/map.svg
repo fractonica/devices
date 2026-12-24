@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 1000 640" role="img"><title>Thumper: the ESP32-C5 Mini's pins, the PCM5102A module and the taps to the power side</title><desc>The C5 Mini component side up with its USB-C at the bottom: left row 0 1 2 3 4 RST 3V3 GND 5V, right row 15 TX RX 10 9 8 7 6 5. The PCM5102A module beside its right row, component side up, its 6-pin edge (SCK BCK DIN LRCK GND VIN) facing the board: GPIO10 to BCK, GPIO9 to DIN, GPIO8 to LRCK, three straight wires. The module's SCK tied to its GND; its 9-pin edge FLT DEMP XSMT FMT A3V3 AGND ROUT AGND LROUT along the top, the first four left open (the back's jumpers set them). The C5's 5V to the module's VIN and GND to its GND, under the board. Into the C5: SW+ (the cell after the switch) through a 1N5819, stripe toward the 5V pin; GND to the TP4056's OUT−; GPIO4 from the sense divider's middle. The module's ROUT, the AGND beside LROUT, and LROUT go to the amplifier's R, IN and L.</desc>
+<style>
+  .t, .th { font: 14px system-ui, sans-serif; fill: #1d2125; }
+  .ts { font: 12px system-ui, sans-serif; fill: #4a525b; }
+  .box, [class*='c-'] > rect, [class*='c-'] > circle { fill: #fbfaf7; stroke: #8a929b; }
+  .c-teal > rect { stroke: #2e8f8c; }
+</style>
+
+<!-- the C5 Mini, component side up, USB-C at the bottom (the maker's pinout drawing) -->
+<g class="c-teal"><rect x="300" y="70" width="200" height="440" rx="10" stroke-width="0.8"/></g>
+<rect class="box" x="364" y="500" width="72" height="30" rx="5"/>
+<text class="ts" x="400" y="520" text-anchor="middle">USB-C</text>
+<text class="th" x="400" y="232" text-anchor="middle">ESP32-C5 Mini</text>
+<text class="ts" x="400" y="252" text-anchor="middle">component side up</text>
+<text class="ts" x="400" y="272" text-anchor="middle">LED · GPIO23</text>
+<text class="ts" x="400" y="292" text-anchor="middle">BOOT · GPIO28</text>
+<g class="ts">
+  <text x="316" y="114">0</text><text x="316" y="159">1</text><text x="316" y="204">2</text><text x="316" y="249">3</text>
+  <text x="316" y="294">4</text><text x="316" y="339">RST</text><text x="316" y="384">3V3</text><text x="316" y="429">GND</text>
+  <text x="316" y="474">5V</text>
+  <text x="484" y="114" text-anchor="end">15</text><text x="484" y="159" text-anchor="end">TX</text><text x="484" y="204" text-anchor="end">RX</text>
+  <text x="484" y="249" text-anchor="end">10</text><text x="484" y="294" text-anchor="end">9</text><text x="484" y="339" text-anchor="end">8</text>
+  <text x="484" y="384" text-anchor="end">7</text><text x="484" y="429" text-anchor="end">6</text><text x="484" y="474" text-anchor="end">5</text>
+</g>
+<g fill="none" stroke="#6b737c" stroke-width="1">
+  <circle cx="300" cy="110" r="5"/><circle cx="300" cy="155" r="5"/><circle cx="300" cy="200" r="5"/><circle cx="300" cy="245" r="5"/>
+  <circle cx="300" cy="290" r="5"/><circle cx="300" cy="335" r="5"/><circle cx="300" cy="380" r="5"/><circle cx="300" cy="425" r="5"/>
+  <circle cx="300" cy="470" r="5"/>
+  <circle cx="500" cy="110" r="5"/><circle cx="500" cy="155" r="5"/><circle cx="500" cy="200" r="5"/><circle cx="500" cy="245" r="5"/>
+  <circle cx="500" cy="290" r="5"/><circle cx="500" cy="335" r="5"/><circle cx="500" cy="380" r="5"/><circle cx="500" cy="425" r="5"/>
+  <circle cx="500" cy="470" r="5"/>
+</g>
+
+<!-- the PCM5102A module seen from its component side, the 6-pin edge facing the C5: SCK BCK DIN LRCK GND VIN; the
+     9-pin edge along the top, FLT nearest the 6-pin edge (the back's silkscreen, mirrored); the jack at the far corner -->
+<g class="c-gray"><rect x="640" y="160" width="240" height="300" rx="8" stroke-width="0.8"/></g>
+<text class="th" x="800" y="400" text-anchor="middle">PCM5102A</text>
+<text class="ts" x="800" y="420" text-anchor="middle">component side up</text>
+<g class="ts">
+  <text x="680" y="204">SCK</text><text x="680" y="249">BCK</text><text x="680" y="294">DIN</text>
+  <text x="680" y="339">LRCK</text><text x="680" y="384">GND</text><text x="680" y="429">VIN</text>
+</g>
+<g fill="none" stroke="#6b737c" stroke-width="1">
+  <circle cx="640" cy="200" r="5"/><circle cx="640" cy="245" r="5"/><circle cx="640" cy="290" r="5"/>
+  <circle cx="640" cy="335" r="5"/><circle cx="640" cy="380" r="5"/><circle cx="640" cy="425" r="5"/>
+  <circle cx="700" cy="160" r="4"/><circle cx="720" cy="160" r="4"/><circle cx="740" cy="160" r="4"/><circle cx="760" cy="160" r="4"/><circle cx="780" cy="160" r="4"/><circle cx="800" cy="160" r="4"/><circle cx="820" cy="160" r="4"/><circle cx="840" cy="160" r="4"/><circle cx="860" cy="160" r="4"/>
+</g>
+<g class="ts">
+  <text x="700" y="172" dy="4" text-anchor="end" transform="rotate(-90 700 172)">FLT</text>
+  <text x="720" y="172" dy="4" text-anchor="end" transform="rotate(-90 720 172)">DEMP</text>
+  <text x="740" y="172" dy="4" text-anchor="end" transform="rotate(-90 740 172)">XSMT</text>
+  <text x="760" y="172" dy="4" text-anchor="end" transform="rotate(-90 760 172)">FMT</text>
+  <text x="780" y="172" dy="4" text-anchor="end" transform="rotate(-90 780 172)">A3V3</text>
+  <text x="800" y="172" dy="4" text-anchor="end" transform="rotate(-90 800 172)">AGND</text>
+  <text x="820" y="172" dy="4" text-anchor="end" transform="rotate(-90 820 172)">ROUT</text>
+  <text x="840" y="172" dy="4" text-anchor="end" transform="rotate(-90 840 172)">AGND</text>
+  <text x="860" y="172" dy="4" text-anchor="end" transform="rotate(-90 860 172)">LROUT</text>
+</g>
+<rect class="box" x="868" y="380" width="44" height="60" rx="4"/>
+<text class="ts" x="918" y="414">jack</text>
+<!-- SCK to GND on the module: a bridge pad marked SCK, or a wire -->
+<path d="M645 200 H662 V380 H645" fill="none" stroke="#3a4048" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text class="ts" x="790" y="240" text-anchor="middle">SCK tied to GND</text>
+<text class="ts" x="790" y="260" text-anchor="middle">FLT DEMP XSMT FMT: leave open</text>
+<text class="ts" x="790" y="276" text-anchor="middle">(set by the back's jumpers)</text>
+
+<!-- I2S: three straight wires -->
+<g fill="none" stroke-width="2.2" stroke-linejoin="round">
+  <path stroke="#2E8F8C" d="M505 245 H635"/>
+  <path stroke="#A99BFF" d="M505 290 H635"/>
+  <path stroke="#E0B44A" d="M505 335 H635"/>
+</g>
+<g class="ts" text-anchor="middle"><text x="570" y="238">GPIO10 · BCK</text><text x="570" y="283">GPIO9 · DIN</text><text x="570" y="328">GPIO8 · LRCK</text></g>
+
+<!-- the module's power from the C5's 5V and GND, under the board -->
+<g fill="none" stroke-width="2.2" stroke-linejoin="round">
+  <path stroke="#D85A30" d="M295 470 H270 V570 H600 V425 H635"/>
+  <path stroke="#9AA4AF" d="M295 425 H255 V590 H620 V380 H635"/>
+</g>
+<text class="ts" x="440" y="564" text-anchor="middle">5V → VIN</text>
+<text class="ts" x="440" y="606" text-anchor="middle">GND → GND</text>
+
+<!-- into the C5's 5V: SW+ through a 1N5819, stripe (cathode) toward the pin -->
+<g fill="none" stroke-width="2.2" stroke-linejoin="round"><path stroke="#D85A30" d="M40 470 H206"/><path stroke="#D85A30" d="M242 470 H270"/></g>
+<circle cx="270" cy="470" r="3" fill="#D85A30"/>
+<g fill="none" stroke="#3a4048" stroke-width="1.6"><path d="M206 458 V482 L240 470 Z"/><path d="M242 456 V484"/></g>
+<text class="ts" x="224" y="500" text-anchor="middle">1N5819</text>
+<text class="ts" x="40" y="462">SW+ (after the switch)</text>
+<!-- GND to the star at the TP4056's OUT− -->
+<path d="M40 425 H255" fill="none" stroke="#9AA4AF" stroke-width="2.2"/>
+<circle cx="255" cy="425" r="3" fill="#9AA4AF"/>
+<text class="ts" x="40" y="417">GND → TP4056 OUT−</text>
+
+<!-- battery tap: GPIO4 from the divider (the TP4056 module has no CHRG or STDBY pad, so GPIO1 and GPIO0 stay free) -->
+<path d="M40 290 H295" fill="none" stroke="#7FB069" stroke-width="2.2"/>
+<text class="ts" x="40" y="282">divider middle → GPIO4</text>
+
+<!-- line out toward the amplifier: ROUT, the AGND beside LROUT, LROUT -->
+<g fill="none" stroke-width="2.2" stroke-linejoin="round"><path stroke="#5B8DEF" d="M820 156 V104 H950"/><path stroke="#9AA4AF" d="M840 156 V122 H950"/><path stroke="#D85A30" d="M860 156 V140 H950"/></g>
+<g class="ts"><text x="954" y="108">R</text><text x="954" y="126">IN</text><text x="954" y="144">L</text></g>
+<text class="ts" x="980" y="84" text-anchor="end">to the HW-715B's R_IN_L (audio diagram)</text>
+
+<!-- notes -->
+<rect class="box" x="660" y="480" width="320" height="150" rx="6"/>
+<text class="th" x="676" y="506">Before the first power-up</text>
+<text class="ts" x="676" y="530">Back jumpers: H1L, H2L, H4L to L; H3L to H.</text>
+<text class="ts" x="676" y="552">SCK to GND (its bridge pad, or a wire).</text>
+<text class="ts" x="676" y="574">I2S wires under 10 cm, side by side.</text>
+<text class="ts" x="676" y="596">1N5819: stripe toward the C5's 5V pin.</text>
+<text class="ts" x="676" y="618">Free: GPIO2, 3, 5, 6, 7, 15.</text>
+</svg>

@@ -25,6 +25,19 @@ export function nowUs(): number {
 }
 
 /**
+ * How far the wall clock is ahead of nowUs() now, µs. The two part by a crystal's drift, by whatever sets the wall clock
+ * after the process began, and by a sleep the monotonic clock did not count.
+ */
+export function wallAheadUs(): number {
+  return Date.now() * 1000 - nowUs();
+}
+
+/** A hub time (an event's `t_hub_us`) as the wall clock tells it. One from before this process is taken as it stands. */
+export function wallUs(hubUs: number): number {
+  return hubUs < performance.timeOrigin * 1000 ? hubUs : hubUs + wallAheadUs();
+}
+
+/**
  * nowUs() less the system's monotonic clock (process.hrtime: mach_absolute_time on macOS, CLOCK_MONOTONIC on
  * Linux), which every process on the Mac reads alike; fixed for a process. nowUs() is the wall clock at
  * process start carried on by the monotonic clock, and the NTP-disciplined wall clock drifts from that by

@@ -33,7 +33,8 @@ const isBuiltin = (id: string) => id.startsWith('node:') || BUILTINS.has(id.spli
 const NODE_STUB = '\0fractonica:node-unavailable';
 const BINDING = /[\\/]packages[\\/]time[\\/]vendor[\\/]lib[\\/]fractonica\.js$/;
 
-function noNodeBuiltins(): Plugin {
+/** Also the device page's build (packages/device-page/vite.config.ts). */
+export function noNodeBuiltins(what = 'dashboard'): Plugin {
   return {
     name: 'fractonica:no-node-builtins',
     enforce: 'pre',
@@ -53,14 +54,14 @@ function noNodeBuiltins(): Plugin {
           return r;
         }
       }
-      this.error(`${id} (imported by ${importer ?? 'the entry'}) is a Node builtin; the dashboard bundle must stay browser-safe`);
+      this.error(`${id} (imported by ${importer ?? 'the entry'}) is a Node builtin; the ${what} bundle must stay browser-safe`);
     },
     generateBundle(_options, bundle) {
       for (const chunk of Object.values(bundle)) {
         if (chunk.type === 'chunk') {
           const bad = [...chunk.imports, ...chunk.dynamicImports].filter(isBuiltin);
           if (bad.length) {
-            this.error(`${chunk.fileName} imports the Node builtin ${bad.join(', ')}; the dashboard bundle must stay browser-safe`);
+            this.error(`${chunk.fileName} imports the Node builtin ${bad.join(', ')}; the ${what} bundle must stay browser-safe`);
           }
         }
       }
@@ -71,7 +72,7 @@ function noNodeBuiltins(): Plugin {
 // dist/.source-hash, as `fr doctor --fix` writes it (@fractonica/host web.ts buildDist): the hash of the
 // sources this build is made from, taken when it starts (a source edited meanwhile leaves the dist stale).
 // Without it the hub calls any dist stale, so a plain `vite build` (or `--watch`) would keep its banner.
-function sourceHashFile(): Plugin {
+export function sourceHashFile(pkg = PKG): Plugin {
   let hash: Promise<string> | null = null;
   let outDir = '';
   return {
@@ -81,7 +82,7 @@ function sourceHashFile(): Plugin {
       outDir = resolve(config.root, config.build.outDir);
     },
     buildStart() {
-      hash = sourceHash(REPO, PKG);
+      hash = sourceHash(REPO, pkg);
       hash.catch(() => {}); // reported where it is awaited
     },
     async writeBundle() {

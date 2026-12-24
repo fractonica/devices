@@ -107,7 +107,7 @@ import { hubIpv4 } from '../registry/ident.ts';
 import { isAppThatLeft } from '../registry/store.ts';
 import { nowUs } from '../ring.ts';
 import type { SerialPortManager } from '../serial.ts';
-import { CapDirectory, descriptorCaps, instanceAt, type PortCap } from './caps.ts';
+import { CapDirectory, descriptorCaps, instanceAt, keepInstances, type PortCap } from './caps.ts';
 import { type ClockInfo, type ClockView, NodeClock, rttOf, type SyncSample } from './clock.ts';
 import { BINDING_PATHS, type DeviceLatency, LatencyRecorder, type LoopDelay, LoopMonitor } from './latency.ts';
 import { ReorderBuffer, type ReorderCounters } from './reorder.ts';
@@ -531,9 +531,9 @@ function commandId(cap: string, name: string): number {
 
 /**
  * Capabilities whose STATE is a sampled stream (design m2-c3-inputs D6): those with a `report_hz` config
- * (fr.analog_in). Their STATE rows are thinned in the event store; every other capability's are all stored.
+ * (fr.analog_in), and fr.sensor, whose node reports on a clock of its own. Their STATE rows are thinned in the event store; every other capability's are all stored.
  */
-const STREAMING_CAPS: ReadonlySet<number> = new Set(CATALOG.capabilities.filter((c) => c.config.some((f) => f.name === 'report_hz')).map((c) => c.id));
+const STREAMING_CAPS: ReadonlySet<number> = new Set(CATALOG.capabilities.filter((c) => c.name === 'fr.sensor' || c.config.some((f) => f.name === 'report_hz')).map((c) => c.id));
 
 /**
  * Per-frame telemetry (STATE members that change with every frame a stream takes): published live only, never
@@ -1643,6 +1643,11 @@ export class HubRouter implements Router, HubBroadcast, Lifecycle, LinkSink {
 
   // ---- LinkSink ----
 
+  /** Where a link made elsewhere hands its frames (links/web.ts: a browser's socket on the client port). */
+  get sink(): LinkSink {
+    return this;
+  }
+
   opened(ep: Endpoint): void {
     this.#waiting.set(ep, this.#clock.now());
   }
@@ -1836,6 +1841,10 @@ export class HubRouter implements Router, HubBroadcast, Lifecycle, LinkSink {
       return;
     }
     const id = hex(hello.mac);
+    if (ep.owner !== undefined && ep.owner !== id) {
+      this.#counters.rx_bad++; // a browser's socket is its own client's device and no other (design web-device-w1 D3)
+      return;
+    }
     const heldBy = ep.kind === 'serial' ? this.#heldElsewhere(id) : null;
     if (heldBy !== null) {
       // Design multi-hub-m2 §6 (MULTI-HUB-1 §c left it open): another hub of the network holds this board's session
@@ -2808,6 +2817,10 @@ export class HubRouter implements Router, HubBroadcast, Lifecycle, LinkSink {
         console.error(JSON.stringify({ event: 'descriptor_hash_mismatch', device: peer.id, hello: hash, actual: fnv1a32(d.value.descriptor) }));
       }
       this.#descriptors.set(hash, caps);
+      if (caps) {
+        // An app's or a page's firmware has no manifest: kept, a flow that names it can be read while it is away.
+        keepInstances(this.#deps.db, peer.id, caps);
+      }
     } catch {
       // Timed out or the link went away: handshakes waiting on it ask themselves (#describeOnce), the next HELLO too.
     }
@@ -2891,6 +2904,7 @@ export class HubRouter implements Router, HubBroadcast, Lifecycle, LinkSink {
       const tcp = peer.sessions.tcp;
       if (
         tcp?.ready &&
+        !tcp.ep.noUdp &&
         peer.addr !== ADDR.UNASSIGNED &&
         !peer.udpBlocked &&
         !this.#wifiSilent(peer, tcp, now) &&

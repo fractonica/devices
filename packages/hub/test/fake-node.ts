@@ -455,8 +455,8 @@ export class FakeNode {
    * Firmware the hub has no manifest for: HELLO carries the hash of this descriptor and fr.node.describe
    * returns it (07 §7.4). Call before connect().
    */
-  describeAs(caps: { port: number; cap_id: number; name: string }[]): void {
-    const descriptor = encodeDescriptor({ frame_version: 1, fw_id_prefix: Buffer.from(this.opts.fwPrefix, 'hex'), profile: 'fake', board: 'fake-board', caps: caps.map((c) => ({ ...c, version: 0x0100, traits: new Uint8Array(0) })) });
+  describeAs(caps: { port: number; cap_id: number; name: string; traits?: Uint8Array }[]): void {
+    const descriptor = encodeDescriptor({ frame_version: 1, fw_id_prefix: Buffer.from(this.opts.fwPrefix, 'hex'), profile: 'fake', board: 'fake-board', caps: caps.map((c) => ({ traits: new Uint8Array(0), ...c, version: 0x0100 })) });
     this.opts.descriptorHash = fnv1a32(descriptor);
     this.handlers.set(`${PORT.NODE}/2`, () => ({ fields: encodeNodeDescribeResult({ descriptor }) }));
   }

@@ -222,6 +222,150 @@ bool from_name(std::string_view s, DisplayRefreshMode &out)
     return false;
 }
 
+const char *to_name(DisplayShow v)
+{
+    switch (v) {
+    case DisplayShow::clock:
+        return "clock";
+    case DisplayShow::text:
+        return "text";
+    case DisplayShow::image:
+        return "image";
+    case DisplayShow::video:
+        return "video";
+    case DisplayShow::sound:
+        return "sound";
+    case DisplayShow::view:
+        return "view";
+    case DisplayShow::page:
+        return "page";
+    case DisplayShow::drawing:
+        return "drawing";
+    case DisplayShow::widget:
+        return "widget";
+    }
+    return nullptr;
+}
+
+bool from_name(std::string_view s, DisplayShow &out)
+{
+    if (s == "clock") {
+        out = DisplayShow::clock;
+        return true;
+    }
+    if (s == "text") {
+        out = DisplayShow::text;
+        return true;
+    }
+    if (s == "image") {
+        out = DisplayShow::image;
+        return true;
+    }
+    if (s == "video") {
+        out = DisplayShow::video;
+        return true;
+    }
+    if (s == "sound") {
+        out = DisplayShow::sound;
+        return true;
+    }
+    if (s == "view") {
+        out = DisplayShow::view;
+        return true;
+    }
+    if (s == "page") {
+        out = DisplayShow::page;
+        return true;
+    }
+    if (s == "drawing") {
+        out = DisplayShow::drawing;
+        return true;
+    }
+    if (s == "widget") {
+        out = DisplayShow::widget;
+        return true;
+    }
+    return false;
+}
+
+const char *to_name(DisplayAccess v)
+{
+    switch (v) {
+    case DisplayAccess::open:
+        return "open";
+    case DisplayAccess::off:
+        return "off";
+    case DisplayAccess::taken:
+        return "taken";
+    }
+    return nullptr;
+}
+
+bool from_name(std::string_view s, DisplayAccess &out)
+{
+    if (s == "open") {
+        out = DisplayAccess::open;
+        return true;
+    }
+    if (s == "off") {
+        out = DisplayAccess::off;
+        return true;
+    }
+    if (s == "taken") {
+        out = DisplayAccess::taken;
+        return true;
+    }
+    return false;
+}
+
+const char *to_name(DisplayShowHow v)
+{
+    switch (v) {
+    case DisplayShowHow::up:
+        return "up";
+    case DisplayShowHow::unsupported:
+        return "unsupported";
+    case DisplayShowHow::busy:
+        return "busy";
+    case DisplayShowHow::failed:
+        return "failed";
+    case DisplayShowHow::not_found:
+        return "not_found";
+    case DisplayShowHow::invalid_args:
+        return "invalid_args";
+    }
+    return nullptr;
+}
+
+bool from_name(std::string_view s, DisplayShowHow &out)
+{
+    if (s == "up") {
+        out = DisplayShowHow::up;
+        return true;
+    }
+    if (s == "unsupported") {
+        out = DisplayShowHow::unsupported;
+        return true;
+    }
+    if (s == "busy") {
+        out = DisplayShowHow::busy;
+        return true;
+    }
+    if (s == "failed") {
+        out = DisplayShowHow::failed;
+        return true;
+    }
+    if (s == "not_found") {
+        out = DisplayShowHow::not_found;
+        return true;
+    }
+    if (s == "invalid_args") {
+        out = DisplayShowHow::invalid_args;
+        return true;
+    }
+    return false;
+}
+
 size_t encode(const DisplayUiWidget &v, fr::wire::Writer &w)
 {
     const size_t start = w.size();
@@ -433,6 +577,12 @@ size_t encode(const DisplayTraits &v, fr::wire::Writer &w)
     if (v.epaper) {
         w.field_bool(7, v.epaper);
     }
+    if (v.page) {
+        w.field_bool(8, v.page);
+    }
+    if (v.lent) {
+        w.field_bool(9, v.lent);
+    }
     return w.size() - start;
 }
 
@@ -463,6 +613,12 @@ std::expected<DisplayTraits, fr::wire::DecodeErr> decode_display_traits(std::spa
         case 7:
             v.epaper = r.read_bool();
             break;
+        case 8:
+            v.page = r.read_bool();
+            break;
+        case 9:
+            v.lent = r.read_bool();
+            break;
         default:
             r.skip();
             break;
@@ -482,7 +638,9 @@ bool operator==(const DisplayTraits &a, const DisplayTraits &b)
            a.ui == b.ui &&
            a.touch == b.touch &&
            a.round == b.round &&
-           a.epaper == b.epaper;
+           a.epaper == b.epaper &&
+           a.page == b.page &&
+           a.lent == b.lent;
 }
 
 bool valid(const DisplayTraits &v)
@@ -1216,6 +1374,85 @@ bool valid(const DisplayHoldArgs &v)
     return v.ms <= 10000;
 }
 
+size_t encode(const DisplayShowArgs &v, fr::wire::Writer &w)
+{
+    const size_t start = w.size();
+    if (v.what != DisplayShow{}) {
+        w.field_uint(1, std::to_underlying(v.what));
+    }
+    if (!v.text.empty()) {
+        w.field_string(2, v.text);
+    }
+    w.field_uint(3, v.color);
+    if (!v.emoji.empty()) {
+        w.field_string(4, v.emoji);
+    }
+    if (v.for_ms != 0) {
+        w.field_uint(5, v.for_ms);
+    }
+    if (v.show_id != 0) {
+        w.field_uint(6, v.show_id);
+    }
+    if (v.ref != 0) {
+        w.field_uint(7, v.ref);
+    }
+    return w.size() - start;
+}
+
+std::expected<DisplayShowArgs, fr::wire::DecodeErr> decode_display_show_args(std::span<const uint8_t> in)
+{
+    DisplayShowArgs v{};
+    fr::wire::Reader r(in);
+    while (r.next()) {
+        switch (r.field()) {
+        case 1:
+            v.what = static_cast<DisplayShow>(r.read_uint(0xFF));
+            break;
+        case 2:
+            v.text = r.read_string(1000);
+            break;
+        case 3:
+            v.color = static_cast<uint32_t>(r.read_uint(0xFFFFFFFF));
+            break;
+        case 4:
+            v.emoji = r.read_string(40);
+            break;
+        case 5:
+            v.for_ms = static_cast<uint32_t>(r.read_uint(0xFFFFFFFF));
+            break;
+        case 6:
+            v.show_id = static_cast<uint32_t>(r.read_uint(0xFFFFFFFF));
+            break;
+        case 7:
+            v.ref = static_cast<uint32_t>(r.read_uint(0xFFFFFFFF));
+            break;
+        default:
+            r.skip();
+            break;
+        }
+    }
+    if (!r.ok()) {
+        return std::unexpected(r.error());
+    }
+    return v;
+}
+
+bool operator==(const DisplayShowArgs &a, const DisplayShowArgs &b)
+{
+    return a.what == b.what &&
+           a.text == b.text &&
+           a.color == b.color &&
+           a.emoji == b.emoji &&
+           a.for_ms == b.for_ms &&
+           a.show_id == b.show_id &&
+           a.ref == b.ref;
+}
+
+bool valid(const DisplayShowArgs &v)
+{
+    return is_known(v.what);
+}
+
 size_t encode(const DisplayUi &v, fr::wire::Writer &w)
 {
     const size_t start = w.size();
@@ -1362,6 +1599,51 @@ bool valid(const DisplayRefreshed &v)
     return is_known(v.mode);
 }
 
+size_t encode(const DisplayShowed &v, fr::wire::Writer &w)
+{
+    const size_t start = w.size();
+    if (v.ref != 0) {
+        w.field_uint(1, v.ref);
+    }
+    if (v.how != DisplayShowHow{}) {
+        w.field_uint(2, std::to_underlying(v.how));
+    }
+    return w.size() - start;
+}
+
+std::expected<DisplayShowed, fr::wire::DecodeErr> decode_display_showed(std::span<const uint8_t> in)
+{
+    DisplayShowed v{};
+    fr::wire::Reader r(in);
+    while (r.next()) {
+        switch (r.field()) {
+        case 1:
+            v.ref = static_cast<uint32_t>(r.read_uint(0xFFFFFFFF));
+            break;
+        case 2:
+            v.how = static_cast<DisplayShowHow>(r.read_uint(0xFF));
+            break;
+        default:
+            r.skip();
+            break;
+        }
+    }
+    if (!r.ok()) {
+        return std::unexpected(r.error());
+    }
+    return v;
+}
+
+bool operator==(const DisplayShowed &a, const DisplayShowed &b)
+{
+    return a.ref == b.ref && a.how == b.how;
+}
+
+bool valid(const DisplayShowed &v)
+{
+    return is_known(v.how);
+}
+
 size_t encode_display_brightness_state(uint8_t v, fr::wire::Writer &w)
 {
     const size_t start = w.size();
@@ -1466,6 +1748,93 @@ std::expected<uint16_t, fr::wire::DecodeErr> decode_display_refresh_ms_state(std
         switch (r.field()) {
         case 1:
             v = static_cast<uint16_t>(r.read_uint(0xFFFF));
+            break;
+        default:
+            r.skip();
+            break;
+        }
+    }
+    if (!r.ok()) {
+        return std::unexpected(r.error());
+    }
+    return v;
+}
+
+size_t encode_display_showing_state(DisplayShow v, fr::wire::Writer &w)
+{
+    const size_t start = w.size();
+    if (v != DisplayShow{}) {
+        w.field_uint(1, std::to_underlying(v));
+    }
+    return w.size() - start;
+}
+
+std::expected<DisplayShow, fr::wire::DecodeErr> decode_display_showing_state(std::span<const uint8_t> in)
+{
+    DisplayShow v = DisplayShow::clock;
+    fr::wire::Reader r(in);
+    while (r.next()) {
+        switch (r.field()) {
+        case 1:
+            v = static_cast<DisplayShow>(r.read_uint(0xFF));
+            break;
+        default:
+            r.skip();
+            break;
+        }
+    }
+    if (!r.ok()) {
+        return std::unexpected(r.error());
+    }
+    return v;
+}
+
+size_t encode_display_shown_state(std::string_view v, fr::wire::Writer &w)
+{
+    const size_t start = w.size();
+    if (!v.empty()) {
+        w.field_string(1, v);
+    }
+    return w.size() - start;
+}
+
+std::expected<std::string_view, fr::wire::DecodeErr> decode_display_shown_state(std::span<const uint8_t> in)
+{
+    std::string_view v{};
+    fr::wire::Reader r(in);
+    while (r.next()) {
+        switch (r.field()) {
+        case 1:
+            v = r.read_string(96);
+            break;
+        default:
+            r.skip();
+            break;
+        }
+    }
+    if (!r.ok()) {
+        return std::unexpected(r.error());
+    }
+    return v;
+}
+
+size_t encode_display_access_state(DisplayAccess v, fr::wire::Writer &w)
+{
+    const size_t start = w.size();
+    if (v != DisplayAccess{}) {
+        w.field_uint(1, std::to_underlying(v));
+    }
+    return w.size() - start;
+}
+
+std::expected<DisplayAccess, fr::wire::DecodeErr> decode_display_access_state(std::span<const uint8_t> in)
+{
+    DisplayAccess v = DisplayAccess::open;
+    fr::wire::Reader r(in);
+    while (r.next()) {
+        switch (r.field()) {
+        case 1:
+            v = static_cast<DisplayAccess>(r.read_uint(0xFF));
             break;
         default:
             r.skip();
@@ -1601,6 +1970,13 @@ Status Display::dispatch(uint8_t cmd_id, std::span<const uint8_t> args, Reply &r
         }
         return hold(*a);
     }
+    case kCmdShow: {
+        const auto a = decode_display_show_args(args);
+        if (!a || !fr::cap::valid(*a)) {
+            return std::unexpected(Err::invalid_args);
+        }
+        return show(*a);
+    }
     default:
         return std::unexpected(Err::unsupported);
     }
@@ -1618,6 +1994,15 @@ void Display::report_all()
     }
     if (t.epaper) {
         report_refresh_ms(refresh_ms());
+    }
+    if (t.page) {
+        report_showing(showing());
+    }
+    if (t.page) {
+        report_shown(shown());
+    }
+    if (t.lent) {
+        report_access(access());
     }
 }
 
@@ -1648,6 +2033,17 @@ void Display::emit_refreshed(const DisplayRefreshed &e, TimeUs at)
     fr::wire::Writer w(buf, sizeof(buf));
     encode(e, w);
     sink_->event(port_, kEventRefreshed, Priority::normal, w.bytes(), at, kOrdered);
+}
+
+void Display::emit_showed(const DisplayShowed &e, TimeUs at)
+{
+    if (sink_ == nullptr) {
+        return;
+    }
+    uint8_t buf[DisplayShowed::kMaxSize];
+    fr::wire::Writer w(buf, sizeof(buf));
+    encode(e, w);
+    sink_->event(port_, kEventShowed, Priority::normal, w.bytes(), at, kOrdered);
 }
 
 void Display::report_brightness(uint8_t v, TimeUs at)
@@ -1692,6 +2088,41 @@ void Display::report_refresh_ms(uint16_t v, TimeUs at)
     fr::wire::Writer w(buf, sizeof(buf));
     encode_display_refresh_ms_state(v, w);
     sink_->property(port_, kPropRefreshMs, w.bytes(), at);
+}
+
+void Display::report_showing(DisplayShow v, TimeUs at)
+{
+    if (sink_ == nullptr) {
+        return;
+    }
+    uint8_t buf[kDisplayShowingStateMaxSize];
+    fr::wire::Writer w(buf, sizeof(buf));
+    encode_display_showing_state(v, w);
+    sink_->property(port_, kPropShowing, w.bytes(), at);
+}
+
+void Display::report_shown(std::string_view v, TimeUs at)
+{
+    if (sink_ == nullptr) {
+        return;
+    }
+    uint8_t buf[kDisplayShownStateMaxSize];
+    fr::wire::Writer w(buf, sizeof(buf));
+    encode_display_shown_state(v, w);
+    if (!w.overflow()) {
+        sink_->property(port_, kPropShown, w.bytes(), at);
+    }
+}
+
+void Display::report_access(DisplayAccess v, TimeUs at)
+{
+    if (sink_ == nullptr) {
+        return;
+    }
+    uint8_t buf[kDisplayAccessStateMaxSize];
+    fr::wire::Writer w(buf, sizeof(buf));
+    encode_display_access_state(v, w);
+    sink_->property(port_, kPropAccess, w.bytes(), at);
 }
 
 }  // namespace fr::cap

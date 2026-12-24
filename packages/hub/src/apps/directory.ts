@@ -11,6 +11,7 @@ import { manifestCapsByFwPrefix } from '../artifacts.ts';
 import type { Device, HubContext } from '../context.ts';
 import { hubName } from '../peers/identity.ts';
 import { presenceView } from '../peers/index.ts';
+import type { PortCap } from '../frames.ts';
 import { routerInfo } from '../router/index.ts';
 import { instancesOf } from '../router/ops.ts';
 
@@ -61,7 +62,7 @@ export function provisionedDevices(hub: Pick<HubContext, 'registry'>): Device[] 
 }
 
 /** Board instances of a device's firmware by port (router first, its registry firmware's manifest after); [] when unknown. */
-export function boardInstances(hub: Pick<HubContext, 'db' | 'router'>, dev: Device): { name: string; port: number; cap: string }[] | null {
+export function boardInstances(hub: Pick<HubContext, 'db' | 'router'>, dev: Device): { name: string; port: number; cap: string; traits?: PortCap['traits'] }[] | null {
   const caps = instancesOf(hub, dev);
   return caps ? caps.filter((c) => isBoard(c.port)).sort((a, b) => a.port - b.port) : null;
 }
@@ -90,8 +91,9 @@ export function welcomeDevice(hub: Pick<HubContext, 'db' | 'router'> & Partial<P
   const manifest = manifests.caps(hub, fw);
   const caps: WelcomeCap[] = (boardInstances(hub, dev) ?? []).map((c) => {
     const m = manifest?.find((x) => x.port === c.port && x.name === c.name);
-    // traits: the manifest's (fr gen firmware writes them, D13); null for a build before C6 or no manifest.
-    return { port: c.port, name: c.name, cap: c.cap, v: m?.version ?? catalogVersion(c.cap), traits: m?.traits ?? null };
+    // traits: the manifest's (fr gen firmware writes them, D13), else what the device itself described (an app, a page);
+    // null for a build before C6.
+    return { port: c.port, name: c.name, cap: c.cap, v: m?.version ?? catalogVersion(c.cap), traits: m?.traits ?? c.traits ?? null };
   });
   // The mirror is `<inst>.<prop>` -> value (05 §5.8); apps get it per instance.
   const props: Record<string, Record<string, unknown>> = {};

@@ -1,0 +1,25 @@
+schema: fractonica/part@1
+id: mt3608-module
+name: MT3608 boost converter module
+category: power
+summary: Adjustable step-up converter (2–24 V in, up to 28 V out, 1.2 MHz) with a 3296 multi-turn trimmer; four pads VIN+, VIN−, VOUT+, VOUT−.
+specs:
+  input: 2–24 V
+  output: up to 28 V, set by the trimmer
+  switch_current_limit: 4 A (datasheet; the "2 A" in listings is the output)
+  frequency: 1.2 MHz
+  inductor: 22 µH (marked 220)
+  practical_output: "about 0.8 A at 12 V from one Li-ion cell, less as it warms (inferred)"
+inferred: [practical_output]
+pins:
+  - { name: VIN+, desc: input + }
+  - { name: VIN−, desc: input − (the same copper as VOUT−) }
+  - { name: VOUT+, desc: output + }
+  - { name: VOUT−, desc: output − }
+notes:
+  - "Set the output with nothing on VOUT before you connect a load: it can sit anywhere up to 28 V as sold. Turn the trimmer anticlockwise to lower it; it takes many turns before the voltage moves."
+  - "A boost cannot switch off: with the input on, VOUT is at least VIN minus a diode drop."
+  - "VIN− and VOUT− are one ground: the module does not isolate."
+  - "Overloaded it does not stop cleanly: VOUT sags, and whatever it feeds may reset or drop out."
+datasheets:
+  - https://cdn.shopify.com/s/files/1/1509/1638/files/MT3608_Step_Up_Converter_Datenblatt_AZ-Delivery_Vertriebs_GmbH.pdf

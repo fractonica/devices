@@ -1,9 +1,11 @@
 // A fake phone for the scratch hub (tools/dash-dev.ts --phone; design phone-p1): packages/hub/test/fake-phone.ts's
 // FakePhone (two cameras and a microphone that stream as fr.camera 1.1 and fr.audio_in 1.2 do), with pictures a browser
-// draws and a sound worth a trace: `back` held upright, `front` on its side, `mic` a note that swells and rests.
+// draws and a sound worth a trace: `back` held upright, `front` on its side, `mic` a note that swells and rests. It has
+// a phone's sensors too (packages/hub/test/fake-sensors.ts: motion, compass, air, near, light, place) and a button.
 // What happens to a phone is done to it over a small loopback listener, one GET a word:
 //   /off/<instrument> /taken/<instrument> /open/<instrument>   the person's switch, the phone's own use, and back
 //   /stop/<instrument>                                         STOP pressed on the phone
+//   /press                                                     its button is pressed
 //   /leave /back                                               the app is left (goodbye, sleep), and opened again
 //   /lose                                                      its network is gone without a word (/back brings it)
 //   /less/<none|network|heat>                                  the cameras give less than they were asked for
@@ -16,6 +18,7 @@ import { encodeMember, findCap } from '@fractonica/protocol/gen';
 
 import { FakeNode } from '../packages/hub/test/fake-node.ts';
 import { FakePhone, type Instrument } from '../packages/hub/test/fake-phone.ts';
+import { PHONE_SENSORS, type SensorName } from '../packages/hub/test/fake-sensors.ts';
 import { grayJpeg } from './fake-camera.ts';
 
 export interface StartFakePhoneOptions {
@@ -75,19 +78,31 @@ export async function startFakePhone(o: StartFakePhoneOptions): Promise<FakePhon
   const phone = new FakePhone(node, {
     httpPort: o.hub.http,
     everyMs: EVERY_MS,
+    sensors: true,
     sound,
     picture: (on, i) => {
       const f = films[on]!;
       return { width: f.width, height: f.height, jpeg: f.jpegs[i % FRAMES]! };
     },
   });
-  const tell = () => (['back', 'front', 'mic'] as const).forEach((on) => phone.tell(on));
+  const sensors = phone.sensors!;
+  const tell = () => {
+    (['back', 'front', 'mic'] as const).forEach((on) => phone.tell(on));
+    sensors.tell();
+  };
   await node.connect(10_000);
   tell();
   const less = findCap('fr.camera')!.properties.find((p) => p.name === 'less')!.id;
   const say = async (what: string, arg: string): Promise<boolean> => {
     const on = (['back', 'front', 'mic'] as const).find((x) => x === arg);
-    if ((what === 'off' || what === 'taken' || what === 'open') && on) {
+    const sensor = arg in PHONE_SENSORS ? (arg as SensorName) : null;
+    if ((what === 'off' || what === 'taken' || what === 'open') && sensor) {
+      sensors.set(sensor, what);
+    } else if (what === 'stop' && sensor) {
+      sensors.end(sensor, 'stopped');
+    } else if (what === 'press') {
+      sensors.press();
+    } else if ((what === 'off' || what === 'taken' || what === 'open') && on) {
       phone.set(on, what);
     } else if (what === 'stop' && on) {
       phone.end(on, 'stopped');

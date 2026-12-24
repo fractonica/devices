@@ -67,6 +67,10 @@ namespace {
 using net::LinkKind;
 
 constexpr const char *TAG = "fr";
+// What the heap figures count: internal RAM that holds data. MALLOC_CAP_INTERNAL alone also counts the instruction RAM
+// left over on the classic ESP32 (13 KB on e32a-cam), which no buffer can use: the ESP32-CAM read "16 KB free" with
+// under 4 KB left for Wi-Fi.
+constexpr uint32_t kDataRam = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
 constexpr uint32_t kAlivePeriodMs = 10000;
 // Long enough for the RESULT or diag response (and a BYE) to leave through fr_serial or TCP first.
 constexpr uint32_t kRebootDelayUs = 250'000;
@@ -948,7 +952,7 @@ public:
         net::Vitals v;
         // Internal RAM only: esp_get_free_heap_size() also counts PSRAM (8 MB on s3l/s3t), which hides an internal
         // shortage, the one that fails DMA buffers, task stacks and Wi-Fi.
-        v.free_heap_kb = static_cast<uint32_t>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024);
+        v.free_heap_kb = static_cast<uint32_t>(heap_caps_get_free_size(kDataRam) / 1024);
         v.ota_busy = s_ota.busy();  // HEARTBEAT ota_busy (06 §6.6)
         if (kRadio) {
             // Design multi-hub-m1 (b): no return to a hub above the current one while an OTA job runs over this one.
@@ -1725,10 +1729,11 @@ void start_wifi()
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(kAlivePeriodMs));
         // fw= lets a deploy's expect_log tell the new image's heartbeat from the old one's. heap= is internal RAM in
-        // bytes (PSRAM apart: psram_free_kb, 0 without PSRAM).
-        ESP_LOGI(TAG, "alive fw=%s id=%s uptime_s=%" PRId64 " heap=%" PRIu32 " psram_free_kb=%" PRIu32, s_fw_id,
+        // bytes, heap_min= the least there was since boot (PSRAM apart: psram_free_kb, 0 without PSRAM).
+        ESP_LOGI(TAG, "alive fw=%s id=%s uptime_s=%" PRId64 " heap=%" PRIu32 " heap_min=%" PRIu32 " psram_free_kb=%" PRIu32, s_fw_id,
                  s_identity.device_id, esp_timer_get_time() / 1000000,
-                 static_cast<uint32_t>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+                 static_cast<uint32_t>(heap_caps_get_free_size(kDataRam)),
+                 static_cast<uint32_t>(heap_caps_get_minimum_free_size(kDataRam)),
                  static_cast<uint32_t>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
     }
 }

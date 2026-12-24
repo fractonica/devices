@@ -52,7 +52,7 @@ function vectorsBody(cases: VectorCase[]): string {
 describe('emitCpp', () => {
   it('writes every C++ output with the generated banner', () => {
     const out = files();
-    const caps = ['button', 'led', 'display', 'audio_out', 'analog_in', 'fixture', 'audio_in', 'touch', 'csi', 'radio_tx', 'camera', 'scale', 'battery', 'haptic', 'storage', 'rtc', 'face', 'stepper', 'buzzer', 'pixels', 'node', 'ota', 'diag'];
+    const caps = ['button', 'led', 'display', 'audio_out', 'analog_in', 'fixture', 'audio_in', 'touch', 'csi', 'radio_tx', 'camera', 'scale', 'battery', 'haptic', 'storage', 'rtc', 'face', 'stepper', 'buzzer', 'pixels', 'sensor', 'node', 'ota', 'diag'];
     expect([...out.keys()].sort()).toEqual(
       [
         ...['codec_support.hpp', 'protocol.hpp', 'protocol.cpp', 'messages.hpp', 'messages.cpp', 'serial.hpp', 'serial.cpp'].map((f) => `${CPP_PROTO_GEN_DIR}/${f}`),
@@ -190,7 +190,7 @@ describe('generated capability API (design c2 §4)', () => {
 
   it('reports only the properties whose trait is on', () => {
     expect(ledCpp).toContain(
-      'void Led::report_all()\n{\n    const LedTraits t = traits();\n    report_on(on());\n    if (t.dimmable) {\n        report_brightness(brightness());\n    }\n    if (t.color == LedColorMode::rgb) {\n        report_color(color());\n    }\n}',
+      'void Led::report_all()\n{\n    const LedTraits t = traits();\n    report_on(on());\n    if (t.dimmable) {\n        report_brightness(brightness());\n    }\n    if (t.color == LedColorMode::rgb) {\n        report_color(color());\n    }\n    if (t.lent) {\n        report_access(access());\n    }\n}',
     );
   });
 

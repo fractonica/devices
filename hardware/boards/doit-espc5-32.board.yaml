@@ -47,6 +47,7 @@ detection:
   usb: { vid: 0x303A, pid: 0x1001 }
   # esptool says "ESP32-C5HF4 (revision v1.0)"; features name the in-package flash.
   esptool: { chip_type: '^ESP32-C5', features: 'Embedded Flash 4MB', flash_size: 4MB }
+  ambiguous_with: [diymall-esp32c5-mini]   # the same chip and USB: provisioning takes the profile the user names
   probe: { leds: [rgb] }
 sources:
   - https://documentation.espressif.com/esp32-c5_datasheet_en.pdf

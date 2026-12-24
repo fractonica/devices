@@ -12,6 +12,7 @@ import { beginCameraStream, CAMERA_CAP, cameraInstance } from '../camera/ops.ts'
 import type { Device, HubContext } from '../context.ts';
 import { beginCsiStream, csiInstance, resolvePeer } from '../csi/ops.ts';
 import type { PortCap } from '../router/caps.ts';
+import { beginSensorStream, SENSOR_CAP, sensorInstance } from '../sensor/ops.ts';
 
 export type StreamStart = NonNullable<StreamHelloFrame['start']>;
 type Field = keyof StreamStart;
@@ -38,6 +39,7 @@ const FIELDS: Record<Field, (v: unknown) => string | null> = {
   quality: (v) => (isInt(v, 4, 63) ? null : 'an integer 4..63'),
   adapt: (v) => (typeof v === 'boolean' ? null : 'true or false'),
   sample_hz: oneOf(AUDIO_RATES),
+  rate_hz: (v) => (isInt(v, 1, 1000) ? null : 'an integer 1..1000'),
 };
 
 const app = (via: string | undefined) => ({ live: true, seconds: 0, appOwned: true, origin: 'app' as const, ...(via !== undefined ? { via } : {}) });
@@ -76,6 +78,14 @@ export const STREAM_KIND_ROWS: readonly StreamKindRow[] = [
     instance: (hub, dev, name) => audioInstance(hub, dev, 'fr.audio_in', name),
     begin(hub, dev, inst, start, via) {
       beginSoundStream(hub, { dev, inst, ...(start.sample_hz !== undefined ? { sampleHz: start.sample_hz } : {}), ...app(via) });
+    },
+  },
+  {
+    cap: SENSOR_CAP,
+    takes: ['rate_hz'],
+    instance: sensorInstance,
+    begin(hub, dev, inst, start, via) {
+      beginSensorStream(hub, { dev, inst, ...(start.rate_hz !== undefined ? { rateHz: start.rate_hz } : {}), ...app(via) });
     },
   },
 ];
