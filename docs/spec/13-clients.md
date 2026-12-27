@@ -790,3 +790,59 @@ only `GET` answers, and everything else is `409`.
 
 **A page of one's own** (`html`) runs in a sandboxed frame without an origin, and has `fractonica.answer(value)`, `.say(value)` and `.close()`.
 The page around it hears them by `postMessage` and calls the routes; the frame has no token and no way to the hub.
+
+## 13.15 Apps on a device
+
+An app runs in the page that is a device's screen: in a browser (§13.11) and inside a phone's app (§13.13), without a new build of that app
+([designs device-apps-d1](../design/device-apps-d1.md), [d2](../design/device-apps-d2.md), [d3](../design/device-apps-d3.md)). The programs that run on a hub (`fr app`) are others. Boards have no page, so no app runs on one.
+
+| | the screen | the app |
+|---|---|---|
+| `device_app_launch` | it is in front; an app that was there is closed | started, if it was not running |
+| `device_app_close` | the clock | goes on in the background if its kind says `background`, else it is over |
+| `device_app_shutdown` | the clock, if it was in front | over; the files it keeps on the device stay |
+
+- **Launching** is the `show` every screen knows (`page`, with a `show_id`); under that number `GET /v1/node/shown/{id}` answers `{what: 'app', app, name}`.
+  A device that is away is `DEVICE_OFFLINE`; closing and shutting down it learns when it is back.
+- **What is there for a time** (`for_s`, a sound, a widget) lies over the app, which is there again afterwards. Anything to stay, or the clock, closes it.
+- What should run is kept in `FR_HOME/device-apps/state.json` and by the page, so it outlives a restart of either, and the page needs no hub to have its app again.
+- A LAN client with the scope `devices` may call these three. `device_app_list`, `device_app_make`, `device_app_remove`, `device_app_set` and `folder_list` name folders of the hub's machine and stay closed.
+
+**The routes** take the device's token or the key of its screen, and speak of **its own** device only. For an app that neither runs there nor is shown by a Mixer that does: `403`.
+
+| | |
+|---|---|
+| `GET /v1/node/apps?rev=&seen=&wait=` | `{rev, apps: [{app, kind, title, set, settings, state: 'coming'\|'front'\|'background', show_id}], parts, known, inbox}`. `set` is every setting as it stands (of a path only `set` or empty), `settings` another text whenever one is; `parts` are the apps its Mixers show, `known` the names of all apps of the hub. Held up to 30 s until `rev` is another or something is in the inbox. `seen` is the last `n` of it the page has |
+| `POST …/{app}/state` `{state: 'background'\|'off', show_id}` | the person at the device closed it. Of an earlier launch it changes nothing |
+| `PUT …/{app}/report` `{have?, of?, note?}` | what `fr device-app ls` and APPS say of it |
+| `POST …/{app}/say` `{value, to?}` | to the same app on other devices, at most 16 KiB; `{heard}` says how many. Only if its manifest `uses.devices` |
+| `POST …/{app}/command` `{device, instance?, command, args?}` | what a LAN client with the scope `devices` may send, decided in the same place. Only if its manifest `uses.devices` |
+| `GET …/{app}/photos`, `…/photos/{key}` | a Slide Show's: `{photos: [{n, key}]}` and one of them. No path of the hub's machine is in either |
+| `GET …/{app}/texts` | a Reader's: `{texts: [{text, by?}]}`, in order |
+
+**Kinds and apps.** A kind is a program (`slide-show`, `reader`, `clock`, `mixer`), an app is one of a kind with a name and settings of its own. Every kind has one
+from the start, called as the kind is; `device_app_make` makes more. A kind declares its settings; each is a text in one written form, checked by the hub, and
+nothing set means as from the start.
+
+| setting | written |
+|---|---|
+| `span` | a whole number and a unit: `5μ`, `1λ`, `2ι`; `1 Flavon` is read too |
+| `color` | `#rrggbb`; empty: the design's |
+| `choice`, `many` | a name; names with commas |
+| `path` | absolute on the hub's machine; it never goes to a device |
+| `program` | lines with `;` between: `<app> <span> [once] [ascent] [peak] [descent] [valley] [every N] [from K]` |
+| `marks` | `<unit> [ascent] [peak] [descent] [valley] [every N [from K] \| at <numbers>] [in helion\|nuclide\|delta]`, units `nuclide` to `flavon`, numbers from 1 (`device-apps-marks.ts`) |
+| `wake` | lines of `marks` with `;` between, each with `for <span>` or without |
+
+**Waking.** Every kind has `wake`. At its moments the hub launches the app on each device where it runs in the background and that is there; after `for`, or when it is closed, the hub
+launches what was in front before, else the clock is back. Closed, it stays behind until its next moment. A run in `device_app_list` has `wakes` (background: when next), `woken` and `until`
+(front by itself, until when), in Unix seconds.
+
+**A kind** is an entry of `DEVICE_APP_KINDS` (`packages/protocol/src/device-apps.ts`), a module of the page (`packages/device-page/src/apps/`, `AppModule`) and, if it needs any,
+routes of its own (`packages/hub/src/device-apps/routes.ts`).
+
+**Slide Show** has photo `n` for the `n`-th moment of its `period` in a round: from the start 1 to 308, Helion `⌈n/4⌉`, then its start, peak, node, valley. **Reader** has text `k` for moment `k` in the
+same count, round again when there are fewer; with more, a moment's texts take turns. **Clock** has the standby faces in turn. **Mixer** shows these: in each phase
+first the lines that are `once`, then the others round and round until its end; an app with nothing to show gives its turn to the next. All is reckoned from the
+moment (`device-apps-mix.ts`), so every device shows the same. Photos are fetched once and kept in the page's IndexedDB; the hub makes a large one, or one no
+browser shows, a JPEG of at most 2560 points (`FR_HOME/device-apps/<app>/`), and never changes the folder.

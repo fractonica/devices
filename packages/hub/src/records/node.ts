@@ -17,6 +17,7 @@ import { markAppLeft, provisionOf, TAG_APP } from '../registry/store.ts';
 import { nowUs } from '../ring.ts';
 import { screensOf } from '../screens/index.ts';
 import { widgetsOf } from '../widgets/index.ts';
+import { deviceAppsOf } from '../device-apps/index.ts';
 import { liveStreams } from '../streams/live.ts';
 import type { Client, ClientNode, RecordStore } from './store.ts';
 import { ApiError, bad, conflict, isObj, unavailable } from './util.ts';
@@ -210,6 +211,7 @@ export function createAppNodes(hub: () => HubContext, store: RecordStore, run: H
     h.router?.endSessions?.(deviceId, 'unpaired');
     screensOf(h).forget(deviceId); // what its screen showed goes with it
     widgetsOf(h).forget(deviceId); // nobody answers what it asked
+    deviceAppsOf(h).forget(deviceId); // its apps end
     h.events.publish({ type: 'registry.drift', device: deviceId, alias: row.alias, t_hub_us: nowUs(), fields: { removed: true, client: clientId } });
     (h.router as { syncDirectory?(): void } | undefined)?.syncDirectory?.();
   }

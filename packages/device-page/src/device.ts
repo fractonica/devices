@@ -4,8 +4,10 @@
 // (media.ts), which the person here switches on. The device itself is @fractonica/node; here is what it is made of in a
 // browser.
 
-import { button, createNode, HubRefusal, type NodeState, parsePairLink, screen, speaker, touch } from '@fractonica/node';
+import { button, createNode, HubRefusal, type InstrumentPort, type NodeState, parsePairLink, screen, speaker, touch } from '@fractonica/node';
 
+import { MODULES } from './apps/index.ts';
+import { createApps } from './apps/runtime.ts';
 import { createAwake } from './awake.ts';
 import { theCore } from './core.ts';
 import { caps, el, storage } from './dom.ts';
@@ -64,16 +66,26 @@ const sound = new SoundOut(timers, () => {
   media.settle();
 });
 const drawing = createDrawing((id, kind, value) => scr.ui(id, kind, value));
+/** The way to the hub that the screen has (its port), once it is a device's. */
+let ask: InstrumentPort['fetch'] = () => Promise.reject(new Error('no hub yet'));
+const apps = createApps({
+  modules: MODULES,
+  core: theCore(),
+  screen: () => scr,
+  fetch: (path, init) => ask(path, init),
+  store: store,
+});
 const stage = createStage({
   core: theCore(),
   drawing,
+  apps,
   sound,
   loud: () => (settings.volume / 100) ** 2,
   onWhat: (what) => {
     document.documentElement.dataset.shows = what;
     corner();
   },
-  onEnd: () => void scr.put({ what: 'clock' }),
+  onEnd: () => void scr.rest(),
 });
 const veil = el('div', { class: 'veil' });
 /** What asks something lies over whatever is shown, and that is there again once it was answered. */
@@ -92,6 +104,7 @@ const scr = screen({
   touch: true,
   remember: store,
   show: (s) => stage.show(s),
+  left: (app) => apps.left(app),
   draw: async (command, args) => {
     await stage.show({ what: 'drawing' });
     return drawing.command(command, args);
@@ -100,6 +113,14 @@ const scr = screen({
   values: (v) => stage.values(v),
   widget: (n, port) => layer.show(n, port),
 });
+{
+  // The apps go to the hub the way the screen does, with the device's token and to the address that answers.
+  const attach = scr.attach!;
+  scr.attach = (port) => {
+    ask = port.fetch;
+    attach(port);
+  };
+}
 const btn = button();
 const tch = touch({ width: () => innerWidth, height: () => innerHeight, display: 1 });
 const spk = speaker({
@@ -193,6 +214,8 @@ function lively(): void {
 let away: ReturnType<typeof setTimeout> | undefined;
 /** It was a device at least once since the page was loaded. */
 let met = false;
+/** The hub is asked what apps should run here; anew once this is its device again. */
+let asks = false;
 /** Loaded from the plain page's way to the camera and the microphone: the person came for the switches. */
 let arriving = false;
 function said(s: NodeState): void {
@@ -200,6 +223,9 @@ function said(s: NodeState): void {
   const root = document.documentElement;
   root.dataset.node = s.is;
   word.textContent = '';
+  if (s.is === 'refused' || s.is === 'unpaired') {
+    asks = false;
+  }
   if (s.is === 'waiting' || s.is === 'connecting') {
     away = setTimeout(() => {
       word.textContent = caps('the hub is away');
@@ -211,6 +237,10 @@ function said(s: NodeState): void {
     }, AWAY_MS);
   }
   if (s.is === 'online') {
+    if (!asks) {
+      asks = true;
+      apps.begin();
+    }
     met = true;
     notice.hidden = true;
     if (secure) {
@@ -481,6 +511,7 @@ function openPanel(): void {
     closePanel();
     layer.off();
     void scr.put({ what: 'clock' });
+    apps.forget();
     node.leave().catch(() => undefined); // the hub was away: forgotten here all the same
   });
   const earth = el('button', { type: 'button', class: 'plate quiet', 'aria-pressed': String(settings.earth) }, caps('Earth time'));

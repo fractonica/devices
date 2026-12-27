@@ -12,6 +12,9 @@
 //   /devices/$id/engineering  page-engineering.tsx        DeviceEngineeringPage (diagnostics, commands, raw)
 //   /devices/$id/$instance pages/device/page-lens.tsx     DeviceLensPage     (one instrument's page)
 //   /wall                  pages/wall.tsx       WallPage          (several instruments' views on one page)
+//   /apps                  pages/apps.tsx       AppsPage          (the apps of screens that are pages, as icons; making one)
+//   /apps/$app             pages/app-page.tsx   AppPage           (one app: what it shows, where it runs, its settings)
+//   /devices/$id/apps      page-apps.tsx        DeviceAppsPage    (what runs on this screen; launch, close, shut down)
 //   /view/$id/$instance    pages/view.tsx       ViewPage          (one instrument in a window of its own: no shell)
 //   /provision             pages/provision.tsx  ProvisionPage
 //   /provision/$job        pages/provision.tsx  ProvisionPage     (resumes a provisioning job)
@@ -30,9 +33,12 @@ import { HubPage } from './pages/hub.tsx';
 import { Shell } from './shell/shell.tsx';
 
 // The Hub page is in the main chunk (it is the first page); every other page is its own chunk, loaded on first visit.
+const AppsPage = lazyRouteComponent(() => import('./pages/apps.tsx'), 'AppsPage');
+const AppPage = lazyRouteComponent(() => import('./pages/app-page.tsx'), 'AppPage');
 const BenchPage = lazyRouteComponent(() => import('./pages/bench.tsx'), 'BenchPage');
 const DevicePage = lazyRouteComponent(() => import('./pages/device.tsx'), 'DevicePage');
 const DeviceActivityPage = lazyRouteComponent(() => import('./pages/device/page-activity.tsx'), 'DeviceActivityPage');
+const DeviceAppsPage = lazyRouteComponent(() => import('./pages/device/page-apps.tsx'), 'DeviceAppsPage');
 const DeviceEngineeringPage = lazyRouteComponent(() => import('./pages/device/page-engineering.tsx'), 'DeviceEngineeringPage');
 const DeviceFactsPage = lazyRouteComponent(() => import('./pages/device/page-facts.tsx'), 'DeviceFactsPage');
 const DeviceLensPage = lazyRouteComponent(() => import('./pages/device/page-lens.tsx'), 'DeviceLensPage');
@@ -77,12 +83,15 @@ const inShell = shell.addChildren([
   }),
   // the device's sub-pages (DEVICE-SPEC §1.1); the static words rank above $instance, and no instance may take one
   // (pages/device/frame.tsx RESERVED_SEGMENTS)
+  createRoute({ getParentRoute: parent, path: '/devices/$id/apps', component: DeviceAppsPage }),
   createRoute({ getParentRoute: parent, path: '/devices/$id/wiring', component: DeviceWiringPage }),
   createRoute({ getParentRoute: parent, path: '/devices/$id/activity', component: DeviceActivityPage }),
   createRoute({ getParentRoute: parent, path: '/devices/$id/facts', component: DeviceFactsPage }),
   createRoute({ getParentRoute: parent, path: '/devices/$id/engineering', component: DeviceEngineeringPage }),
   createRoute({ getParentRoute: parent, path: '/devices/$id/$instance', component: DeviceLensPage }),
   createRoute({ getParentRoute: parent, path: '/wall', component: WallPage }),
+  createRoute({ getParentRoute: parent, path: '/apps', component: AppsPage }),
+  createRoute({ getParentRoute: parent, path: '/apps/$app', component: AppPage }),
   createRoute({ getParentRoute: parent, path: '/provision', component: ProvisionPage }),
   createRoute({ getParentRoute: parent, path: '/provision/$job', component: ProvisionPage }),
   createRoute({ getParentRoute: parent, path: '/live', component: LivePage }),

@@ -20,6 +20,8 @@ export type Show =
   | { what: 'page'; name: string; url: string; own: boolean }
   /** `live`: watch() opens the camera or the microphone, and answers how to let it go. `values`: they come to `values`. */
   | { what: 'view'; id: number; name: string; device: string; instance: string; cap: string; by: 'live' | 'values'; watch(on: Watcher): () => void }
+  /** One of the program's own apps (spec 13 §13.15), under the hub's number for this launch. */
+  | { what: 'app'; app: string; name: string; id: number }
   | { what: 'drawing' };
 
 /** What a view of a board's values shows now (`node.values`). */
@@ -50,6 +52,11 @@ export interface ScreenOptions {
    * takes it away. Answers its name. Absent: this screen has none. One that is over by itself is told with widgetGone().
    */
   widget?(n: number, port: InstrumentPort): Promise<string>;
+  /**
+   * An app is not in front any more: something else was put there to stay, or the clock. Absent: this program runs no
+   * apps. What is there for a time (`for_ms`, a sound) leaves it in front: it comes back after it.
+   */
+  left?(app: string): void;
   /** Where what is shown is kept, so it is there again after a restart. */
   remember?: NodeStorage;
 }
@@ -61,6 +68,14 @@ export interface Screen extends Instrument {
   widgetGone(n: number): void;
   /** As if the hub had sent it: the clock, a text. */
   put(s: Show & { what: 'clock' | 'text' }): Promise<void>;
+  /** The app in front, also while something lies over it for a time; null for none. */
+  readonly front: { app: string; id: number } | null;
+  /** An app of the program's, as if the hub had sent it. */
+  open(app: { app: string; name: string; id: number }): Promise<void>;
+  /** What is there for a time is over: the app that was in front, else the clock. */
+  rest(): Promise<void>;
+  /** No app is in front any more. */
+  drop(): Promise<void>;
   /** An event of a layout's widget. */
   ui(id: string, kind: 'clicked' | 'pressed' | 'released' | 'value_changed', value?: number): void;
 }
@@ -82,8 +97,11 @@ function cut(text: string, max: number): string {
 }
 
 interface Remembered {
+  /** `app`: an app of the program's, which needs no hub to be there again. */
   a: Record<string, unknown>;
   until?: number;
+  /** The app under a thing that is there for a time. */
+  under?: Record<string, unknown>;
 }
 function recall(text: string | null | undefined): Remembered | null {
   try {
@@ -101,6 +119,8 @@ export function screen(o: ScreenOptions): Screen {
   let showId = 0;
   /** The widget over it. */
   let over: { n: number; name: string } | null = null;
+  /** The app in front, as run() takes it. */
+  let front: Record<string, unknown> | null = null;
   let widgets = 0;
   /** The clock's face, once one was asked for: it is how this clock looks from then on, also after a text went. */
   let face: string | undefined;
@@ -141,13 +161,16 @@ export function screen(o: ScreenOptions): Screen {
 
   function until(ms: number): void {
     timeUp?.();
-    timeUp = ms > 0 ? (port?.after(ms, () => void run({ what: 'clock' }, 0)) ?? null) : null;
+    timeUp = ms > 0 ? (port?.after(ms, () => void rest()) ?? null) : null;
   }
 
   /** The command's arguments as something to put up; what the hub keeps is asked for. */
   async function resolve(a: Record<string, unknown>): Promise<{ s: Show; name: string }> {
     const id = Number(a.show_id ?? 0);
     const text = String(a.text ?? '');
+    if (typeof a.app === 'string') {
+      return { s: { what: 'app', app: a.app, name: text, id }, name: text };
+    }
     if (a.what === 'clock') {
       const f = text || face;
       return { s: { what: 'clock', ...(f ? { face: f } : {}) }, name: '' };
@@ -168,10 +191,13 @@ export function screen(o: ScreenOptions): Screen {
     if (!r.ok) {
       throw new Refused(r.status === 404 ? 'not_found' : 'failed');
     }
-    const k = (await r.json()) as { what: ShowKind; name: string; type?: string; url?: string; view?: { device: string; instance: string; cap: string; by: 'live' | 'values' } };
+    const k = (await r.json()) as { what: ShowKind | 'app'; name: string; app?: string; type?: string; url?: string; view?: { device: string; instance: string; cap: string; by: 'live' | 'values' } };
     if (k.what === 'view' && k.view) {
       const { device, instance, cap, by } = k.view;
       return { s: { what: 'view', id, name: k.name, device, instance, cap, by, watch: (on) => watch(port!, { device, instance }, on) }, name: k.name };
+    }
+    if (k.what === 'app' && k.app && o.left) {
+      return { s: { what: 'app', app: k.app, name: k.name, id }, name: k.name };
     }
     if (!k.url) {
       throw new Refused('failed');
@@ -193,17 +219,47 @@ export function screen(o: ScreenOptions): Screen {
     if (mine !== turn) {
       return;
     }
-    is({ what: s.what, name }, Number(a.show_id ?? 0));
+    // For the hub an app is a page: it knows by its number which.
+    is({ what: s.what === 'app' ? 'page' : s.what, name }, Number(a.show_id ?? 0));
     until(forMs);
+    if (s.what === 'app') {
+      infront({ what: 'page', text: name, show_id: s.id, app: s.app });
+    } else if (!forMs && s.what !== 'sound') {
+      infront(null);
+    }
     if (s.what === 'clock') {
       if (s.face && s.face !== face) {
         face = s.face;
         o.remember?.setItem(faceKey(), face);
       }
+    }
+    if (s.what === 'app' || (s.what === 'clock' && front)) {
+      o.remember?.setItem(key(), JSON.stringify({ a: front }));
+    } else if (s.what === 'clock') {
       o.remember?.removeItem(key());
     } else {
-      o.remember?.setItem(key(), JSON.stringify({ a, ...(forMs ? { until: Date.now() + forMs } : {}) }));
+      o.remember?.setItem(key(), JSON.stringify({ a, ...(forMs ? { until: Date.now() + forMs } : {}), ...(front ? { under: front } : {}) }));
     }
+  }
+
+  function infront(next: Record<string, unknown> | null): void {
+    const before = front;
+    front = next;
+    if (before && before.app !== next?.app) {
+      o.left?.(String(before.app));
+    }
+  }
+
+  async function rest(): Promise<void> {
+    if (front) {
+      try {
+        await run(front, 0);
+        return;
+      } catch {
+        infront(null); // it does not start again
+      }
+    }
+    await run({ what: 'clock' }, 0);
   }
 
   async function restore(): Promise<void> {
@@ -212,14 +268,20 @@ export function screen(o: ScreenOptions): Screen {
       return;
     }
     const left = k.until === undefined ? 0 : k.until - Date.now();
-    if (k.until !== undefined && left <= 0) {
+    const under = o.left && typeof k.under?.app === 'string' ? k.under : null;
+    if (k.until !== undefined && left <= 0 && !under) {
       o.remember?.removeItem(key());
       return;
     }
+    front = under;
     try {
-      await run(k.a, left);
+      await run(under && k.until !== undefined && left <= 0 ? under : k.a, left > 0 ? left : 0);
     } catch {
-      o.remember?.removeItem(key()); // the hub does not have it any more: the clock stays
+      if (under) {
+        await rest().catch(() => undefined);
+      } else {
+        o.remember?.removeItem(key()); // the hub does not have it any more: the clock stays
+      }
     }
   }
 
@@ -237,6 +299,10 @@ export function screen(o: ScreenOptions): Screen {
         void Promise.resolve({ what: 'clock' as const, face })
           .then(o.show)
           .catch(() => (face = undefined));
+      }
+      if (o.left && typeof recall(o.remember?.getItem(key()))?.a.app === 'string') {
+        restored = true; // an app has what it needs with it: it is there before the hub is, or without it
+        void Promise.resolve().then(restore);
       }
     },
     link(up) {
@@ -260,6 +326,22 @@ export function screen(o: ScreenOptions): Screen {
       }
     },
     put: (s) => run(s, 0),
+    get front() {
+      return front && { app: String(front.app), id: Number(front.show_id ?? 0) };
+    },
+    open: (a) => run({ what: 'page', text: a.name, show_id: a.id, app: a.app }, 0),
+    rest,
+    async drop() {
+      if (!front) {
+        return;
+      }
+      if (now.what === 'page' && showId === Number(front.show_id ?? 0)) {
+        await run({ what: 'clock' }, 0);
+      } else {
+        infront(null); // something lies over it for a time: the clock comes after that
+        o.remember?.removeItem(key());
+      }
+    },
     ui: (id, kind, value = 0) => port?.event('ui', { id, kind, value }),
     async command(name, args) {
       if (name === 'show' && args.what === 'widget') {
@@ -284,6 +366,7 @@ export function screen(o: ScreenOptions): Screen {
       if (now.what !== 'drawing') {
         is({ what: 'drawing', name: '' });
         until(0);
+        infront(null);
         o.remember?.removeItem(key());
       }
       return r;

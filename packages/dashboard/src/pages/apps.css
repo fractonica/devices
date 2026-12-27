@@ -1,0 +1,199 @@
+/* apps.css - the apps of screens that are pages (pages/apps.tsx, app-page.tsx, device/page-apps.tsx). Tokens only. Classes `apps-`. */
+
+.apps-folder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  max-width: 640px;
+}
+
+.apps-list {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.apps-path {
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.apps-about {
+  margin: var(--sp-3) 0;
+  color: var(--c-ash);
+}
+
+.apps-sample {
+  margin: 0 0 var(--sp-3);
+  max-width: 640px;
+  white-space: pre-line;
+}
+
+.apps-settings,
+.apps-mixer,
+.apps-make {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.apps-mixer {
+  margin: var(--sp-3) 0;
+}
+
+.apps-line {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3) 0;
+  border-bottom: var(--hair) solid var(--c-etch2);
+}
+
+.apps-line-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.apps-line-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: var(--sp-3);
+}
+
+.apps-line-fields > .ui-field {
+  margin-top: 0;
+}
+
+.apps-many {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+
+.apps-many > .ui-toggle {
+  margin-top: 0;
+}
+
+.apps-color {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-3);
+}
+
+.apps-color > .ui-field {
+  flex: 0 1 280px;
+}
+
+.apps-color > input[type='color'] {
+  width: 40px;
+  height: 36px;
+  padding: 2px;
+  border: var(--hair) solid var(--c-etch2);
+  background: none;
+}
+
+/* the icons */
+.apps-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: var(--sp-4) var(--sp-3);
+}
+
+.apps-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: var(--sp-2) 0;
+  border: 0;
+  background: none;
+  color: var(--c-bone);
+  font: inherit;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.apps-tile-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 76px;
+  height: 76px;
+  border: var(--hair) solid var(--plate-edge);
+  border-radius: 18px;
+  background: var(--plate);
+  color: var(--c-bone);
+  transition:
+    background-color var(--fade),
+    border-color var(--fade),
+    color var(--fade);
+}
+
+.apps-tile:hover:not(:disabled) .apps-tile-icon {
+  background: var(--plate-hover);
+  color: var(--c-lumen);
+}
+
+.apps-tile[data-lit] .apps-tile-icon {
+  border-color: var(--lit-edge);
+  background: var(--lit);
+  color: var(--c-lumen);
+}
+
+.apps-tile:disabled {
+  cursor: default;
+}
+
+.apps-tile:disabled:not([data-lit]) {
+  opacity: 0.45;
+}
+
+.apps-tile[data-tile='+'] .apps-tile-icon {
+  border-style: dashed;
+  background: none;
+  color: var(--c-ash);
+}
+
+.apps-tile-name {
+  max-width: 100%;
+  margin-top: var(--sp-1);
+  font-size: var(--fs-data);
+  overflow-wrap: anywhere;
+}
+
+.apps-tile-word {
+  max-width: 100%;
+  min-height: 14px;
+  white-space: normal;
+  color: var(--c-ash);
+}
+
+.apps-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+}
+
+.apps-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--c-etch3);
+  text-underline-offset: 3px;
+}
+
+.apps-link:hover {
+  color: var(--c-lumen);
+}
+
+/* a field that has only one answer */
+.apps-fixed {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  color: var(--c-ash);
+}

@@ -10,7 +10,7 @@
 //   Settings  a bezel: a ring with six ticks outside it
 // and the PURE / EARTH mark: an empty ring, which gains its cross (the Earth sign) in Earth mode.
 
-export type SigilName = 'hub' | 'feed' | 'devices' | 'wall' | 'provision' | 'live' | 'bench' | 'settings';
+export type SigilName = 'hub' | 'feed' | 'devices' | 'wall' | 'apps' | 'provision' | 'live' | 'bench' | 'settings';
 
 const ink = { fill: 'none', stroke: 'currentColor', strokeWidth: 1, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 const dot = { fill: 'currentColor', stroke: 'none' } as const;
@@ -81,6 +81,15 @@ export function Sigil({ name }: { name: SigilName }) {
         <>
           <path d="M-10 0A4.2 4.2 0 0 1 -1.6 0A4.2 4.2 0 0 0 6.8 0" {...ink} />
           <circle cx={6.8} cy={0} r={1.9} {...dot} />
+        </>
+      );
+      break;
+    case 'apps':
+      body = (
+        <>
+          <path d="M-4 -8H8V4" {...ink} opacity={0.7} />
+          <path d="M-8 -4H4V8H-8Z" {...ink} />
+          <circle cx={-2} cy={2} r={1.9} {...dot} />
         </>
       );
       break;

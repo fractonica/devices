@@ -20,6 +20,7 @@ export const NAV: readonly { to: string; sigil: SigilName; word: string }[] = [
   { to: '/feed', sigil: 'feed', word: 'FEED' },
   { to: '/devices', sigil: 'devices', word: 'DEVICES' },
   { to: '/wall', sigil: 'wall', word: 'WALL' },
+  { to: '/apps', sigil: 'apps', word: 'APPS' },
   { to: '/provision', sigil: 'provision', word: 'PROVISION' },
   { to: '/live', sigil: 'live', word: 'LIVE' },
   { to: '/bench', sigil: 'bench', word: 'BENCH' },

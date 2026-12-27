@@ -1,6 +1,6 @@
 // The frame every device sub-page shares (DEVICE-SPEC §1.2): device_get (10 s, shared through the query cache, so
 // moving between sub-pages asks nothing new), the header (alias, presence, hardware, firmware, Identify, Rename, the
-// stale line), the back link and the device sub-nav INSTRUMENTS · WIRING · ACTIVITY · FACTS · ENGINEERING. Builder PAGE
+// stale line), the back link and the device sub-nav INSTRUMENTS · (APPS, with a screen for them) · WIRING · ACTIVITY · FACTS · ENGINEERING. Builder PAGE
 // owns it.
 //
 // Identify is the page's one lumen action, except on an instrument page (and on the Overview of a device with one
@@ -23,10 +23,10 @@ import { useInstrumentRows } from './use-instruments.ts';
 import '../device.css';
 import '../devices.css';
 
-export type DeviceSection = 'instruments' | 'wiring' | 'activity' | 'facts' | 'engineering';
+export type DeviceSection = 'instruments' | 'apps' | 'wiring' | 'activity' | 'facts' | 'engineering';
 
 /** The route words a device's instance may not take (they are its sub-pages); test: no profile instance uses one. */
-export const RESERVED_SEGMENTS: readonly string[] = ['wiring', 'activity', 'facts', 'engineering'];
+export const RESERVED_SEGMENTS: readonly string[] = ['apps', 'wiring', 'activity', 'facts', 'engineering'];
 
 export interface DeviceFrameProps {
   section: DeviceSection;
@@ -41,6 +41,7 @@ export interface DeviceFrameProps {
 
 const ROUTES: Record<DeviceSection, string> = {
   instruments: '/devices/$id',
+  apps: '/devices/$id/apps',
   wiring: '/devices/$id/wiring',
   activity: '/devices/$id/activity',
   facts: '/devices/$id/facts',
@@ -68,6 +69,7 @@ export function DeviceFrame({ section, lens = false, children }: DeviceFrameProp
   const navigate = useNavigate();
   const q = useOp('device_get', { device: id }, { refetchInterval: 10_000 });
   const d = q.data;
+  const appScreens = useOp('device_app_list', {}).data?.screens;
   const flashing = useFlash(d?.device_id ?? '');
   const [renaming, setRenaming] = useState(false);
   const said = usePresence();
@@ -106,7 +108,9 @@ export function DeviceFrame({ section, lens = false, children }: DeviceFrameProp
   const hw = hardwareLine(d);
   const fw = shortId(d.fw_id ?? d.router?.fw_id_prefix);
   const presence = said(d.presence);
-  const nav = (['instruments', 'wiring', 'activity', 'facts', 'engineering'] as const).map((s) => ({ to: ROUTES[s], params: { id: d.alias }, label: s, current: section === s }));
+  // Only a screen that is a page has apps: a board's sub-nav stays as it is.
+  const hasApps = section === 'apps' || !!appScreens?.some((s) => s.device === d.device_id);
+  const nav = (['instruments', 'apps', 'wiring', 'activity', 'facts', 'engineering'] as const).filter((s) => s !== 'apps' || hasApps).map((s) => ({ to: ROUTES[s], params: { id: d.alias }, label: s, current: section === s }));
   const renamed = (alias: string) => {
     const to = onInstrument ? '/devices/$id/$instance' : ROUTES[section];
     void navigate({ to: to as never, params: (onInstrument ? { id: alias, instance } : { id: alias }) as never, search: search as never, replace: true });

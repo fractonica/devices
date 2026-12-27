@@ -5,7 +5,7 @@
 The operations of [13 §13.9](13-clients.md): which of the hub's ops a client of the client port may call, with which
 scopes, and which commands and MSG topics it may send a board. An op or a command nobody has decided about is closed.
 
-## Ops a client with `devices` may call (57)
+## Ops a client with `devices` may call (60)
 
 | Op | Tier | In a terminal on the hub's machine |
 |---|---|---|
@@ -66,6 +66,9 @@ scopes, and which commands and MSG topics it may send a board. An op or a comman
 | `trigger_fire` | mutate | `fr trigger fire` |
 | `capture_take` | mutate | `fr capture take` |
 | `job_finish` | mutate | `fr jobs finish` |
+| `device_app_launch` | mutate | `fr device-app launch` |
+| `device_app_close` | mutate | `fr device-app close` |
+| `device_app_shutdown` | mutate | `fr device-app shutdown` |
 
 ## Ops that need `devices` and `admin` (18)
 
@@ -90,12 +93,12 @@ scopes, and which commands and MSG topics it may send a board. An op or a comman
 | `device_hubs_set` | mutate | `fr devices hubs set` |
 | `app_logs_wait` | read | `fr app logs-wait` |
 
-## Closed on the LAN (108)
+## Closed on the LAN (113)
 
 Whatever the scopes: they answer with paths of the hub's disk, use its USB ports or its build tools, change its network
 or its port policy, or have their own routes under `/v1` (the record and client ops).
 
-`hub_status`, `port_list`, `network_set`, `network_get`, `network_list`, `build_start`, `artifact_list`, `flash_start`, `device_reset`, `diag_exec`, `job_list`, `device_provision`, `device_enroll`, `input_simulate`, `deploy`, `hub_doctor`, `hub_doctor_fix`, `board_list`, `profile_list`, `latency_probe`, `serial_lease`, `serial_lease_renew`, `serial_release`, `port_lend`, `port_ignore`, `port_claim`, `client_generate`, `test_run`, `test_report`, `bench_get`, `display_snapshot`, `display_render`, `audio_record`, `audio_play`, `csi_stream`, `camera_snap`, `camera_stream`, `camera_sd_fetch`, `scale_watch`, `cell_add`, `cell_update`, `cell_install`, `cell_uninstall`, `cell_test`, `wiring_list`, `wiring_show`, `wiring_step`, `wiring_undo`, `wiring_reset`, `wiring_check`, `wiring_reload`, `wiring_shopping`, `part_list`, `part_show`, `part_stock`, `storage_get`, `storage_put`, `storage_bench`, `rtc_drift`, `app_upload`, `app_deploy`, `app_env`, `device_share`, `network_join`, `network_admit`, `hub_name_set`, `display_image`, `display_html`, `app_dev_env`, `record_status`, `record_list`, `record_get`, `record_put`, `record_delete`, `record_changes`, `record_kinds`, `record_search`, `record_retry`, `record_import`, `client_list`, `client_update`, `client_revoke`, `pairing_make`, `view_open`, `feed_list`, `feed_sources`, `capture_set`, `capture_remove`, `trigger_set`, `trigger_list`, `trigger_remove`, `flow_set`, `flow_list`, `flow_remove`, `flow_run`, `flow_test`, `flow_runs`, `flow_blocks`, `screen_show`, `client_cert`, `sensor_read`, `sensor_record`, `widget_show`, `widget_wait`, `widget_get`, `widget_list`, `widget_end`, `widget_remove`.
+`hub_status`, `port_list`, `network_set`, `network_get`, `network_list`, `build_start`, `artifact_list`, `flash_start`, `device_reset`, `diag_exec`, `job_list`, `device_provision`, `device_enroll`, `input_simulate`, `deploy`, `hub_doctor`, `hub_doctor_fix`, `board_list`, `profile_list`, `latency_probe`, `serial_lease`, `serial_lease_renew`, `serial_release`, `port_lend`, `port_ignore`, `port_claim`, `client_generate`, `test_run`, `test_report`, `bench_get`, `display_snapshot`, `display_render`, `audio_record`, `audio_play`, `csi_stream`, `camera_snap`, `camera_stream`, `camera_sd_fetch`, `scale_watch`, `cell_add`, `cell_update`, `cell_install`, `cell_uninstall`, `cell_test`, `wiring_list`, `wiring_show`, `wiring_step`, `wiring_undo`, `wiring_reset`, `wiring_check`, `wiring_reload`, `wiring_shopping`, `part_list`, `part_show`, `part_stock`, `storage_get`, `storage_put`, `storage_bench`, `rtc_drift`, `app_upload`, `app_deploy`, `app_env`, `device_share`, `network_join`, `network_admit`, `hub_name_set`, `display_image`, `display_html`, `app_dev_env`, `record_status`, `record_list`, `record_get`, `record_put`, `record_delete`, `record_changes`, `record_kinds`, `record_search`, `record_retry`, `record_import`, `client_list`, `client_update`, `client_revoke`, `pairing_make`, `view_open`, `feed_list`, `feed_sources`, `capture_set`, `capture_remove`, `trigger_set`, `trigger_list`, `trigger_remove`, `flow_set`, `flow_list`, `flow_remove`, `flow_run`, `flow_test`, `flow_runs`, `flow_blocks`, `screen_show`, `client_cert`, `sensor_read`, `sensor_record`, `widget_show`, `widget_wait`, `widget_get`, `widget_list`, `widget_end`, `widget_remove`, `device_app_list`, `device_app_make`, `device_app_remove`, `device_app_set`, `folder_list`.
 
 ## Commands
 
@@ -125,6 +128,7 @@ capability the hub does not know is judged by its name, by the strictest capabil
 | `fr.face` | `show`, `input`, `set` | — | — |
 | `fr.pixels` | `configure`, `set`, `fill`, `pixels`, `bitmap`, `play`, `stop` | — | — |
 | `fr.sensor` | — | — | `read`, `stream_start`, `stream_stop` |
+| `fr.keys` | — | — | `inject` |
 | `fr.node` | `identify`, `describe`, `get_state`, `bind_list`, `hubs_get` | — | `reboot`, `set_alias`, `set_groups`, `net_set`, `bind_set`, `bind_clear`, `hubs_set` |
 | `fr.ota` | — | — | — |
 | `fr.diag` | — | — | `exec` |

@@ -30,7 +30,7 @@ import { basename, dirname, extname, join, resolve, sep } from 'node:path';
 import fastifyStatic from '@fastify/static';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 
-import { appDir, dashboardDir, distStatus, paths, SOURCE_HASH_FILE } from '@fractonica/host';
+import { appDir, dashboardDir, distStatus, paths, servedDist, SOURCE_HASH_FILE } from '@fractonica/host';
 import { errorResult, FrError } from '@fractonica/protocol';
 
 import { capturesRoot } from '../camera/ops.ts';
@@ -158,7 +158,7 @@ export function createStaticSite(hub: () => HubContext, run: HubRunOptions, opts
 
   const dashboard = () => {
     const dir = dashDir();
-    const dist = join(dir, 'dist');
+    const dist = servedDist(dir);
     const built = existsSync(join(dist, 'index.html'));
     let stale = false;
     if (built && sourceHash?.dir === dir) {
@@ -217,7 +217,7 @@ export function createStaticSite(hub: () => HubContext, run: HubRunOptions, opts
 
       // ---- the dashboard ----
       const index = async (reply: FastifyReply) => {
-        const dist = join(dashDir(), 'dist');
+        const dist = servedDist(dashDir());
         if (!existsSync(join(dist, 'index.html'))) {
           return notBuilt(reply, 'The dashboard', dist, 'pnpm --filter @fractonica/dashboard build');
         }
@@ -236,8 +236,8 @@ export function createStaticSite(hub: () => HubContext, run: HubRunOptions, opts
       };
       app.get('/', (_req, reply) => index(reply));
       app.get('/index.html', (_req, reply) => index(reply));
-      app.get<{ Params: { '*': string } }>('/assets/*', (req, reply) => reply.sendFile(req.params['*'], join(dashDir(), 'dist', 'assets'), IMMUTABLE));
-      app.get<{ Params: { file: string } }>('/:file', (req, reply) => reply.sendFile(req.params.file, join(dashDir(), 'dist')));
+      app.get<{ Params: { '*': string } }>('/assets/*', (req, reply) => reply.sendFile(req.params['*'], join(servedDist(dashDir()), 'assets'), IMMUTABLE));
+      app.get<{ Params: { file: string } }>('/:file', (req, reply) => reply.sendFile(req.params.file, servedDist(dashDir())));
 
       // ---- the bench app, folded into the dashboard (stage 4): old links to /apps/bench/ land on its Bench page ----
       const bench = (_req: unknown, reply: FastifyReply) => reply.redirect('/#/bench');

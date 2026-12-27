@@ -13,7 +13,7 @@ const words = (text: string) => text.split(/\s+/).filter(Boolean).sort();
 const DEVICES = words(`
   audio_level audio_monitor battery_calibrate battery_status binding_list binding_set camera_sd_list camera_set camera_status capability_list
   capture_list capture_run capture_take
-  cell_list cell_show command_send csi_status device_get device_hubs_get device_list device_pins device_update display_refresh display_text
+  cell_list cell_show command_send csi_status device_app_close device_app_launch device_app_shutdown device_get device_hubs_get device_list device_pins device_update display_refresh display_text
   events_read haptic_play haptic_pulse haptic_stop haptic_tap hub_peers job_cancel job_finish job_get job_logs job_wait latency_stats logs_assert logs_read
   message_send ota_status rtc_read rtc_set rtc_sync scale_calibrate scale_read scale_status scale_tare storage_info storage_ls
   time_convert time_ladder time_next time_now trigger_fire wait_for_device wait_for_event wait_for_log`);
@@ -72,7 +72,7 @@ describe('which commands a client may send', () => {
     // A command added to the catalog lands here until someone opens it.
     expect(by(null)).toEqual(
       words(`analog_in.inject audio_in.stream_start audio_in.stream_stop audio_out.play battery.inject button.inject camera.sd_fetch camera.stream_start
-        camera.stream_stop csi.stream_start csi.stream_stop diag.exec display.snapshot display.snapshot_read node.bind_clear node.bind_set node.hubs_set
+        camera.stream_stop csi.stream_start csi.stream_stop diag.exec display.snapshot display.snapshot_read keys.inject node.bind_clear node.bind_set node.hubs_set
         node.net_set node.reboot node.set_alias node.set_groups radio_tx.start radio_tx.stop rtc.inject scale.inject sensor.read sensor.stream_start
         sensor.stream_stop stepper.inject_fault touch.inject`), // sensor.read: a phone's place is not a client's to ask for
     );

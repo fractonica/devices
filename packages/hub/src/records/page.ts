@@ -8,7 +8,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { TLSSocket } from 'node:tls';
 import { extname, join } from 'node:path';
 
-import { devicePageDir } from '@fractonica/host';
+import { devicePageDir, servedDist } from '@fractonica/host';
 
 import { notFound } from './util.ts';
 
@@ -82,7 +82,7 @@ const NOT_BUILT = `<!doctype html><html lang="en"><head><meta charset="utf-8"><t
 
 /** `sourceDir`: the checkout the hub runs from. `root`: the certificate there is now; `secure`: the https addresses. */
 export function createDevicePage(sourceDir: string, { root = () => null, secure = () => [] }: { root?: () => Buffer | null; secure?: () => string[] } = {}): DevicePage {
-  const dist = join(devicePageDir(sourceDir), 'dist');
+  const dist = servedDist(devicePageDir(sourceDir));
   return {
     serve(req, res, path) {
       const common = {

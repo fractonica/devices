@@ -7,7 +7,7 @@ import { CLIENT_PORT, CLIENT_TLS_PORT, findOp, OPS, type OpDef, RecordsStatusSch
 
 describe('client_cert', () => {
   it('came after screen_show, the hub\'s own and closed to clients', () => {
-    const ops = OPS.filter((o) => !/^(sensor|widget)_/.test(o.name)); // they came after it (protocol-sensor.test.ts, protocol-widget.test.ts)
+    const ops = OPS.filter((o) => !/^(sensor|widget|device_app)_|^folder_list$/.test(o.name)); // they came after it (protocol-sensor.test.ts, protocol-widget.test.ts, protocol-device-app.test.ts)
     expect(ops).toHaveLength(175);
     const o = ops.at(-1) as OpDef;
     expect(o).toMatchObject({ name: 'client_cert', target: 'hub', tier: 'mutate' });

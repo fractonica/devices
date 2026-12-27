@@ -5,6 +5,8 @@
 import { hostTimers, type InstrumentPort, Refused, screen, type Show } from '@fractonica/node';
 import { APP_PROTOCOL_V } from '@fractonica/sdk/wire';
 
+import { MODULES } from './apps/index.ts';
+import { createApps } from './apps/runtime.ts';
 import { theCore } from './core.ts';
 import { el, storage } from './dom.ts';
 import { createDrawing } from './drawing.ts';
@@ -19,6 +21,8 @@ import { appRecorder, browserRecorder, type Said } from './widget/record.ts';
 const VERSION = 1;
 /** The values of a board are asked for this often while they are shown. */
 const VALUES_MS = 1000;
+/** The app waits a little for close(), and then lets the page go. */
+const TOLD_MS = 3000;
 
 type How = 'up' | 'unsupported' | 'busy' | 'failed' | 'not_found' | 'invalid_args';
 const HOWS: readonly string[] = ['unsupported', 'busy', 'failed', 'not_found', 'invalid_args'];
@@ -26,7 +30,8 @@ const HOWS: readonly string[] = ['unsupported', 'busy', 'failed', 'not_found', '
 export interface AppScreen {
   show(a: Record<string, unknown>): Promise<{ how: How }>;
   earth(on: boolean): void;
-  close(): void;
+  /** Done once the hub knows of it, where an app of the page was closed; or could not be told. */
+  close(): Promise<void>;
   bare(on: boolean): void;
   recording(id: number, state: string): void;
   voice(id: number, said: Said): void;
@@ -63,13 +68,21 @@ export function begin(key: string): void {
   });
   // Commands that draw are the app's own business (a phone has none); the stage wants the place for them all the same.
   const drawing = createDrawing(() => undefined);
+  const apps = createApps({
+    modules: MODULES,
+    core: theCore(),
+    screen: () => scr,
+    fetch: (path, init) => talk(path, init),
+    store: storage(),
+  });
   const stage = createStage({
     core: theCore(),
     drawing,
+    apps,
     sound,
     loud: () => 1, // the phone's own keys set how loud it is
     onWhat: (what) => (root.dataset.shows = what),
-    onEnd: () => void scr.put({ what: 'clock' }),
+    onEnd: () => void scr.rest(),
   });
   root.dataset.shows = 'clock';
 
@@ -114,6 +127,7 @@ export function begin(key: string): void {
       await stage.show(s);
       values(s);
     },
+    left: (app) => apps.left(app),
     widget: (n, port) => layer.show(n, port),
   });
   let told = '';
@@ -199,9 +213,10 @@ export function begin(key: string): void {
       stage.earth(on);
       layer.earth(on);
     },
-    close() {
+    async close() {
       layer.close();
-      void scr.put({ what: 'clock' });
+      await scr.put({ what: 'clock' });
+      await Promise.race([apps.told(), new Promise((r) => setTimeout(r, TOLD_MS))]);
     },
     bare: (on) => root.toggleAttribute('data-bare', on),
     recording: (id, state) => voices.tell(Number(id), String(state)),
@@ -210,5 +225,6 @@ export function begin(key: string): void {
   Object.assign(window, { fractonicaScreen: door });
   post('ready', { v: VERSION });
   tell();
+  apps.begin();
   scr.link!(true); // what it showed before it was loaded anew
 }

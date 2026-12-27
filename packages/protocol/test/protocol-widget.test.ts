@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import {
-  answerProblem, answersOn, asksOf, checkWidget, CLOCK_FACES, judge, judgedOf, missingOf, OPS, type OpDef, PART_ASKS, PART_NAMES, partName, REGISTRY_HASH, REGISTRY_INPUTS_HASH, HUB_EVENT_FIELDS, HUB_EVENT_TYPES, WIDGET_OPS, WIDGET_PARTS, widgetAsks, type WidgetPart, type WidgetSpec,
+  answerProblem, answersOn, asksOf, checkWidget, CLOCK_FACES, judge, judgedOf, missingOf, OPS, type OpDef, PART_ASKS, PART_NAMES, partName, registryHashOf, registryInputsHashOf, HUB_EVENT_FIELDS, HUB_EVENT_TYPES, WIDGET_OPS, WIDGET_PARTS, widgetAsks, type WidgetPart, type WidgetSpec,
 } from '../src/index.ts';
 
 const good = (v: unknown): WidgetSpec => {
@@ -129,9 +129,10 @@ describe('answers', () => {
 });
 
 describe('the widget ops', () => {
-  it('are the last six, and closed to clients of the LAN: they name files of the hub\'s machine', () => {
-    expect(OPS).toHaveLength(183);
-    expect(OPS.slice(-6)).toEqual([...WIDGET_OPS]);
+  it('are six, and closed to clients of the LAN: they name files of the hub\'s machine', () => {
+    const ops = OPS.filter((o) => !/^device_app_|^folder_list$/.test(o.name)); // they came after them (protocol-device-app.test.ts)
+    expect(ops).toHaveLength(183);
+    expect(ops.slice(-6)).toEqual([...WIDGET_OPS]);
     expect(WIDGET_OPS.map((o) => `${o.kind} ${o.tier} ${o.target} fr ${o.cli.path.join(' ')}`)).toEqual([
       'command mutate device fr widget show', 'wait read hub fr widget wait', 'query read hub fr widget get', 'query read hub fr widget ls', 'command mutate hub fr widget end', 'command mutate hub fr widget rm',
     ]);
@@ -142,7 +143,7 @@ describe('the widget ops', () => {
       expect(() => z.toJSONSchema(o.output!, { io: 'output' })).not.toThrow();
     }
     expect(CLOCK_FACES).toEqual(['instrument', 'reading', 'earth-phase']);
-    expect([REGISTRY_INPUTS_HASH, REGISTRY_HASH]).toEqual(['0b4dd28bcb72', 'a48e8d24e41c']);
+    expect([registryInputsHashOf(ops), registryHashOf(ops)]).toEqual(['0b4dd28bcb72', 'a48e8d24e41c']);
   });
 
   it('a widget\'s event says how it stands and nothing of what was answered', () => {

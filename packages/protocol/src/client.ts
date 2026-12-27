@@ -6,6 +6,7 @@
 
 export * from './constants.ts';
 export * from './cursor.ts';
+export * from './device-apps.ts';
 export * from './epaper.ts';
 export * from './feed-words.ts';
 export * from './glob.ts';

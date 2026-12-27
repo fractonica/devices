@@ -12,6 +12,7 @@ export * from './registry-hash.ts';
 export * from './result.ts';
 export * from './sim.ts';
 export * from './types.ts';
+export * from './device-apps.ts';
 export * from './widget.ts';
 export * from './widget-spec.ts';
 export * from './wire/index.ts';

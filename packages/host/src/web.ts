@@ -9,7 +9,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { basename, join, relative } from 'node:path';
 
 import type { Check } from './doctor.ts';
 import { run } from './proc.ts';
@@ -34,6 +34,15 @@ export function dashboardDir(sourceDir: string): string {
 /** packages/device-page of a checkout. */
 export function devicePageDir(sourceDir: string): string {
   return join(sourceDir, 'packages', 'device-page');
+}
+
+/**
+ * Where the build of one of those two is served from: its dist, or a build of the same name in FR_WEB_DIST. That is for
+ * trying a build with a private hub (tools/apps-check.ts --built): a hub that runs from this checkout serves dist as it is.
+ */
+export function servedDist(pkgDir: string): string {
+  const other = process.env.FR_WEB_DIST;
+  return other ? join(other, basename(pkgDir)) : join(pkgDir, 'dist');
 }
 
 /** web/<name> of a checkout: an app's directory, its build in dist. */

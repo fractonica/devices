@@ -12,6 +12,7 @@ import { wiringRenderer } from './render-wiring.ts';
 import { renderClockDrift, renderStorageJob, storageClockRenderer } from './render-storage-clock.ts';
 import { renderScaleWatch, scaleRenderer } from './render-scale.ts';
 import { renderSensorRead, renderSensorRecord } from './render-sensor.ts';
+import { deviceAppRenderer } from './render-device-apps.ts';
 import { renderWidget, renderWidgets } from './widget.ts';
 import { renderGateReport, targetReport } from './render-tests.ts';
 
@@ -682,6 +683,10 @@ export function renderResult(op: string, r: Result): { out: string; err: string 
   if (op === 'screen_show') {
     const clock = data.shown === 'clock' ? 'the clock' : `the clock: ${String(data.shown)}`;
     return { out: `${String(data.alias)} shows ${data.what === 'clock' ? clock : `${String(data.what)}: ${String(data.shown)}`}`, err: '' };
+  }
+  const deviceApp = deviceAppRenderer(op); // fr device-app (design device-apps-d1)
+  if (deviceApp && data && typeof data === 'object') {
+    return { out: deviceApp(data as never), err: '' };
   }
   if (op === 'widget_list') {
     return { out: renderWidgets((data as { widgets: Row[] }).widgets), err: '' };

@@ -18,7 +18,7 @@ describe('FLOW-1 ops', () => {
   it('are fifteen, this hub\'s own; a client with the scope devices may fire a trigger and take the captures there are', () => {
     // WATCH-1 adds two after them (protocol-watch.test.ts); it also gave capture_set the medium audio. WEB-1 adds one
     // (protocol-screen.test.ts), and gave flow_set the block show.
-    const ops = OPS.filter((o) => o.name !== 'capture_take' && o.name !== 'job_finish' && o.name !== 'screen_show' && o.name !== 'client_cert' && !o.name.startsWith('sensor_') && !o.name.startsWith('widget_'));
+    const ops = OPS.filter((o) => o.name !== 'capture_take' && o.name !== 'job_finish' && o.name !== 'screen_show' && o.name !== 'client_cert' && !o.name.startsWith('sensor_') && !o.name.startsWith('widget_') && !o.name.startsWith('device_app_') && o.name !== 'folder_list');
     expect(ops).toHaveLength(171);
     expect(FLOW_OPS.map((o) => `${o.kind} ${o.tier} fr ${o.cli.path.join(' ')}`)).toEqual([
       'command mutate fr capture set', 'query read fr capture ls', 'command mutate fr capture rm', 'job mutate fr capture run',

@@ -138,6 +138,7 @@ export {
 } from './ops/screen.ts';
 export { HTTPS_OPS, type HttpsOpName } from './ops/https.ts';
 export { WIDGET_FOR_MAX_S, WIDGET_OPS, WIDGET_WAIT_MAX_S, WidgetSchema, type WidgetOpName, type WidgetView } from './ops/widget.ts';
+export { DEVICE_APP_OPS, type DeviceAppInfo, type DeviceAppOpName, type DeviceAppRun, DeviceAppRunSchema, DeviceAppSchema } from './ops/device-app.ts';
 export * from './ops/records.ts';
 export * from './ops/storage.ts';
 export * from './ops/clock.ts';
@@ -161,6 +162,7 @@ import { WATCH_OPS } from './ops/watch.ts';
 import { SCREEN_OPS } from './ops/screen.ts';
 import { HTTPS_OPS } from './ops/https.ts';
 import { WIDGET_OPS } from './ops/widget.ts';
+import { DEVICE_APP_OPS } from './ops/device-app.ts';
 import { RECORD_OPS } from './ops/records.ts';
 import { VIEW_OPS } from './ops/views.ts';
 import { DEVICE_PINS_OPS, WIRING_OPS } from './ops/wiring.ts';
@@ -630,6 +632,8 @@ export const OPS = [
   ...SENSOR_OPS,
   // SCREEN-1 (design screen-s1 D5): widget_*: something to see and to answer on a screen that is a page.
   ...WIDGET_OPS,
+  // DEVICE-APPS-1 (design device-apps-d1): device_app_*, folder_list: apps that run on a device whose screen is a page.
+  ...DEVICE_APP_OPS,
 ] as const;
 
 export type OpName = (typeof OPS)[number]['name'];

@@ -180,6 +180,57 @@ canvas.full:not([data-had]) {
   color: var(--c-etch3);
 }
 
+/* ---- the page's apps ---- */
+
+.slide {
+  pointer-events: none;
+}
+.slide > img {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.app-nothing,
+.reader {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.reader {
+  pointer-events: none;
+  line-height: 1.3;
+}
+.reader-all {
+  width: 84%;
+  max-width: 1400px;
+}
+.reader-text {
+  margin: 0;
+  white-space: pre-line;
+}
+.reader-by {
+  margin: 1.2em 0 0;
+  font-size: max(0.45em, 11px);
+  opacity: 0.65;
+}
+.reader[data-font='caps'] {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.face-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.face-globe {
+  position: absolute;
+  display: block;
+  height: auto;
+}
+.piece-app .clock-place {
+  bottom: 0; /* no name and no START stand under it here */
+}
+
 /* ---- the clock ---- */
 
 /* clock.ts sets the font's size from the room there is; everything in it is in em. */

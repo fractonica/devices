@@ -29,10 +29,12 @@ import { runOp } from '../peers/passing.ts';
 import { instanceNamed } from '../router/caps.ts';
 import { instancesOf, splitCommand } from '../router/ops.ts';
 import { restStats } from '../router/scale.ts';
+import { deviceAppsOf } from '../device-apps/index.ts';
+import { type AppsRequest, appsRoute } from '../device-apps/routes.ts';
 import { screensOf } from '../screens/index.ts';
 import { type AppNodes, checkNodeBlock, createAppNodes, type NodeBlock } from './node.ts';
 import type { Client, RecordStore } from './store.ts';
-import { forbidden, notFound } from './util.ts';
+import { bad, forbidden, notFound } from './util.ts';
 import { createWebNodes, type NodeWho, type Refusal, type WebNodes } from './web-node.ts';
 
 /** The ops that name a job: a client without `admin` reaches the jobs its own calls started. */
@@ -56,6 +58,8 @@ export interface Fleet extends AppNodes {
   stream(ws: WebSocket, raw: Socket): void;
   /** A page that is a device: its hub link, the streams it sends, what it plays and shows (web-node.ts). */
   web: WebNodes;
+  /** What a page asks of the apps that run on it (device-apps/routes.ts). */
+  apps(client: Client, q: Omit<AppsRequest, 'command'>): Promise<void>;
   /** The device a client is, when it may be one; 403 otherwise. */
   nodeOf(client: Client): string;
   /** App sockets, live streams and pages' links of clients open now. */
@@ -207,6 +211,59 @@ export function createFleet(hub: () => HubContext, store: RecordStore, run: HubR
     }
   }
 
+  // ---- an app that runs on a device ----
+
+  let listening = false;
+  async function apps(client: Client, q: Omit<AppsRequest, 'command'>): Promise<void> {
+    const h = hub();
+    const all = deviceAppsOf(h);
+    if (!listening) {
+      listening = true;
+      all.events.on('change', () => store.events.emit('apps')); // what a held request waits on
+    }
+    const device = nodeOf(client);
+    /**
+     * A command of an app for a device, its own or another. The page's right to it is the app's: one whose manifest uses
+     * devices, for as long as it runs there (routes.ts), and never more than a client with the scope `devices` has.
+     */
+    const command = async (input: Record<string, unknown>): Promise<Result> => {
+      const text = (k: string): string => (typeof input[k] === 'string' ? (input[k] as string) : '');
+      let to: { instance: string; command: string };
+      try {
+        to = splitCommand(typeof input.instance === 'string' ? input.instance : undefined, text('command'));
+      } catch (e) {
+        throw e instanceof FrError ? bad(e.message) : e;
+      }
+      const selector = text('device') || `id:${device}`;
+      for (const dev of candidates(h, selector)) {
+        if (lanCommand(capOf(h, dev, to.instance), to.command, CATALOG.capabilities) !== 'devices') {
+          throw forbidden(`command ${to.instance}.${to.command} is not open to an app on a device`);
+        }
+      }
+      const cursor = mintCursor(h);
+      const def = findOp('command_send')!;
+      const parsed = def.input.safeParse({ selector, ...to, ...(input.args === undefined ? {} : { args: input.args }) });
+      if (!parsed.success) {
+        throw bad(z.prettifyError(parsed.error));
+      }
+      try {
+        return await requestClientId.run(client.id, () => runOp(h, def, parsed.data as Record<string, unknown>, { client: 'app', signal: AbortSignal.timeout(30_000), cursor }));
+      } catch (e) {
+        return errorResult(e, cursor);
+      }
+    };
+    await appsRoute(h, { ...q, command }, device);
+  }
+
+  function nodeOf(client: Client): string {
+    store.need(client, 'node');
+    const device = store.nodeOf(client.id);
+    if (device === null) {
+      throw forbidden('this client is no device (PUT /v1/me/node)');
+    }
+    return device;
+  }
+
   // ---- the app socket ----
 
   function socket(ws: WebSocket, raw: Socket): void {
@@ -349,14 +406,8 @@ export function createFleet(hub: () => HubContext, store: RecordStore, run: HubR
     socket,
     stream,
     web,
-    nodeOf(client) {
-      store.need(client, 'node');
-      const device = store.nodeOf(client.id);
-      if (device === null) {
-        throw forbidden('this client is no device (PUT /v1/me/node)');
-      }
-      return device;
-    },
+    apps,
+    nodeOf,
     sockets: () => open.size,
     close() {
       for (const s of [...open.keys()]) {

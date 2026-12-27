@@ -90,6 +90,7 @@ read [plugin/AGENTS.md](plugin/AGENTS.md).
    The page inside an app has a key that opens still less (`POST /v1/me/screen`, spec 13 §13.13): never give it the app's token.
    A widget (`widgets/`, spec 13 §13.14) tells its page that a question can be judged, never what is right before it was
    judged. What was asked and answered is in no event, job or log line, and the `widget_*` ops stay closed to LAN clients.
+   An app on a device (`device-apps/`, spec 13 §13.15) reaches other devices only if its kind says so, and no path of this machine goes to its page.
    What a client may do to the fleet is decided in one place, `records/fleet.ts`, which then calls `runOp` like the
    loopback API: never open a second way from the client port to a handler. A client that is a device
    (`records/node.ts`) never gets a board's row. `record_import` only reads

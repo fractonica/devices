@@ -54,6 +54,7 @@ import { SerialPortManager } from './serial.ts';
 import { listenLoopbackV6 } from './web/guard.ts';
 import { restoreApps } from './app-host/ops.ts';
 import { stopApps } from './app-host/runner.ts';
+import { deviceAppsOf } from './device-apps/index.ts';
 import { createTimeThresholds } from './time/thresholds.ts';
 import { createStaticSite } from './web/static.ts';
 import { createWsServer } from './web/ws.ts';
@@ -389,6 +390,8 @@ async function main(): Promise<void> {
   await restoreApps(hub);
   // What screens were asked to show and nobody answered yet (design screen-s1 D5): sent again as each comes back.
   widgetsOf(hub).start();
+  // Apps on devices that come to the front by themselves (design device-apps-d3).
+  await deviceAppsOf(hub).start().catch((e: unknown) => console.error(JSON.stringify({ event: 'device_apps_failed', message: (e as Error).message })));
   // Triggers and flows (design flow-f1): last, so whatever a flow may use already runs.
   await Promise.resolve(hub.flows!.start()).catch((e: unknown) => console.error(JSON.stringify({ event: 'flows_failed', message: (e as Error).message })));
   // Fractonica time: time.threshold events as quarter boundaries pass (config.json time; stored down to the Helion).
@@ -437,6 +440,7 @@ async function main(): Promise<void> {
     clearInterval(logTimer);
     jobsRetention.stop();
     thresholds.stop();
+    deviceAppsOf(hub).stop();
     // Flows first: a capture that is cancelled because the hub stops must not send a flow down its `failed` side.
     await Promise.resolve(hub.flows?.stop()).catch(() => undefined);
     widgetsOf(hub).stop();

@@ -34,7 +34,7 @@ export function hubColors(): HubColor {
   return { ...theme().color, ...HUB_COLOR };
 }
 
-export { theme, withAlpha } from './tokens.js';
+export { canvasFont, theme, withAlpha } from './tokens.js';
 
 /** The tab's icon, drawn from the tokens as the site's main.js does: the hub's sigil (a ring and its planet) in lumen on the plate. */
 export function setHubIcon(doc: Document = document): void {

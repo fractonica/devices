@@ -22,6 +22,8 @@ export const paths = {
   screens: () => join(frHome(), 'screens'),
   /** What screens asked (design screen-s1 D5): a folder a widget, with its answers and the files among them. */
   widgets: () => join(frHome(), 'widgets'),
+  /** The apps on devices (design device-apps-d1): which runs where, how each is set, and the photos made smaller for Slide Show. */
+  deviceApps: () => join(frHome(), 'device-apps'),
   pytoolsVenv: () => join(frHome(), 'pytools'),
   idfEnvCache: (commit: string) => join(frHome(), `idf-env-${commit.slice(0, 12)}.json`),
   shim: () => join(homedir(), '.local', 'bin', 'fr'),

@@ -10,6 +10,7 @@
     "./gen": { "@fractonica/source": "./src/gen/index.ts", "default": "./dist/gen/index.js" },
     "./browser": { "@fractonica/source": "./src/browser.ts", "default": "./dist/browser.js" },
     "./client": { "@fractonica/source": "./src/client.ts", "default": "./dist/client.js" },
+    "./device-apps": { "@fractonica/source": "./src/device-apps.ts", "default": "./dist/device-apps.js" },
     "./widget": { "@fractonica/source": "./src/widget.ts", "default": "./dist/widget.js" }
   },
   "dependencies": {

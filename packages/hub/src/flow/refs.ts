@@ -211,7 +211,7 @@ export const readingOf = (ref: ValueRef, raw: number): Record<string, unknown> =
 export const wordsOf = (ref: ValueRef): string | null => (ref.channel ? channelWords(ref.instance, ref.member) : measureOf(ref.cap.name, ref.member));
 
 /** What the hub holds of a board's properties: its own mirror while the board is here, else what its hub relays. */
-function propertiesOf(hub: HubContext, deviceId: string): Record<string, unknown> | undefined {
+export function propertiesOf(hub: HubContext, deviceId: string): Record<string, unknown> | undefined {
   const here = hub.router.presence(deviceId) === 'online' || hub.router.presence(deviceId) === 'suspect' ? routerInfo(hub.router, deviceId)?.properties : undefined;
   return here ?? hub.peers?.events.properties(deviceId) ?? undefined;
 }

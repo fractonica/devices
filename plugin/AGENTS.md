@@ -85,6 +85,7 @@ A phone, a tablet or a browser that is a device has an `fr.display` with the tra
 | Ask with a form, a quiz, a chart: a description put together from parts | `widget_show {device, widget, for_s?, feed?, wait_s?}` | `fr widget show <dev> dinner.json --json` |
 | Wait for the answers, again while `state` is `waiting` or `shown` | `widget_wait {widget_id, wait_s?, said?}` | `fr widget wait <id> --wait 100 --json` |
 | Look; list; take off; delete with its files | `widget_get`, `widget_list`, `widget_end`, `widget_remove` | `fr widget get\|ls\|end\|rm` |
+| Launch, close (it may go on in the background), end an app on a screen: `slide-show`, `reader`, `clock`, `mixer` | `device_app_launch`, `device_app_close`, `device_app_shutdown` `{device, app}`; `device_app_list` (apps, their settings, what they found); `device_app_set` `{app, name, value}`, `device_app_make` `{kind, title}` | `fr device-app launch\|close\|shutdown <dev> slide-show`, `fr device-app ls\|set\|make` |
 | One question from a script | (the same) | `fr ask <dev> 'Which one?' --options 'a,b'` |
 
 - `fr widget parts` prints every part with an example. A wrong description is `INVALID_ARGS` with every wrong place.

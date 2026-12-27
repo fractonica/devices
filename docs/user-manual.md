@@ -34,6 +34,7 @@ Contents:
 26. [Records and the client port](#26-records-and-the-client-port)
 27. [Captures and flows](#27-captures-and-flows)
 28. [Sensors](#28-sensors)
+29. [A keyboard](#29-a-keyboard)
 
 `fr` runs from any directory once `fr doctor --fix` has written its shim (section 1); commands that build use the checkout around the current directory, or else the one the shim points at. Add `--json` to any of them for machine-readable output, and `--help` to see all options.
 
@@ -2172,6 +2173,71 @@ under it.
 - For a screen that belongs to another hub, the pictures you name have to be on that hub's machine, and the photos of the
   answers are there too.
 
+### Run an app on a screen: Slide Show, Reader, Clock, Mixer
+
+An **app** runs on the screen itself: a browser as above, or a phone with an app of Fractonica. There are three things to do with one:
+
+```sh
+fr device-app launch kitchen slide-show             # to the front
+fr device-app close kitchen slide-show              # off the screen; it goes on in the background
+fr device-app shutdown kitchen slide-show           # over
+fr device-app ls                                    # what runs where, and how many photos are on the device
+```
+
+In the dashboard it is on the device's own page: **DEVICES**, the device, **APPS**. Above is what runs there, with **CLOSE** and **SHUT DOWN**; below, press an
+app's icon to start it. **APPS** in the rail has the apps themselves: press one to set it up and to see which devices it runs on; **New app** makes another. An app stays over a restart of the hub and of the page. Its photos and texts stay on the device.
+
+Each app shows what belongs to the running phase of the Nuclide: a photo, a text, a clock face. The **Mixer** decides which of them is on
+the screen and for how long.
+
+**Slide Show** shows a photo for each phase of the Nuclide: four a Helion (start, peak, node, valley), 308 in all. The photo
+stays for its whole phase; for clock faces in between, launch the Mixer instead.
+
+1. Put the photos into one folder of the hub's computer and number them in their names: `holiday_1.jpg` to `holiday_308.jpg`. `1_holiday.jpg`,
+   `_1.jpg` and `1.jpg` work too. Photos 1 to 4 are the first Helion's start, peak, node and valley, 5 to 8 the second's, and so on.
+2. **APPS**, **Slide Show**, **CHOOSE**, go to the folder, **USE THIS FOLDER**. Or `fr device-app set slide-show folder ~/Pictures/slides`.
+3. **DEVICES**, the device, **APPS**, press **Slide Show**. It fetches all the photos and keeps them, so afterwards it needs no hub.
+
+**Fewer photos, or more**: on the app's page, *A new one at* chooses the moments at which the photo changes, and says how many photos that needs.
+Each Helion's peak: 77. Peaks and valleys: 154. All four phases: 308. Each Nuclide's peak: 13. The photo stays until the next moment. Reader has the same.
+
+- Where a number is missing, that moment has no photo; in a Mixer the other apps have the time. The app's page says which are missing.
+- A changed folder is noticed at the next Helion. The folder itself is never changed.
+- HEIC and very large photos are sent as smaller JPEGs.
+- On a Mac the hub may need leave to read Desktop, Documents or Downloads: System Settings, Privacy & Security, Files and Folders.
+
+**Reader** shows texts. **APPS**, **Reader**, **CHOOSE**: a JSON or CSV file, a text file, or a folder with such files. It looks for the separate texts itself
+and shows the first ones, so you see at once whether it read the file as you meant. If not, see **Settings** below: *Fields* names the fields to
+show (`quote,author`), *Divide text files* says whether a text is a file, a paragraph or a line. Font, size, weight, colour and background are there too.
+
+**Clock** shows the faces of the standby mode; choose which, and how long each is there.
+
+**Mixer** shows other apps in turn. Each line is one app: for how long, whether it takes turns with the others or comes once as a phase begins,
+in which phases (ascent, peak, descent, valley), and in every how manieth Helion. Beside each line stands its air time, its part of a whole Nuclide.
+From the start it is a photo for a Flavon and a clock face for a fifth of one. The same from the terminal:
+
+```sh
+fr device-app make reader "Night poems"             # another Reader; answers its name, night-poems
+fr device-app set night-poems source ~/poems.csv
+fr device-app set night-poems color "#ffcc66"
+fr device-app set mixer program "slide-show 1λ; clock 1μ; night-poems 2ι once peak every 3"
+fr device-app launch kitchen mixer
+```
+
+A change is on the screens at once. Without a value a setting is as it was from the start.
+
+**Wake schedule**: on any app's page, **ADD A TIME**. While the app is in the background of a device, it comes to the front there at those moments, for the time you
+give or until it is closed; then what was there before is back. Launch the app once and close it, so that it is in the background: an app that does not run on a device does
+not wake on it. The hub does the waking, so it must be running. The device's **APPS** says when the next time is.
+
+```sh
+fr device-app set slide-show period "helion peak valley"              # 154 photos
+fr device-app set night-poems wake "nuclide peak for 1ι"              # at each Nuclide's peak, for a Preon
+fr device-app set night-poems wake "helion ascent for 5λ; helion valley at 35"
+```
+
+Numbers count from 1: the 35th Helion is the one a clock shows as 34η.
+
 ### Bring the journal hub's data over
 
 The journal hub of the earlier Fractonica app keeps its data in one folder (`hub.sqlite`, `blobs/`). To move it:
@@ -2338,3 +2404,27 @@ fr sensor record iphone motion --seconds 60 --wait 70    # every sample to a CSV
 | `light` is only roughly right | A phone tells no app its light sensor's values. It is worked out from the front camera's exposure. |
 | The screen goes dark at `near` | iOS does that while something is close to the screen. |
 | A jump in the CSV's time | The phone's Wi-Fi was too slow for a moment. The lost samples are counted, not made up. |
+
+## 29. A keyboard
+
+One instrument, up to 64 keys: `fr.keys`. The desk terminal (profile `c6m-terminal`) has 33. Its wiring, step by step, is
+the guide `terminal-c6` (`fr wiring show terminal-c6`, or the WIRING page); its case is in `hardware/enclosures/terminal/`.
+
+```sh
+fr events terminal --types 'keys.*'                # every key, as it goes down and up
+fr diag terminal selftest                          # over USB: do both expanders answer, is a column shorted
+fr send terminal keys.inject '{"key":12}'          # a key without a finger (a debug build)
+```
+
+- **A key is a number.** On the terminal 0 to 24 are the wide keys in reading order, the glyph's value plus 12. 25 to 32
+  are the top row from the left.
+- **`keys.down`** comes at once, **`keys.up`** says how long the key was held. Any number of keys may be down together.
+- **To react to one key**, bind it like any other event, or wait for it: `fr wait event` and flows see `keys.down` with its `key`.
+
+| You see | Do this |
+|---|---|
+| selftest: `answering: none` | No 3V3 at the modules, or SDA and SCL swapped. |
+| selftest names one address, or 0x38 and up | Both A0 are the same, or the chips are PCF8574A(T): their addresses go under `keys` in the profile. |
+| selftest: a column is low with no row driven | That column touches ground. |
+| One key is dead | Its diode is backwards, or a joint is cold. |
+| Three held keys make a fourth appear | A diode is missing or shorted. |

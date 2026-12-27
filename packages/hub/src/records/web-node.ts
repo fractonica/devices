@@ -12,6 +12,7 @@
 //   GET /v1/node/shown/<show_id>      what its screen was told to show (screens/index.ts)
 //   GET /v1/node/shown/<show_id>/<ticket>   that file, without a token: <video> and an iframe carry none
 //   …   /v1/node/widget/<n>[/…]       a widget on its screen: what it asks, and the answers (widgets/routes.ts)
+//   …   /v1/node/apps[/…]             the apps that run on it (device-apps/routes.ts)
 //
 // Who the client is and that it may be a device is fleet.ts's to decide; it hands over the device's id.
 
@@ -28,6 +29,7 @@ import { WebEndpoint } from '../links/web.ts';
 import { parseRange } from '../ota/http.ts';
 import { isOnline } from '../flow/refs.ts';
 import { screensOf, type Shown, type View, viewValues } from '../screens/index.ts';
+import { deviceAppsOf } from '../device-apps/index.ts';
 import { widgetRoute, type WidgetRequest } from '../widgets/routes.ts';
 import { ApiError, bad, notFound, unavailable } from './util.ts';
 
@@ -297,6 +299,10 @@ export function createWebNodes(d: WebNodeDeps): WebNodes {
     link,
     stream,
     shown(device, showId) {
+      const app = deviceAppsOf(d.hub()).shown(device, showId);
+      if (app) {
+        return app;
+      }
       const s = find(device, showId);
       const view = (v: View) => ({ device: v.device, alias: v.alias, instance: v.instance, cap: v.cap, by: v.by });
       return {

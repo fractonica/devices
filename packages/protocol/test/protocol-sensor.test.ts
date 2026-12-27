@@ -57,7 +57,7 @@ describe('fr.sensor and its quantities', () => {
 
 describe('the sensor ops', () => {
   it('came at the end, about one device, and closed to clients of the LAN, as every command of a sensor is', () => {
-    const ops = OPS.filter((o) => !o.name.startsWith('widget_')); // they came after them (protocol-widget.test.ts)
+    const ops = OPS.filter((o) => !/^widget_|^device_app_|^folder_list$/.test(o.name)); // they came after them (protocol-widget.test.ts, protocol-device-app.test.ts)
     expect(ops).toHaveLength(177);
     expect(ops.slice(-2)).toEqual([...SENSOR_OPS]);
     expect(SENSOR_OPS.map((o) => `${o.kind} ${o.tier} ${o.target} fr ${o.cli.path.join(' ')}`)).toEqual(['query read device fr sensor read', 'job mutate device fr sensor record']);

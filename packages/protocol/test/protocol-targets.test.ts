@@ -29,18 +29,19 @@ describe('where an op runs (target)', () => {
     expect(names((o) => o.target === 'device')).toEqual(
       words(`audio_level audio_monitor audio_play audio_record battery_calibrate battery_load battery_reset_calibration battery_status binding_clear binding_set
         camera_sd_delete camera_sd_fetch camera_sd_list camera_set camera_snap camera_status camera_stream capability_list rtc_aging rtc_drift rtc_read rtc_set
-        rtc_sync csi_status csi_stream device_adopt device_get device_hubs_get device_pins device_hubs_set device_update display_html display_image display_refresh display_text
+        rtc_sync csi_status csi_stream device_adopt device_app_close device_app_launch device_app_shutdown device_get device_hubs_get device_pins device_hubs_set device_update display_html display_image display_refresh display_text
         haptic_play haptic_pulse haptic_stop haptic_tap latency_probe
         scale_calibrate scale_read scale_reset_calibration scale_status scale_tare scale_watch screen_show sensor_read sensor_record storage_bench storage_get storage_info storage_ls storage_mkdir
         storage_put storage_rm widget_show`),
     );
     // Everything else acts on the hub that is asked.
-    expect(names((o) => o.target === 'hub')).toHaveLength(ops.length - 2 - 11 - 13 - 57);
+    expect(names((o) => o.target === 'hub')).toHaveLength(ops.length - 2 - 11 - 13 - 60);
     for (const name of ['hub_status', 'build_start', 'artifact_list', 'network_join', 'hub_peers', 'job_get', 'job_wait', 'job_logs', 'job_cancel', 'ota_status', 'binding_list', 'time_now', 'cell_test', 'app_deploy', 'app_dev_env', 'app_logs_wait',
       'record_status', 'record_list', 'record_get', 'record_put', 'record_delete', 'record_changes', 'record_kinds', 'record_search', 'record_retry', 'record_import',
       'client_list', 'client_update', 'client_revoke', 'client_cert', 'pairing_make', 'feed_list', 'feed_sources', 'view_open',
       'capture_set', 'capture_run', 'trigger_set', 'trigger_fire', 'flow_set', 'flow_run', 'flow_blocks',
-      'widget_wait', 'widget_get', 'widget_list', 'widget_end', 'widget_remove']) {
+      'widget_wait', 'widget_get', 'widget_list', 'widget_end', 'widget_remove',
+      'device_app_list', 'device_app_make', 'device_app_remove', 'device_app_set', 'folder_list']) {
       expect(ops.find((o) => o.name === name)!.target, name).toBe('hub');
     }
   });
@@ -97,7 +98,7 @@ describe('where an op runs (target)', () => {
   it('what may be tried again after a lost link: the read ops and the ops marked idempotent', () => {
     expect(ops.filter((o) => o.tier === 'read').every(opRepeatable)).toBe(true);
     expect(names((o) => o.tier === 'mutate' && opRepeatable(o))).toEqual(
-      words('camera_sd_delete capture_remove capture_set client_update rtc_set device_hubs_set device_share device_update haptic_stop hub_name_set job_finish network_admit network_set port_claim port_ignore record_retry view_open wiring_reset flow_remove flow_set trigger_remove trigger_set widget_end widget_remove'),
+      words('camera_sd_delete capture_remove capture_set client_update rtc_set device_app_close device_app_launch device_app_remove device_app_set device_app_shutdown device_hubs_set device_share device_update haptic_stop hub_name_set job_finish network_admit network_set port_claim port_ignore record_retry view_open wiring_reset flow_remove flow_set trigger_remove trigger_set widget_end widget_remove'),
     );
   });
 

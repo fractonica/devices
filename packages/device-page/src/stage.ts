@@ -9,6 +9,7 @@ import type { Core } from '@fractonica/time/browser';
 
 import { type Clock, createClock, type FaceName, FACES, isFace } from './clock.ts';
 import { caps, el, rgb } from './dom.ts';
+import type { Apps } from './apps/runtime.ts';
 import type { Drawing } from './drawing.ts';
 import type { SoundOut, Voice } from './sound.ts';
 
@@ -47,6 +48,8 @@ export interface Stage {
 export function createStage(o: {
   core: Promise<Core>;
   drawing: Drawing;
+  /** The page's own apps (spec 13 §13.15). */
+  apps: Pick<Apps, 'piece' | 'earth'>;
   sound: SoundOut;
   /** 0..1, as the speaker is set. */
   loud(): number;
@@ -83,7 +86,9 @@ export function createStage(o: {
     if (next.el !== old.el) {
       root.replaceChildren(next.el);
     }
-    old.off?.();
+    if (old.el !== next.el) {
+      old.off?.();
+    }
     clock?.run(is === 'clock');
     next.resize?.();
     o.onWhat(is);
@@ -369,6 +374,9 @@ export function createStage(o: {
         case 'view':
           put(s.by === 'values' ? numbers(s) : s.cap === 'fr.camera' ? picture(s) : heard(s), 'view');
           return;
+        case 'app':
+          put(await o.apps.piece(s.app, s.id), 'app');
+          return;
         case 'drawing':
           if (what !== 'drawing') {
             o.drawing.wipe();
@@ -382,6 +390,7 @@ export function createStage(o: {
     earth(on) {
       earth = on;
       clock?.earth(on);
+      o.apps.earth(on);
     },
   };
 }

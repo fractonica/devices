@@ -17,6 +17,7 @@ import { CSI_HANDLERS } from './csi/ops.ts';
 import { DISPLAY_HANDLERS } from './display/ops.ts';
 import { SCREEN_HANDLERS } from './screens/ops.ts';
 import { WIDGET_HANDLERS } from './widgets/ops.ts';
+import { DEVICE_APP_HANDLERS } from './device-apps/ops.ts';
 import { HUB_HANDLERS } from './doctor/ops.ts';
 import { mintCursor, mintTimeUs, sinceSeqOf } from './events/index.ts';
 import { fenceDiag, fenceDiagDevice, portDevice } from './fixture/fence.ts';
@@ -641,6 +642,7 @@ export const HANDLERS: Record<OpName, Handler> = {
   ...FLOW_HANDLERS, // capture_*, trigger_*, flow_*: what is taken from the boards, and when (design flow-f1)
   ...HTTPS_HANDLERS, // client_cert: the certificate of the client port's https (design web-device-w1 §2)
   ...WIDGET_HANDLERS, // widget_*: something to see and to answer on a screen (design screen-s1 D5)
+  ...DEVICE_APP_HANDLERS, // device_app_*, folder_list: apps that run on a device whose screen is a page (design device-apps-d1)
   ...SENSOR_HANDLERS, // sensor_*: what a device measures, now and over time (design phone-p1 D2)
   ...RECORD_HANDLERS, // record_*, client_*, pairing_make: the record store and the hub's clients (design unify-u1)
 };

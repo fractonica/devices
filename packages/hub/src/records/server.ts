@@ -6,7 +6,7 @@
 // polls and Server-Sent Events, and shares nothing with the loopback API (7420), which stays unauthenticated and local.
 // Every route but `GET /v1` and `POST /v1/pair` needs a token; a client reads and writes only its own record kinds.
 // The fleet (design unify-u1-stage3, spec 13 §13.9-13.10): `POST /v1/op/<name>`, the app socket `GET /v1/app`, a live
-// stream `GET /v1/stream` (design watch-w1), `/v1/me/node` and a page as a device (`/v1/node…`, design web-device-w1) are
+// stream `GET /v1/stream` (design watch-w1), `/v1/me/node` and a page as a device (`/v1/node…`, design web-device-w1), its apps among it (`/v1/node/apps`, design device-apps-d1), are
 // fleet.ts's; this file routes to it. The one thing here that is no API is the page itself, `/device` (page.ts): it
 // has to come from the port it then talks to.
 //
@@ -241,7 +241,7 @@ export async function startClientPort(store: RecordStore, blobs: BlobFiles, opts
     if (!client) {
       // The page inside an app has a key instead of the app's token (spec 13 §13.13): what a screen shows and asks.
       client = store.authenticateScreen(token);
-      if (client && !(seg[0] === 'node' && (seg[1] === 'widget' || (seg[1] === 'shown' && method === 'GET')))) {
+      if (client && !(seg[0] === 'node' && (seg[1] === 'widget' || seg[1] === 'apps' || (seg[1] === 'shown' && method === 'GET')))) {
         throw forbidden('a screen\'s key opens only what that screen shows');
       }
     }
@@ -301,6 +301,19 @@ export async function startClientPort(store: RecordStore, blobs: BlobFiles, opts
         }
         if (fleet && seg[1] === 'widget' && seg.length >= 3) {
           return fleet.web.widget({ req, res, method, seg: seg.slice(2), query: p, json: () => readJSON(req, ANSWERS), send: (status, body) => send(res, status, body) }, fleet.nodeOf(client));
+        }
+        // The apps that run on it (spec 13 §13.15).
+        if (fleet && seg[1] === 'apps') {
+          return fleet.apps(client, {
+            req,
+            res,
+            method,
+            seg: seg.slice(2),
+            query: p,
+            json: () => readJSON(req, SMALL),
+            send: (status, body) => void (res.destroyed || send(res, status, body)),
+            wait: (ready, seconds) => waitUntil(() => current() !== null && ready(), seconds, store.events, ['apps', ...RIGHTS], req),
+          });
         }
         if (fleet && seg[1] === 'audio' && seg.length === 3 && method === 'GET') {
           for (const [k, v] of Object.entries(CORS)) {
