@@ -15,6 +15,8 @@
 # and fr.rtc over hal::Rtc; both IDF-free. src/services/stepper_service.cpp (design stepper-s1 D10-D12) is fr.stepper
 # over hal::Stepper and hal::Settings, IDF-free; its motion core is header-only (fr/motion), the step ISR the driver's.
 # src/services/buzzer_service.cpp (design buzzer-b1 D5, D6) is fr.buzzer over hal::ToneOutput, IDF-free.
+# src/services/keys_service.cpp (design terminal-t1 D10) is fr.keys over hal::KeysSource, IDF-free; the matrix scan its
+# driver runs is header-only (fr/keys/matrix.hpp).
 idf_component_register(SRCS "src/adc1.cpp"
                             "src/app_desc.cpp"
                             "src/audio/dsp.cpp"
@@ -49,6 +51,7 @@ idf_component_register(SRCS "src/adc1.cpp"
                             "src/services/face_service.cpp"
                             "src/services/fixture_service.cpp"
                             "src/services/haptic_service.cpp"
+                            "src/services/keys_service.cpp"
                             "src/services/led_service.cpp"
                             "src/services/pixel_effects.cpp"
                             "src/services/pixels_service.cpp"

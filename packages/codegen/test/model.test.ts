@@ -106,6 +106,7 @@ describe('loading the committed schema', () => {
       [0x0014, 'fr.face', 'Face', 'standard'],
       [0x0015, 'fr.pixels', 'Pixels', 'standard'],
       [0x0016, 'fr.sensor', 'Sensor', 'standard'],
+      [0x0017, 'fr.keys', 'Keys', 'standard'],
       [0x00f0, 'fr.node', 'Node', 'system'],
       [0x00f1, 'fr.ota', 'Ota', 'system'],
       [0x00f2, 'fr.diag', 'Diag', 'system'],
@@ -510,9 +511,9 @@ describe('test_only capabilities (design m2-c1-hil D3)', () => {
 describe('ordered capabilities (design m2-c3-inputs D8)', () => {
   const BUTTON = 'schema/capabilities/button.cap.yaml';
 
-  it('fr.button is ordered, every other capability not; the catalog says so and its hash follows', () => {
+  it('fr.button and fr.keys are ordered, every other capability not; the catalog says so and its hash follows', () => {
     const m = model();
-    expect(m.capabilities.filter((c) => c.ordered).map((c) => c.name)).toEqual(['fr.button']);
+    expect(m.capabilities.filter((c) => c.ordered).map((c) => c.name)).toEqual(['fr.button', 'fr.keys']);
     expect((buildCatalog(m).capabilities as any[]).find((c) => c.name === 'fr.button').ordered).toBe(true);
     expect((buildCatalog(m).capabilities as any[]).find((c) => c.name === 'fr.led')).not.toHaveProperty('ordered');
     const unordered = buildModel(edited(BUTTON, (y) => delete y.ordered));

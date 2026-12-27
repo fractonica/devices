@@ -90,7 +90,7 @@ describe('emitTs', () => {
     expect(CAPS.find((c) => c.name === 'fr.button')?.ordered).toBe(true);
     expect(CAPS.find((c) => c.name === 'fr.led')).not.toHaveProperty('ordered');
     expect(CATALOG.capabilities.find((c) => c.name === 'fr.button')?.ordered).toBe(true);
-    expect(CATALOG.capabilities.filter((c) => c.ordered).map((c) => c.name)).toEqual(['fr.button']);
+    expect(CATALOG.capabilities.filter((c) => c.ordered).map((c) => c.name)).toEqual(['fr.button', 'fr.keys']);
   });
 
   it('the generated tables mirror the model', () => {

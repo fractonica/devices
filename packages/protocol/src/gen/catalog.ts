@@ -7178,6 +7178,122 @@ export const CATALOG: Catalog = {
       ]
     },
     {
+      "id": 23,
+      "name": "fr.keys",
+      "version": "1.0",
+      "section": "standard",
+      "ordered": true,
+      "summary": "A keyboard, many keys on one instance, each with a number.",
+      "doc": "Design terminal-t1 D10. One instance for a whole keyboard (a matrix of up to 64 switches), where fr.button is one\nbutton with gestures. `down` and `up` name the key by its number, which the board's profile gives each switch\n(config `map`); what a number means is the application's.\n\n`down` fires on the leading edge, debounced per key, so any number of keys may be held and each reports on its own.\nThere is no auto-repeat: an application that wants one times it from `down` to `up`. `held` counts the keys down now:\n0 means every key is up, whatever events were missed.\n",
+      "maps_to": {
+        "ha": "event, device_class: button"
+      },
+      "types": {
+        "KeyAction": {
+          "tap": 0,
+          "press": 1,
+          "release": 2
+        }
+      },
+      "traits": [
+        {
+          "name": "keys",
+          "id": 1,
+          "type": "u8"
+        }
+      ],
+      "config": [
+        {
+          "name": "debounce_ms",
+          "type": "u16",
+          "default": 15,
+          "range": [
+            0,
+            100
+          ],
+          "unit": "ms",
+          "doc": "after a key's edge its further edges are ignored this long; the first is reported at once"
+        },
+        {
+          "name": "map",
+          "type": "array<u8>",
+          "max": 64,
+          "doc": "the key number of each switch, row by row (row x columns + column); 255: no switch there. Absent: the position itself"
+        }
+      ],
+      "properties": [
+        {
+          "name": "held",
+          "id": 1,
+          "type": "u8",
+          "doc": "keys down now"
+        }
+      ],
+      "commands": [
+        {
+          "name": "inject",
+          "id": 1,
+          "delivery": "reliable",
+          "idempotent": false,
+          "visibility": "test",
+          "doc": "Types a key as if a finger did: the same events and `held`. INVALID_ARGS for a number no switch has, BUSY for a press of a key that is down or a release of one that is not.",
+          "fields": [
+            {
+              "name": "key",
+              "id": 1,
+              "type": "u8"
+            },
+            {
+              "name": "action",
+              "id": 2,
+              "type": "KeyAction",
+              "default": "tap"
+            }
+          ],
+          "examples": [
+            {
+              "key": 12
+            },
+            {
+              "key": 12,
+              "action": "press"
+            }
+          ]
+        }
+      ],
+      "events": [
+        {
+          "name": "down",
+          "id": 1,
+          "priority": "realtime",
+          "fields": [
+            {
+              "name": "key",
+              "id": 1,
+              "type": "u8"
+            }
+          ]
+        },
+        {
+          "name": "up",
+          "id": 2,
+          "priority": "realtime",
+          "fields": [
+            {
+              "name": "key",
+              "id": 1,
+              "type": "u8"
+            },
+            {
+              "name": "held_ms",
+              "id": 2,
+              "type": "duration_ms"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": 240,
       "name": "fr.node",
       "version": "1.1",
@@ -7634,4 +7750,4 @@ export const CATALOG: Catalog = {
   ]
 };
 
-export const CATALOG_HASH = 0xf8e2c948;
+export const CATALOG_HASH = 0x57a31b5d;

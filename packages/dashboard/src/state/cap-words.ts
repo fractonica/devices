@@ -281,6 +281,7 @@ const COMMANDS: Readonly<Record<string, CommandWords>> = {
   'fr.camera.sd_fetch': { verb: 'bring a recording', does: 'Brings a recording from the card to the hub.' },
   'fr.camera.sd_delete': { verb: 'delete a recording', does: 'Removes one recording from the card. It cannot be undone.' },
   'fr.button.inject': { verb: 'simulate', does: 'Plays a gesture on {inst} as if a finger made it (a test build only).' },
+  'fr.keys.inject': { verb: 'simulate', does: 'Types a key on {inst} as if a finger did (a test build only).' },
   'fr.analog_in.read': { verb: 'read', does: 'Asks {inst} for a fresh reading.' },
   'fr.analog_in.inject': { verb: 'simulate a value', does: 'Holds {inst} at the value chosen, as if the input read it (a test build only).' },
   'fr.sensor.read': { verb: 'read', does: 'Asks {inst} what it measures now.' },

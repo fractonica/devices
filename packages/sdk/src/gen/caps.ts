@@ -6,7 +6,7 @@
 import type { CallOptions, CapMeta, CmdResult, Sent } from '../types.ts';
 
 /** FNV-1a 32 of the canonical catalog JSON (the hub's CATALOG_HASH): what an app's hello says it was built against. */
-export const CATALOG_HASH = 0xf8e2c948;
+export const CATALOG_HASH = 0x57a31b5d;
 
 // ---- fr.button ----
 
@@ -1979,6 +1979,42 @@ export interface SensorProps {
   access: SensorAccess | number;
 }
 
+// ---- fr.keys ----
+
+export type KeysKeyAction = 'tap' | 'press' | 'release';
+
+/** fr.keys commands, as methods of an instance. */
+export interface KeysClient {}
+
+/** fr.keys.down event fields (realtime). */
+export interface KeysDownFields {
+  key: number;
+}
+
+/** fr.keys.up event fields (realtime). */
+export interface KeysUpFields {
+  key: number;
+  /** (ms) */
+  heldMs: number;
+}
+
+/** fr.keys events by wire name: `pad.on('<inst>.<event>', e => ...)`. */
+export interface KeysEvents {
+  down: KeysDownFields;
+  up: KeysUpFields;
+}
+
+/** fr.keys properties as the mirror holds them (`pad.<inst>.state`); a property a trait gates may be absent. */
+export interface KeysState {
+  /** keys down now */
+  held: number;
+}
+
+/** fr.keys property values by wire name: what a `<inst>.<prop>` event carries as `value`. */
+export interface KeysProps {
+  held: number;
+}
+
 // ---- fr.node ----
 
 /** fr.node.identify arguments (all optional: the device applies the defaults). */
@@ -2215,6 +2251,7 @@ export interface CapClients {
   'fr.face': FaceClient;
   'fr.pixels': PixelsClient;
   'fr.sensor': SensorClient;
+  'fr.keys': KeysClient;
   'fr.node': NodeClient;
   'fr.ota': OtaClient;
   'fr.diag': DiagClient;
@@ -2242,6 +2279,7 @@ export interface CapEvents {
   'fr.face': FaceEvents;
   'fr.pixels': PixelsEvents;
   'fr.sensor': SensorEvents;
+  'fr.keys': KeysEvents;
   'fr.node': NodeEvents;
   'fr.ota': OtaEvents;
   'fr.diag': DiagEvents;
@@ -2269,6 +2307,7 @@ export interface CapState {
   'fr.face': FaceState;
   'fr.pixels': PixelsState;
   'fr.sensor': SensorState;
+  'fr.keys': KeysState;
   'fr.node': NodeState;
   'fr.ota': OtaState;
   'fr.diag': DiagState;
@@ -2296,6 +2335,7 @@ export interface CapProps {
   'fr.face': FaceProps;
   'fr.pixels': PixelsProps;
   'fr.sensor': SensorProps;
+  'fr.keys': KeysProps;
   'fr.node': NodeProps;
   'fr.ota': OtaProps;
   'fr.diag': DiagProps;
@@ -2326,6 +2366,7 @@ export const CAP_META: Readonly<Record<string, CapMeta>> = {
   'fr.face': { commands: { show: { method: 'show', delivery: 'reliable' }, input: { method: 'input', delivery: 'reliable', args: true }, set: { method: 'set', delivery: 'reliable', args: true } }, events: [], props: ['mode', 'screen', 'focus', 'step', 'utc_offset_min', 'shown', 'time_valid', 'time_source', 'power_save', 'chime', 'clicks'] },
   'fr.pixels': { commands: { configure: { method: 'configure', delivery: 'reliable', args: true }, set: { method: 'set', delivery: 'fast', args: true }, fill: { method: 'fill', delivery: 'reliable', args: true }, pixels: { method: 'pixels', delivery: 'reliable', args: true }, bitmap: { method: 'bitmap', delivery: 'reliable', args: true }, play: { method: 'play', delivery: 'reliable', args: true }, stop: { method: 'stop', delivery: 'reliable' } }, events: ['effect_done'], props: ['on', 'brightness', 'color', 'effect', 'count', 'order', 'layout', 'width', 'height', 'origin'] },
   'fr.sensor': { commands: { read: { method: 'read', delivery: 'reliable' }, stream_start: { method: 'streamStart', delivery: 'reliable', args: true }, stream_stop: { method: 'streamStop', delivery: 'reliable', args: true } }, events: ['stream_ended'], props: ['values', 'names', 'quantities', 'streaming', 'access'] },
+  'fr.keys': { commands: { inject: { method: 'inject', delivery: 'reliable', args: true, test: true } }, events: ['down', 'up'], props: ['held'] },
   'fr.node': { commands: { identify: { method: 'identify', delivery: 'reliable', args: true }, describe: { method: 'describe', delivery: 'reliable' }, reboot: { method: 'reboot', delivery: 'reliable', args: true }, set_alias: { method: 'setAlias', delivery: 'reliable', args: true }, set_groups: { method: 'setGroups', delivery: 'reliable', args: true }, net_set: { method: 'netSet', delivery: 'reliable', args: true }, get_state: { method: 'getState', delivery: 'reliable' }, bind_set: { method: 'bindSet', delivery: 'reliable', args: true }, bind_clear: { method: 'bindClear', delivery: 'reliable', args: true }, bind_list: { method: 'bindList', delivery: 'reliable' }, hubs_set: { method: 'hubsSet', delivery: 'reliable', args: true }, hubs_get: { method: 'hubsGet', delivery: 'reliable' } }, events: ['boot', 'binding_fired'], props: [] },
   'fr.ota': { commands: {}, events: [], props: [] },
   'fr.diag': { commands: { exec: { method: 'exec', delivery: 'reliable', args: true } }, events: ['mark'], props: [] },

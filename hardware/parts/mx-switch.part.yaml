@@ -1,0 +1,11 @@
+schema: fractonica/part@1
+id: mx-switch
+name: Key switch, MX style
+category: misc
+summary: A mechanical key switch with two pins, closed while pressed; it clips into a 14 mm square opening.
+values: ["Drinkey Blue"]
+pins:
+  - { name: a, desc: "the pin nearer the middle line, 5.08 mm off centre" }
+  - { name: b, desc: "the other, 2.54 mm off centre" }
+notes:
+  - "The pins have no polarity. In a matrix every key needs its own diode, or three held keys make a fourth appear."

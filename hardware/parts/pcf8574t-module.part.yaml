@@ -1,0 +1,23 @@
+schema: fractonica/part@1
+id: pcf8574t-module
+name: PCF8574T I2C expander module
+category: module
+summary: Eight more lines over two wires (I2C), address 0x20-0x27 by its A0-A2 jumpers; P0-P7 and INT on headers.
+specs:
+  address: "PCF8574 and PCF8574T 0x20-0x27; PCF8574A and PCF8574AT, the same chip otherwise, 0x38-0x3F"
+  supply: "2.5-6 V; 3.3 V beside a 3.3 V board, because the module's pull-ups lift SDA and SCL to its VCC"
+  i2c: up to 100 kHz
+  outputs: "low is strong (10 mA and more), high is a weak pull-up of 30-300 µA: fine for reading switches, not for driving an LED to ground"
+pins:
+  - { name: VCC, desc: 3.3 V }
+  - { name: GND, desc: ground }
+  - { name: SDA, desc: I2C data }
+  - { name: SCL, desc: I2C clock }
+  - { name: INT, desc: "open drain, goes low when an input changes" }
+  - { name: P0-P7, desc: the eight lines }
+  - { name: A0-A2, desc: "the address: jumpers, solder pads or a small switch block" }
+notes:
+  - "Not the backpack for a character LCD (16 pins in a row, a blue trimmer): it carries the same chip, but P3 only switches the backlight and INT is not brought out."
+  - "Two modules on one bus need different addresses: set A0 high on the second."
+datasheets:
+  - https://www.ti.com/lit/gpn/pcf8574

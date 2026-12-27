@@ -39,6 +39,7 @@
 #include "face.hpp"
 #include "pixels.hpp"
 #include "sensor.hpp"
+#include "keys.hpp"
 #include "node.hpp"
 #include "ota.hpp"
 #include "diag.hpp"
@@ -52,7 +53,7 @@ inline std::expected<fr::wire::SerialFrame, fr::wire::DecodeErr> decode_serial(s
     return fr::wire::decode_line({reinterpret_cast<const char *>(in.data()), in.size()}, scratch);
 }
 
-inline constexpr size_t kCount = 1349;
+inline constexpr size_t kCount = 1366;
 
 template <class V>
 void for_each(V &&v)
@@ -11968,6 +11969,116 @@ void for_each(V &&v)
         SensorAccess x = SensorAccess::open;
         x = SensorAccess::taken;
         v.value("fr.sensor.access.state.max", "fr.sensor.access.state", x, fr::cap::encode_sensor_access_state, fr::cap::decode_sensor_access_state, "0802", true);
+    }
+    // fr.keys.traits.defaults (cap fr.keys.traits)
+    {
+        fr::cap::KeysTraits x{};
+        x.keys = 0;
+        v.value("fr.keys.traits.defaults", "fr.keys.traits", x, enc, fr::cap::decode_keys_traits, "", true);
+    }
+    // fr.keys.traits.sample (cap fr.keys.traits)
+    {
+        fr::cap::KeysTraits x{};
+        x.keys = 177;
+        v.value("fr.keys.traits.sample", "fr.keys.traits", x, enc, fr::cap::decode_keys_traits, "08b101", true);
+    }
+    // fr.keys.traits.max (cap fr.keys.traits)
+    {
+        fr::cap::KeysTraits x{};
+        x.keys = 255;
+        v.value("fr.keys.traits.max", "fr.keys.traits", x, enc, fr::cap::decode_keys_traits, "08ff01", true);
+    }
+    // fr.keys.inject.args.defaults (cap fr.keys.inject.args)
+    {
+        fr::cap::KeysInjectArgs x{};
+        x.key = 0;
+        x.action = KeysKeyAction::tap;
+        v.value("fr.keys.inject.args.defaults", "fr.keys.inject.args", x, enc, fr::cap::decode_keys_inject_args, "", true);
+    }
+    // fr.keys.inject.args.sample (cap fr.keys.inject.args)
+    {
+        fr::cap::KeysInjectArgs x{};
+        x.key = 177;
+        x.action = KeysKeyAction::press;
+        v.value("fr.keys.inject.args.sample", "fr.keys.inject.args", x, enc, fr::cap::decode_keys_inject_args, "08b1011001", true);
+    }
+    // fr.keys.inject.args.max (cap fr.keys.inject.args)
+    {
+        fr::cap::KeysInjectArgs x{};
+        x.key = 255;
+        x.action = KeysKeyAction::release;
+        v.value("fr.keys.inject.args.max", "fr.keys.inject.args", x, enc, fr::cap::decode_keys_inject_args, "08ff011002", true);
+    }
+    // fr.keys.inject.args.example_0 (cap fr.keys.inject.args)
+    {
+        fr::cap::KeysInjectArgs x{};
+        x.key = 12;
+        x.action = KeysKeyAction::tap;
+        v.value("fr.keys.inject.args.example_0", "fr.keys.inject.args", x, enc, fr::cap::decode_keys_inject_args, "080c", true);
+    }
+    // fr.keys.inject.args.example_1 (cap fr.keys.inject.args)
+    {
+        fr::cap::KeysInjectArgs x{};
+        x.key = 12;
+        x.action = KeysKeyAction::press;
+        v.value("fr.keys.inject.args.example_1", "fr.keys.inject.args", x, enc, fr::cap::decode_keys_inject_args, "080c1001", true);
+    }
+    // fr.keys.down.event.defaults (cap fr.keys.down.event)
+    {
+        fr::cap::KeysDown x{};
+        x.key = 0;
+        v.value("fr.keys.down.event.defaults", "fr.keys.down.event", x, enc, fr::cap::decode_keys_down, "", true);
+    }
+    // fr.keys.down.event.sample (cap fr.keys.down.event)
+    {
+        fr::cap::KeysDown x{};
+        x.key = 177;
+        v.value("fr.keys.down.event.sample", "fr.keys.down.event", x, enc, fr::cap::decode_keys_down, "08b101", true);
+    }
+    // fr.keys.down.event.max (cap fr.keys.down.event)
+    {
+        fr::cap::KeysDown x{};
+        x.key = 255;
+        v.value("fr.keys.down.event.max", "fr.keys.down.event", x, enc, fr::cap::decode_keys_down, "08ff01", true);
+    }
+    // fr.keys.up.event.defaults (cap fr.keys.up.event)
+    {
+        fr::cap::KeysUp x{};
+        x.key = 0;
+        x.held_ms = 0;
+        v.value("fr.keys.up.event.defaults", "fr.keys.up.event", x, enc, fr::cap::decode_keys_up, "", true);
+    }
+    // fr.keys.up.event.sample (cap fr.keys.up.event)
+    {
+        fr::cap::KeysUp x{};
+        x.key = 177;
+        x.held_ms = 1013904226;
+        v.value("fr.keys.up.event.sample", "fr.keys.up.event", x, enc, fr::cap::decode_keys_up, "08b10110e2e6bbe303", true);
+    }
+    // fr.keys.up.event.max (cap fr.keys.up.event)
+    {
+        fr::cap::KeysUp x{};
+        x.key = 255;
+        x.held_ms = 4294967295u;
+        v.value("fr.keys.up.event.max", "fr.keys.up.event", x, enc, fr::cap::decode_keys_up, "08ff0110ffffffff0f", true);
+    }
+    // fr.keys.held.state.defaults (cap fr.keys.held.state)
+    {
+        uint8_t x = 0;
+        x = 0;
+        v.value("fr.keys.held.state.defaults", "fr.keys.held.state", x, fr::cap::encode_keys_held_state, fr::cap::decode_keys_held_state, "", true);
+    }
+    // fr.keys.held.state.sample (cap fr.keys.held.state)
+    {
+        uint8_t x = 0;
+        x = 177;
+        v.value("fr.keys.held.state.sample", "fr.keys.held.state", x, fr::cap::encode_keys_held_state, fr::cap::decode_keys_held_state, "08b101", true);
+    }
+    // fr.keys.held.state.max (cap fr.keys.held.state)
+    {
+        uint8_t x = 0;
+        x = 255;
+        v.value("fr.keys.held.state.max", "fr.keys.held.state", x, fr::cap::encode_keys_held_state, fr::cap::decode_keys_held_state, "08ff01", true);
     }
     // fr.node.identify.args.defaults (cap fr.node.identify.args)
     {

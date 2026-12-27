@@ -1,0 +1,156 @@
+schema: fractonica/wiring@1
+id: terminal-c6
+title: "Terminal: 33 keys, eight lights and a round display, ESP32-C6 Super Mini"
+summary: >-
+  The electronics of the iPhone 7 desk terminal on eight pins of a C6 Super Mini. Two PCF8574T modules on one I2C bus
+  (GPIO20 SDA, GPIO19 SCL) read a matrix of 33 switches, one 1N4148 each: the first drives seven rows, the second reads
+  five columns and wakes the board over INT (GPIO18). Eight round WS2812B boards behind the top row hang on GPIO14, fed
+  with 5 V through a 1N4007. A 1.28 inch GC9A01 sits in the moon beside the dial, on GPIO0 to 3. The phone is not wired to
+  any of it: keys reach the hub over Wi-Fi. The case is in hardware/enclosures/terminal/.
+board: esp32c6-supermini
+profile: c6m-terminal
+device: terminal
+design: docs/design/terminal-t1.md
+covers: [keys, lights, moon]
+safety:
+  - "Unplug the C6's USB-C before connecting or moving any wire."
+  - "The expanders and the display take 3V3, never 5V: a module on 5 V lifts SDA and SCL to 5 V, which the C6 does not tolerate."
+  - "The C6 and the phone each have their own cable. Never join the phone's Lightning cable to the board."
+  - "Solder the switches' pins quickly, two seconds each: the housing softens."
+bom:
+  - { part: esp32c6-supermini-board, qty: 1, note: terminal }
+  - { part: pcf8574t-module, qty: 2, note: "up to 35 x 26 mm each" }
+  - { part: mx-switch, value: "Drinkey Blue", qty: 33 }
+  - { part: diode, value: 1N4148, qty: 33, note: "one a key, stripe toward the row wire" }
+  - { part: ws2812b-dot, qty: 8 }
+  - { part: diode, value: 1N4007, qty: 1, note: "in the lights' 5 V, stripe toward the lights" }
+  - { part: gc9a01-round, qty: 1 }
+diagrams:
+  - { id: map, title: "The board, the expanders, the display and the lights", file: map.svg }
+  - { id: matrix, title: "The key matrix, from below", file: matrix.svg }
+  - { id: lights, title: "The eight lights, from below", file: lights.svg }
+  - { id: bay, title: "The rear bay, from below: where each part sits", file: bay.svg }
+connections:
+  - { pin: gpio.20, instance: keys, bind: sda, to: "SDA of both PCF8574T" }
+  - { pin: gpio.19, instance: keys, bind: scl, to: "SCL of both PCF8574T" }
+  - { pin: gpio.18, instance: keys, bind: int, to: "INT of expander 2 (columns) only" }
+  - { pin: gpio.14, instance: lights, to: "DIN of the first light, over the leftmost top key" }
+  - { pin: gpio.0, instance: moon, bind: sclk, to: "display SCL" }
+  - { pin: gpio.1, instance: moon, bind: mosi, to: "display SDA" }
+  - { pin: gpio.2, instance: moon, bind: dc, to: "display DC" }
+  - { pin: gpio.3, instance: moon, bind: cs, to: "display CS" }
+  - { pin: 3v3, to: "VCC of both PCF8574T and of the display" }
+  - { pin: 5v, to: "the lights' 5 V rail", via: "1N4007, stripe toward the lights" }
+  - { pin: gnd, to: "GND of both PCF8574T, the display and the lights" }
+sections:
+  - id: board
+    title: The board alone
+    diagram: map
+    steps:
+      - id: flash
+        text: "Nothing wired yet. Plug the C6 into the computer that runs the hub, then: fr build --profile c6m-terminal, and fr devices provision --port <the C6's port> --profile c6m-terminal --alias terminal (fr ports shows the port)."
+        check: "fr devices get terminal shows it online, with the instances boot, status, keys, lights and moon."
+        note: "The hub must know the keyboard capability: rebuild and restart it first if it was started before this profile existed."
+      - id: no-keys
+        text: "Still on USB: fr diag terminal selftest"
+        check: "The keys row fails with: want 0x20 and 0x21, answering: none. That is right, nothing is there yet."
+  - id: expanders
+    title: The two expanders
+    diagram: map
+    steps:
+      - id: kind
+        text: "Look at your two modules. They need P0 to P7 and INT on their pins, and a way to set A0 to A2 (jumpers, solder pads or a small switch block)."
+        note: "Sixteen pins in one row and a blue trimmer: that is an LCD backpack. Its P3 only switches a backlight and INT is missing, so it does not fit this wiring as it stands."
+      - id: address
+        text: "Expander 1 (rows): A0, A1, A2 all low, to GND. Expander 2 (columns): A0 high, to VCC; A1 and A2 low. Write 1 and 2 on them."
+        check: "Meter on beep: A0 of expander 2 beeps to its VCC, every other A pin to GND."
+      - id: bus
+        text: "USB out. GPIO20 to SDA and GPIO19 to SCL of both modules, 3V3 to both VCC, GND to both GND, GPIO18 to INT of expander 2. INT of expander 1 stays open. Leave 12 cm of wire to the C6: it sits in the tray, the modules on the deck."
+        pins: [gpio.20, gpio.19, gpio.18, 3v3, gnd]
+        check: "Meter on beep: 3V3 does not beep to GND."
+      - id: bus-test
+        text: "USB in: fr diag terminal selftest"
+        check: "The keys row passes."
+        note: "It names the addresses that answer. None: SDA and SCL swapped, or no 3V3. Only one: both modules have the same A0. 0x38 and 0x39: yours are PCF8574AT, the same chip at other addresses; set row_address and column_address to 56 and 57 under keys in firmware/profiles/c6m-terminal.profile.yaml."
+      - id: one-key
+        text: "Before soldering 33 switches, try one key with loose wires: a 1N4148 with its stripe on P0 of expander 1, its plain end on P0 of expander 2. In another terminal: fr events terminal --types 'keys.*'"
+        check: "Touching the wires together shows keys.down with key 0, letting go keys.up."
+        note: "Nothing: turn the diode round."
+  - id: matrix
+    title: The matrix
+    diagram: matrix
+    intro: "Drawn from the solder side: left and right are swapped, the back of the keyboard is at the top. The names on the keys are the glyphs' values."
+    steps:
+      - id: seat
+        text: "Press the 33 switches into the plate, all the same way round, pins toward the back edge. Check each: meter on beep across its two pins while you press."
+        check: "Every switch beeps only while pressed."
+      - id: diodes
+        text: "On every switch, the pin nearer the back edge takes the diode's plain end. The diodes lie side by side, all stripes pointing the same way, and end at the row wire. Trim the legs."
+        check: "Meter on the diode setting, red on the plain end, black on the stripe: about 0.6 V. The other way round: nothing."
+      - id: rows
+        text: "Five bare wires behind the wide rows, each through its five stripes. In the top row, a bare wire joins the 1st, 3rd, 4th, 6th and 7th key as typed (P5), and an insulated wire the 2nd, 5th and 8th (P6). The insulated one passes two screw heads: lay it against the row P5 side of them."
+        check: "Meter on beep: no row beeps to another row."
+        note: "Bare wire: 0.5 to 0.8 mm, 0.8 m in all."
+      - id: columns
+        text: "Insulated wire down the other pins, stripped where it touches each one. Each column also takes one or two top keys: from the left as typed, the 1st and 2nd; the 3rd; the 4th and 5th; the 6th; the 7th and 8th."
+        check: "Meter on beep, no key pressed: no column beeps to another column or to any row."
+      - id: join
+        text: "USB out. Rows to expander 1: the wide rows from back to front on P0 to P4, the top row's two wires on P5 and P6. Columns to expander 2: from the left as typed on P0 to P4. The unused lines (P7; P5, P6, P7) stay open."
+      - id: every-key
+        text: "USB in: fr diag terminal selftest, then fr events terminal --types 'keys.*' and press all 33 keys: the wide ones in reading order from the back left, then the top row from the left."
+        check: "keys.down counts 0 to 24, then 25 to 32, each with its keys.up."
+        note: "One dead key: its diode is backwards or a joint is cold. A whole row or column dead: its wire to the expander. Two keys at once for one press: a row touches a column. Keys right but in another order: two wires to an expander are swapped."
+      - id: chord
+        text: "Hold three keys at the corners of a rectangle, for instance the values −12, −11 and −7."
+        check: "Three keys.down and no fourth."
+        note: "A fourth key appears: one of the three has a shorted diode."
+  - id: lights
+    title: The lights
+    diagram: lights
+    steps:
+      - id: chain
+        text: "Lay the eight boards face down in a row, 17 mm apart. DOUT of each to DIN of the next with 2 to 3 cm of thin wire, starting from the board that will sit over the leftmost key as typed. A 5 V wire and a GND wire past all eight."
+        check: "Meter on beep: the 5 V rail does not beep to GND."
+        note: "The arrow on each board points along the data."
+      - id: supply
+        text: "USB out. The C6's 5V pin through the 1N4007 to the 5 V rail, stripe toward the lights. GND to GND. GPIO14 to DIN of the first board."
+        pins: [5v, gnd, gpio.14]
+        check: "USB in: the 5 V rail reads 4.1 to 4.5 V."
+        note: "Without the diode the lights may flicker or ignore the board: at 5 V they want 3.5 V for a high, and the C6 gives 3.3 V."
+      - id: first-light
+        text: "fr send terminal lights.fill '{\"len\":1,\"color\":65280}', then with \"start\":7 added."
+        check: "The first light turns green, then the last as well."
+        note: "Green comes out red: fr send terminal lights.configure '{\"order\":\"rgb\"}'. The chain stops part way: the joint after the last good light. The firmware holds all eight at white under about 200 mA."
+  - id: moon
+    title: The round display
+    diagram: map
+    steps:
+      - id: bench
+        text: "USB out. On the bench, with the six wires at the length they will have in the case (35 cm): SCL to GPIO0, SDA to GPIO1, DC to GPIO2, CS to GPIO3, VCC to 3V3, GND to GND. RST stays open."
+        pins: [gpio.0, gpio.1, gpio.2, gpio.3, 3v3, gnd]
+        note: "The four signals are neighbours in the same order on both boards. Twist or tape the six wires together."
+      - id: picture
+        text: "USB in: fr send terminal moon.clear '{\"color\":255}', then fr send terminal moon.text '{\"x\":64,\"y\":108,\"text\":\"TERMINAL\",\"size\":2}'"
+        check: "The disc turns blue, then shows the word."
+        note: "Backlight on but black: SCL and SDA, or DC and CS, swapped. Sparkles or shifted lines: the wires are too long for the speed; lower spi_mhz from 20 to 10 under moon in the profile and flash again."
+  - id: case
+    title: Into the case
+    diagram: bay
+    intro: "Once every section above works on the bench. The order of the printed parts is in hardware/enclosures/terminal/README.md; this is only where the electronics go."
+    steps:
+      - id: beads
+        text: "Deck upside down. A white bead into each of the eight windows, flange up, then a light on each, LED down, the first at the leftmost top key as typed. A dot of hot glue on the rim of each board."
+        check: "USB in: fr send terminal lights.fill '{\"len\":8,\"color\":16777215}': eight even dots from above."
+      - id: moon-wires
+        text: "Display into the moon's face, glass forward, its connector tab toward the arm, 1 mm foam behind it. The six wires run in the arm's groove, through the slot in the pod's back, behind the phone's place, down the neck and into the bay through the opening."
+        check: "The phone lies flat on its foam pads: no wire under it."
+      - id: plate
+        text: "Screw the switch plate under the deck. Keep its leads toward the bay."
+      - id: stick
+        text: "Stick the expanders to the bay's roof with foam tape, parts toward you: expander 1 at the side of the first light, expander 2 beside it, clear of the opening."
+        check: "Nothing stands more than 12 mm off the roof: the board and its plug sit below."
+      - id: seat-board
+        text: "The C6 into its cradle in the tray, USB-C toward the middle. Fold its 12 cm of wire flat beside it, away from the bobbin."
+      - id: last
+        text: "Before the tray's screws go in: USB in, fr diag terminal selftest, press every key once, light all eight, draw on the moon."
+        check: "All pass. Now close it."

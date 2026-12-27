@@ -299,7 +299,39 @@ export const SERVICES: Readonly<Record<string, ServiceFacts>> = {
     settings: 'fr_pixels',
     traits: (_c, { driverConfig }) => ({ max_count: Number(driverConfig.max_count ?? 0) }),
   },
+  // Design terminal-t1 D10: one timer (the end of the earliest debounce). `keys` counts the switches config `map` numbers.
+  'fr.keys': {
+    implements: 'hal.KeysSource',
+    service: 'fr::KeysService',
+    header: 'fr/services/keys_service.hpp',
+    timers: 1,
+    traits: (c, { driverConfig }) => {
+      const map = Array.isArray(c.map) ? c.map : [];
+      return { keys: map.length > 0 ? map.filter((k) => k !== NO_KEY).length : switches(driverConfig) };
+    },
+  },
 };
+
+/** fr.keys: a position of config `map` without a switch (KeysService::kNoKey). */
+const NO_KEY = 255;
+const KEYS_CAP = 'fr.keys';
+
+/** The switches a keyboard driver scans: its rows x columns. */
+function switches(driverConfig: Readonly<Record<string, JsonScalar>>): number {
+  return Number(driverConfig.rows ?? 0) * Number(driverConfig.columns ?? 0);
+}
+
+/** fr.keys config `map` against the matrix (design terminal-t1 D10): a wrong map would only show as a wrong or dead key. */
+function keyMapProblem(map: CapValue | undefined, positions: number): string | null {
+  if (!Array.isArray(map) || map.length === 0) {
+    return null;
+  }
+  if (map.length !== positions) {
+    return `map has ${map.length} entries for ${positions} switches (rows x columns; ${NO_KEY}: no switch)`;
+  }
+  const twice = map.find((k, i) => k !== NO_KEY && map.indexOf(k) !== i);
+  return twice === undefined ? null : `key ${twice} is in the map twice`;
+}
 
 /** fr.camera's `sensor` trait by the board entry's `sensor` (design camera-c1 D7): 0 is unknown. */
 export const SENSOR_IDS: Readonly<Record<string, number>> = { ov2640: 1 };
@@ -2202,6 +2234,12 @@ function resolveInstances(sourceDir: string, inp: Inputs, model: Model, issues: 
       const hi = Number(traits.max_hz ?? 0);
       if (hz < lo || hz > hi) {
         issues.add(pf, settings.beep_hz !== undefined ? [...at, 'config', 'beep_hz'] : at, `beep_hz ${hz} is outside the pitches driver ${driver.id} plays (${lo}-${hi} Hz)`);
+      }
+    }
+    if (c.cap === KEYS_CAP && cap) {
+      const problem = keyMapProblem(capConfig.find((x) => x.entry.name === 'map')?.value, switches(Object.fromEntries(driverConfig.map((x) => [x.name, x.value]))));
+      if (problem) {
+        issues.add(pf, [...at, 'config', 'map'], problem);
       }
     }
     // The ADC DMA's ceiling (design audio-a2 D2): config sample_hz x oversample conversions per second. A stream that

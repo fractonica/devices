@@ -1,0 +1,23 @@
+# Driver manifest (design terminal-t1 D9; spec 07 §7.8). `fr gen firmware` validates profiles against it and fills
+# fr::drv::KeysPcf8574::Config from the instance's multi-pin bind, `bind: { sda: gpio.<n>, scl: gpio.<n>, int?: gpio.<n> }`
+# (each in the board's pins.free). The bus is fr_core's shared i2c_bus, so other I2C parts on the same pins share it.
+schema: fractonica/driver@1
+id: keys_pcf8574
+summary: A diode key matrix (up to 8 x 8) on two PCF8574 expanders on I2C, one driving the rows, one reading the columns; the second's INT wakes the scan.
+implements: hal.KeysSource
+class: fr::drv::KeysPcf8574             # header: include/fr/drv/keys_pcf8574.hpp
+targets: [esp32c6, esp32c3, esp32s3, esp32c5, esp32]
+binds: gpio                             # bare pins: bind { sda, scl, int? } (no board section)
+accepts_kinds: [gpio]
+config:                                 # same order as KeysPcf8574::Config
+  sda:            { type: gpio, from: bind.sda, doc: "both modules' SDA" }
+  scl:            { type: gpio, from: bind.scl, doc: "both modules' SCL" }
+  irq:            { type: gpio, from: bind.int, optional: true, doc: "INT of the column expander (open drain; the internal pull-up is on). Absent: the columns are polled" }
+  rows:           { type: u8, default: 8, range: [1, 8], doc: "wired rows, on P0 up of the row expander" }
+  columns:        { type: u8, default: 8, range: [1, 8], doc: "wired columns, on P0 up of the column expander" }
+  row_address:    { type: u8, default: 0x20, range: [0x20, 0x3F], doc: "PCF8574(T) 0x20-0x27 by A0-A2; PCF8574A(T) 0x38-0x3F" }
+  column_address: { type: u8, default: 0x21, range: [0x20, 0x3F] }
+  khz:            { type: u16, default: 100, range: [10, 400], doc: "the PCF8574 is specified to 100 kHz" }
+  scan_ms:        { type: u8, default: 5, range: [1, 100], doc: "the pause between scans while a key is down (a 7 x 5 scan takes about 3 ms at 100 kHz)" }
+resources: { gpio: 3 }                  # sda, scl and the optional int
+dependencies: {}

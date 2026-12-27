@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:fractonica:schema:fr.keys.inject.args",
+  "title": "fr.keys.inject arguments",
+  "description": "Types a key as if a finger did: the same events and `held`. INVALID_ARGS for a number no switch has, BUSY for a press of a key that is down or a release of one that is not.",
+  "type": "object",
+  "properties": {
+    "key": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 255
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "tap",
+        "press",
+        "release"
+      ],
+      "default": "tap"
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "key": 12
+    },
+    {
+      "key": 12,
+      "action": "press"
+    }
+  ]
+}

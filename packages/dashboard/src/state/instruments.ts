@@ -31,6 +31,7 @@ const CAP_WORDS: Readonly<Record<string, string>> = {
   'fr.diag': 'diagnostics',
   'fr.face': 'face',
   'fr.sensor': 'sensor',
+  'fr.keys': 'keyboard',
 };
 
 /** A capability's word ("camera"); an unknown one is its name without the `fr.` and with spaces. */

@@ -1,0 +1,170 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 1000 640" role="img"><title>The C6 Super Mini, the two PCF8574T, the round display and the lights</title><desc>The ESP32-C6 Super Mini component side up, USB-C at the top. Left header, GPIO0 to 3 straight across to the round display: SCL, SDA, DC, CS; its VCC to 3V3, GND to GND, RST left open. Right header: GPIO20 is SDA and GPIO19 SCL for both expanders; GPIO18 takes INT of the second expander only; GPIO14 feeds DIN of the first light. Expander 1, address 0x20, drives the rows on P0 to P6. Expander 2, address 0x21 with A0 high, reads the columns on P0 to P4. Both run on 3V3. The lights take the 5V pin through a 1N4007 whose stripe faces the lights.</desc>
+<style>
+  .t, .th { font: 14px system-ui, sans-serif; fill: #1d2125; }
+  .ts { font: 12px system-ui, sans-serif; fill: #4a525b; }
+  .box, [class*='c-'] > rect, [class*='c-'] > circle { fill: #fbfaf7; stroke: #8a929b; }
+  .c-teal > rect { stroke: #2e8f8c; }
+  .c-sand > rect { fill: #e7e2d6; stroke: #6b737c; }
+  .c-amber > rect { fill: #efe0c0; stroke: #B0832B; }
+  .c-light > circle { fill: #eaf6f4; stroke: #2e8f8c; }
+</style>
+<g class="c-teal"><rect x="420" y="80" width="160" height="430" rx="10" stroke-width="0.8"/></g>
+<g class="box"><rect x="464" y="66" width="72" height="30" rx="5" stroke-width="0.8"/></g>
+<text class="ts" x="500" y="86" text-anchor="middle">USB-C</text>
+<text class="th" x="500" y="268" text-anchor="middle">ESP32-C6</text>
+<text class="th" x="500" y="304" text-anchor="middle">Super Mini</text>
+<text class="ts" x="500" y="344" text-anchor="middle">component side up</text>
+<circle cx="420" cy="120" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="434" y="124">TX</text>
+<circle cx="420" cy="160" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="434" y="164">RX</text>
+<circle cx="420" cy="200" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="434" y="204">0</text>
+<circle cx="420" cy="240" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="434" y="244">1</text>
+<circle cx="420" cy="280" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="434" y="284">2</text>
+<circle cx="420" cy="320" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="434" y="324">3</text>
+<circle cx="420" cy="360" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="434" y="364">4</text>
+<circle cx="420" cy="400" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="434" y="404">5</text>
+<circle cx="420" cy="440" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="434" y="444">6</text>
+<circle cx="420" cy="480" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="434" y="484">7</text>
+<circle cx="580" cy="120" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="566" y="124" text-anchor="end">5V</text>
+<circle cx="580" cy="160" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="566" y="164" text-anchor="end">GND</text>
+<circle cx="580" cy="200" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="566" y="204" text-anchor="end">3V3</text>
+<circle cx="580" cy="240" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="566" y="244" text-anchor="end">20</text>
+<circle cx="580" cy="280" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="566" y="284" text-anchor="end">19</text>
+<circle cx="580" cy="320" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="566" y="324" text-anchor="end">18</text>
+<circle cx="580" cy="360" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="566" y="364" text-anchor="end">15</text>
+<circle cx="580" cy="400" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="566" y="404" text-anchor="end">14</text>
+<circle cx="580" cy="440" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="566" y="444" text-anchor="end">9</text>
+<circle cx="580" cy="480" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="566" y="484" text-anchor="end">8</text>
+<g class="c-gray"><rect x="50" y="96" width="200" height="288" rx="10" stroke-width="0.8"/></g>
+<circle cx="126" cy="240" r="62" fill="#1d2125" stroke="#6b737c"/>
+<text class="ts" x="126" y="236" text-anchor="middle" style="fill:#c9e6e0">GC9A01</text>
+<text class="ts" x="126" y="254" text-anchor="middle" style="fill:#c9e6e0">240 × 240</text>
+<circle cx="250" cy="120" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="236" y="124" text-anchor="end">VCC</text>
+<circle cx="250" cy="160" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="236" y="164" text-anchor="end">GND</text>
+<circle cx="250" cy="200" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="236" y="204" text-anchor="end">SCL</text>
+<circle cx="250" cy="240" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="236" y="244" text-anchor="end">SDA</text>
+<circle cx="250" cy="280" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="236" y="284" text-anchor="end">DC</text>
+<circle cx="250" cy="320" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="236" y="324" text-anchor="end">CS</text>
+<circle cx="250" cy="360" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="236" y="364" text-anchor="end">RST</text>
+<path d="M255 200 H415" fill="none" stroke="#4a6fa5" stroke-width="1.8"/>
+<path d="M255 240 H415" fill="none" stroke="#4a6fa5" stroke-width="1.8"/>
+<path d="M255 280 H415" fill="none" stroke="#4a6fa5" stroke-width="1.8"/>
+<path d="M255 320 H415" fill="none" stroke="#4a6fa5" stroke-width="1.8"/>
+<path d="M255 120 H300" fill="none" stroke="#D85A30" stroke-width="1.8"/>
+<g class="c-amber"><rect x="300" y="110" width="42" height="20" rx="10" stroke-width="0.8"/></g>
+<text class="ts" x="321" y="124" text-anchor="middle">3V3</text>
+<path d="M255 160 H300" fill="none" stroke="#3a4048" stroke-width="1.8"/>
+<g class="c-sand"><rect x="300" y="150" width="42" height="20" rx="10" stroke-width="0.8"/></g>
+<text class="ts" x="321" y="164" text-anchor="middle">GND</text>
+<text class="ts" x="268" y="364">left open</text>
+<text class="ts" x="150" y="410" text-anchor="middle">round display, in the moon</text>
+<g class="c-gray"><rect x="760" y="50" width="200" height="178" rx="10" stroke-width="0.8"/></g>
+<circle cx="760" cy="79" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="774" y="83">VCC</text>
+<circle cx="760" cy="109" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="774" y="113">GND</text>
+<circle cx="760" cy="139" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="774" y="143">SDA</text>
+<circle cx="760" cy="169" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="774" y="173">SCL</text>
+<circle cx="760" cy="199" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="774" y="203">INT</text>
+<text class="th" x="882" y="98" text-anchor="middle">PCF8574T, 1</text>
+<text class="ts" x="882" y="118" text-anchor="middle">0x20 · A0 A1 A2 low</text>
+<text class="ts" x="882" y="152" text-anchor="middle">drives the rows</text>
+<text class="ts" x="882" y="170" text-anchor="middle">P0–P6</text>
+<path d="M755 79 H740" fill="none" stroke="#D85A30" stroke-width="1.8"/>
+<g class="c-amber"><rect x="698" y="69" width="42" height="20" rx="10" stroke-width="0.8"/></g>
+<text class="ts" x="719" y="83" text-anchor="middle">3V3</text>
+<path d="M755 109 H740" fill="none" stroke="#3a4048" stroke-width="1.8"/>
+<g class="c-sand"><rect x="698" y="99" width="42" height="20" rx="10" stroke-width="0.8"/></g>
+<text class="ts" x="719" y="113" text-anchor="middle">GND</text>
+<g class="c-gray"><rect x="760" y="270" width="200" height="178" rx="10" stroke-width="0.8"/></g>
+<circle cx="760" cy="299" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="774" y="303">VCC</text>
+<circle cx="760" cy="329" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="774" y="333">GND</text>
+<circle cx="760" cy="359" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="774" y="363">SDA</text>
+<circle cx="760" cy="389" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="774" y="393">SCL</text>
+<circle cx="760" cy="419" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="774" y="423">INT</text>
+<text class="th" x="882" y="318" text-anchor="middle">PCF8574T, 2</text>
+<text class="ts" x="882" y="338" text-anchor="middle">0x21 · A0 high</text>
+<text class="ts" x="882" y="372" text-anchor="middle">reads the columns</text>
+<text class="ts" x="882" y="390" text-anchor="middle">P0–P4</text>
+<path d="M755 299 H740" fill="none" stroke="#D85A30" stroke-width="1.8"/>
+<g class="c-amber"><rect x="698" y="289" width="42" height="20" rx="10" stroke-width="0.8"/></g>
+<text class="ts" x="719" y="303" text-anchor="middle">3V3</text>
+<path d="M755 329 H740" fill="none" stroke="#3a4048" stroke-width="1.8"/>
+<g class="c-sand"><rect x="698" y="319" width="42" height="20" rx="10" stroke-width="0.8"/></g>
+<text class="ts" x="719" y="333" text-anchor="middle">GND</text>
+<text class="ts" x="774" y="217">left open</text>
+<path d="M585 240 H662 M662 139 V359 M662 139 H755 M662 359 H755" fill="none" stroke="#1D9E75" stroke-width="1.8"/>
+<circle cx="662" cy="240" r="3" fill="#1D9E75"/>
+<path d="M585 280 H684 M684 169 V389 M684 169 H755 M684 389 H755" fill="none" stroke="#1D9E75" stroke-width="1.8" stroke-dasharray="6 3"/>
+<circle cx="684" cy="280" r="3" fill="#1D9E75"/>
+<path d="M585 320 H640 V419 H755" fill="none" stroke="#7a5ea8" stroke-width="1.8"/>
+<text class="ts" x="592" y="232">SDA</text>
+<text class="ts" x="592" y="272">SCL</text>
+<text class="ts" x="592" y="312">INT</text>
+<g class="c-amber"><rect x="596" y="110" width="42" height="20" rx="10" stroke-width="0.8"/></g>
+<text class="ts" x="617" y="124" text-anchor="middle">5V</text>
+<path d="M585 120 H596" fill="none" stroke="#D85A30" stroke-width="1.8"/>
+<g class="c-sand"><rect x="596" y="150" width="42" height="20" rx="10" stroke-width="0.8"/></g>
+<text class="ts" x="617" y="164" text-anchor="middle">GND</text>
+<path d="M585 160 H596" fill="none" stroke="#3a4048" stroke-width="1.8"/>
+<g class="c-amber"><rect x="596" y="190" width="42" height="20" rx="10" stroke-width="0.8"/></g>
+<text class="ts" x="617" y="204" text-anchor="middle">3V3</text>
+<path d="M585 200 H596" fill="none" stroke="#D85A30" stroke-width="1.8"/>
+<g class="c-gray"><rect x="700" y="500" width="260" height="110" rx="10" stroke-width="0.8"/></g>
+<text class="th" x="850" y="548" text-anchor="middle">eight WS2812B</text>
+<text class="ts" x="850" y="568" text-anchor="middle">the first is over key 0,</text>
+<text class="ts" x="850" y="584" text-anchor="middle">the leftmost of the top row</text>
+<circle cx="700" cy="524" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="714" y="528">DIN</text>
+<circle cx="700" cy="556" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="714" y="560">5V</text>
+<circle cx="700" cy="588" r="5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="714" y="592">GND</text>
+<path d="M585 400 H612 V524 H695" fill="none" stroke="#1D9E75" stroke-width="1.8"/>
+<text class="ts" x="620" y="516">data</text>
+<path d="M502 556 H695" fill="none" stroke="#D85A30" stroke-width="1.8"/>
+<g class="c-amber"><rect x="458" y="546" width="42" height="20" rx="10" stroke-width="0.8"/></g>
+<text class="ts" x="479" y="560" text-anchor="middle">5V</text>
+<rect x="585" y="550" width="26" height="12" fill="#3a4048"/><rect x="605" y="550" width="4" height="12" fill="#e7e2d6"/>
+<text class="ts" x="598" y="580" text-anchor="middle">1N4007, stripe to the lights</text>
+<path d="M502 600 H660 V588 H695" fill="none" stroke="#3a4048" stroke-width="1.8"/>
+<g class="c-sand"><rect x="458" y="590" width="42" height="20" rx="10" stroke-width="0.8"/></g>
+<text class="ts" x="479" y="604" text-anchor="middle">GND</text>
+<text class="ts" x="50" y="470">Tags with the same word are one net:</text>
+<text class="ts" x="50" y="488">join them at the board’s 5V, 3V3 and GND.</text>
+<text class="ts" x="50" y="520">Free for later: GPIO6 and 7.</text>
+</svg>

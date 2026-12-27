@@ -204,7 +204,9 @@ describe('CAM-1 capability and chip (design camera-c1 D1, D7)', () => {
     // 1.2: a phone's) made it 0x2a739e69. WEB-1 (fr.display 1.4: show, for a screen that is a page) made it 0x8bedeb2f.
     // PHONE-1 stage B made it 0xb8d70236 (fr.sensor), then 0x342e0257 (fr.led 1.1 and fr.haptic 1.2: a phone's flashlight
     // and vibration, `lent` and `access`). SCREEN-1 made it 0xf8e2c948 (fr.display 1.5: widgets, and an app's screen).
-    expect(CATALOG_HASH).toBe(0xf8e2c948);
+    // TERMINAL-1 (fr.keys 0x0017) made it 0x57a31b5d.
+    expect(CATALOG_HASH).toBe(0x57a31b5d);
+    expect(CATALOG_HASH).not.toBe(0xf8e2c948); // SCREEN-1's
     expect(CATALOG_HASH).not.toBe(0x29cf473b); // PIXELS-1's
     expect(CATALOG_HASH).not.toBe(0xadfc0500); // EPAPER-1's
     expect(CATALOG_HASH).not.toBe(0x2efa5e5e); // fr.node 1.1's

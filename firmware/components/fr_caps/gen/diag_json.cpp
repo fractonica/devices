@@ -32,6 +32,7 @@
 #include "face.hpp"
 #include "pixels.hpp"
 #include "sensor.hpp"
+#include "keys.hpp"
 #include "node.hpp"
 #include "ota.hpp"
 #include "diag.hpp"
@@ -60,6 +61,7 @@ cJSON *to_json(const BuzzerTraits &v);
 cJSON *to_json(const FaceTraits &v);
 cJSON *to_json(const PixelsTraits &v);
 cJSON *to_json(const SensorTraits &v);
+cJSON *to_json(const KeysTraits &v);
 #if FR_TEST_HOOKS
 cJSON *to_json(const ButtonInjectArgs &v);
 cJSON *to_json(const ButtonDown &v);
@@ -197,6 +199,9 @@ cJSON *to_json(const SensorStreamStartArgs &v);
 cJSON *to_json(const SensorStreamStartResult &v);
 cJSON *to_json(const SensorStreamStopArgs &v);
 cJSON *to_json(const SensorStreamEnded &v);
+cJSON *to_json(const KeysInjectArgs &v);
+cJSON *to_json(const KeysDown &v);
+cJSON *to_json(const KeysUp &v);
 cJSON *to_json(const NodeHub &v);
 cJSON *to_json(const NodeIdentifyArgs &v);
 cJSON *to_json(const NodeDescribeResult &v);
@@ -682,6 +687,14 @@ cJSON *to_json(const SensorTraits &v)
     bool ok = o != nullptr;
     ok = ok && add(o, "max_hz", json_number(v.max_hz));
     ok = ok && add(o, "quiet", json_bool(v.quiet));
+    return finish(o, ok);
+}
+
+cJSON *to_json(const KeysTraits &v)
+{
+    cJSON *o = cJSON_CreateObject();
+    bool ok = o != nullptr;
+    ok = ok && add(o, "keys", json_number(v.keys));
     return finish(o, ok);
 }
 
@@ -2148,6 +2161,32 @@ cJSON *to_json(const SensorStreamEnded &v)
     ok = ok && add(o, "reason", json_enum(v.reason));
     ok = ok && add(o, "samples", json_number(v.samples));
     ok = ok && add(o, "dropped", json_number(v.dropped));
+    return finish(o, ok);
+}
+
+cJSON *to_json(const KeysInjectArgs &v)
+{
+    cJSON *o = cJSON_CreateObject();
+    bool ok = o != nullptr;
+    ok = ok && add(o, "key", json_number(v.key));
+    ok = ok && add(o, "action", json_enum(v.action));
+    return finish(o, ok);
+}
+
+cJSON *to_json(const KeysDown &v)
+{
+    cJSON *o = cJSON_CreateObject();
+    bool ok = o != nullptr;
+    ok = ok && add(o, "key", json_number(v.key));
+    return finish(o, ok);
+}
+
+cJSON *to_json(const KeysUp &v)
+{
+    cJSON *o = cJSON_CreateObject();
+    bool ok = o != nullptr;
+    ok = ok && add(o, "key", json_number(v.key));
+    ok = ok && add(o, "held_ms", json_number(v.held_ms));
     return finish(o, ok);
 }
 
@@ -4425,6 +4464,27 @@ Status args_sensor_stream_stop(const cJSON *obj, fr::wire::Writer &w)
     return encoded(w);
 }
 
+Status args_keys_inject(const cJSON *obj, fr::wire::Writer &w)
+{
+    KeysInjectArgs v{};
+    bool ok = true;
+    for (const cJSON *it = obj != nullptr ? obj->child : nullptr; ok && it != nullptr; it = it->next) {
+        const std::string_view key = it->string != nullptr ? it->string : "";
+        if (key == "key") {
+            ok = from_json_uint(it, 0xFF, v.key);
+        } else if (key == "action") {
+            ok = from_json_enum(it, v.action);
+        } else {
+            ok = false;  // unknown key
+        }
+    }
+    if (!ok || !valid(v)) {
+        return std::unexpected(Err::invalid_args);
+    }
+    encode(v, w);
+    return encoded(w);
+}
+
 Status args_node_identify(const cJSON *obj, fr::wire::Writer &w)
 {
     NodeIdentifyArgs v{};
@@ -6490,6 +6550,47 @@ cJSON *sensor_to_json(uint8_t cls, uint8_t id, std::span<const uint8_t> body)
     return nullptr;
 }
 
+cJSON *keys_to_json(uint8_t cls, uint8_t id, std::span<const uint8_t> body)
+{
+    switch (cls) {
+    case fr::wire::kClsCmd:
+        switch (id) {
+        case Keys::kCmdInject:
+            return json_of(decode_keys_inject_args(body));
+        }
+        break;
+    case fr::wire::kClsResult:
+        switch (id) {
+        case Keys::kCmdInject:
+            return json_empty(body);
+        }
+        break;
+    case fr::wire::kClsEvent:
+        switch (id) {
+        case Keys::kEventDown:
+            return json_of(decode_keys_down(body));
+        case Keys::kEventUp:
+            return json_of(decode_keys_up(body));
+        }
+        break;
+    case fr::wire::kClsState:
+        switch (id) {
+        case Keys::kPropHeld: {
+            const auto v = decode_keys_held_state(body);
+            if (!v) {
+                return nullptr;
+            }
+            cJSON *o = cJSON_CreateObject();
+            return finish(o, o != nullptr && add(o, "held", json_number(*v)));
+        }
+        }
+        break;
+    default:
+        break;
+    }
+    return nullptr;
+}
+
 cJSON *node_to_json(uint8_t cls, uint8_t id, std::span<const uint8_t> body)
 {
     switch (cls) {
@@ -6647,6 +6748,8 @@ cJSON *traits_to_json(uint16_t cap_id, std::span<const uint8_t> traits)
         return json_of(decode_pixels_traits(traits));
     case Sensor::kId:
         return json_of(decode_sensor_traits(traits));
+    case Keys::kId:
+        return json_of(decode_keys_traits(traits));
     case Node::kId:
         return json_empty(traits);
     case Ota::kId:
@@ -7060,6 +7163,12 @@ Status encode_args_json(uint16_t cap_id, const char *cmd, const cJSON *args, uin
             s = args_sensor_stream_stop(obj, w);
         }
         break;
+    case Keys::kId:
+        if (name == "inject") {
+            id = Keys::kCmdInject;
+            s = args_keys_inject(obj, w);
+        }
+        break;
     case Node::kId:
         if (name == "identify") {
             id = Node::kCmdIdentify;
@@ -7161,6 +7270,8 @@ cJSON *decode_to_json(uint16_t cap_id, uint8_t cls, uint8_t member_id, std::span
         return pixels_to_json(cls, member_id, body);
     case Sensor::kId:
         return sensor_to_json(cls, member_id, body);
+    case Keys::kId:
+        return keys_to_json(cls, member_id, body);
     case Node::kId:
         return node_to_json(cls, member_id, body);
     case Ota::kId:

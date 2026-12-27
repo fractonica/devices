@@ -440,7 +440,7 @@ describe('validation', () => {
       y.caps.status.bind = 'leds.status';
     });
     expect(messages(dir)).toEqual([
-      "unknown driver 'button_touch' (known: adc_audio, adc_oneshot, button_gpio, button_pin, cst816_i2c, drv8833_stepper, ds3231_i2c, dvp_camera, espnow_tx, fixture_gpio, fixture_ws2812_rx, fractonica_face, gc9a01_spi, haptic_ledc, haptic_sdm, hx711_gpio, i2s_amp, i2s_mic, led_gpio, led_ws2812, ledc_buzzer, pcm5102a, pixels_ws2812, sdmmc_card, sdspi_card, ssd1306_i2c, ssd1683_spi, st7789_spi, tp4056, tp5000, wifi_csi)",
+      "unknown driver 'button_touch' (known: adc_audio, adc_oneshot, button_gpio, button_pin, cst816_i2c, drv8833_stepper, ds3231_i2c, dvp_camera, espnow_tx, fixture_gpio, fixture_ws2812_rx, fractonica_face, gc9a01_spi, haptic_ledc, haptic_sdm, hx711_gpio, i2s_amp, i2s_mic, keys_pcf8574, led_gpio, led_ws2812, ledc_buzzer, pcm5102a, pixels_ws2812, sdmmc_card, sdspi_card, ssd1306_i2c, ssd1683_spi, st7789_spi, tp4056, tp5000, wifi_csi)",
       "driver led_ws2812 does not accept leds.status of kind 'gpio' (accepts: ws2812)",
     ]);
   });
@@ -468,7 +468,7 @@ describe('validation', () => {
     expect(messages(dir)).toEqual([
       "instance name 'node' is reserved (spec 03 §3.6)",
       "instance name 'Status' must be snake_case, at most 31 characters",
-      'fr.ota has no service in this framework yet (services: fr.button, fr.led, fr.fixture, fr.analog_in, fr.display, fr.touch, fr.audio_in, fr.audio_out, fr.csi, fr.radio_tx, fr.camera, fr.scale, fr.battery, fr.haptic, fr.storage, fr.rtc, fr.face, fr.stepper, fr.buzzer, fr.pixels)',
+      'fr.ota has no service in this framework yet (services: fr.button, fr.led, fr.fixture, fr.analog_in, fr.display, fr.touch, fr.audio_in, fr.audio_out, fr.csi, fr.radio_tx, fr.camera, fr.scale, fr.battery, fr.haptic, fr.storage, fr.rtc, fr.face, fr.stepper, fr.buzzer, fr.pixels, fr.keys)',
       'board esp32c6-supermini has no entry leds.nope',
     ]);
   });
@@ -599,6 +599,7 @@ describe('driver manifests', () => {
       'hx711_gpio',
       'i2s_amp',
       'i2s_mic',
+      'keys_pcf8574',
       'led_gpio',
       'led_ws2812',
       'ledc_buzzer',
@@ -2523,6 +2524,65 @@ describe('STEPPER-1: the C3 Super Mini and a DRV8833 stepper (design stepper-s1 
       `GPIO5 (${bind}) is reserved for display on esp32c3-oled042`,
       'gptimer budget exceeded: 1 needed (motor), board esp32c3-oled042 has 0',
     ]);
+  });
+});
+
+describe('TERMINAL-1: a keyboard on two PCF8574 (design terminal-t1 D9-D12)', () => {
+  const TERMINAL = 'c6m-terminal';
+  const messages = (dir: string) => issuesOf(() => gen(dir, TERMINAL, false)).map((i) => i.message);
+
+  it('c6m-terminal: 33 keys, eight lights and the round display on eight pins', () => {
+    const r = generateFirmware({ sourceDir: ROOT, profile: TERMINAL, outDir: join(tmpdir(), 'unused'), write: false, model: MODEL });
+    expect(r.manifest.caps.map((c) => [c.name, c.port, c.cap, c.driver])).toEqual([
+      ['boot', 1, 'fr.button', 'button_gpio'],
+      ['status', 2, 'fr.led', 'led_ws2812'],
+      ['keys', 3, 'fr.keys', 'keys_pcf8574'],
+      ['lights', 4, 'fr.pixels', 'pixels_ws2812'],
+      ['moon', 5, 'fr.display', 'gc9a01_spi'],
+    ]);
+    expect(r.instances.keys.driverConfig).toEqual({
+      sda: 20,
+      scl: 19,
+      irq: 18,
+      rows: 7,
+      columns: 5,
+      row_address: 0x20,
+      column_address: 0x21,
+      khz: 100,
+      scan_ms: 5,
+    });
+    expect(r.manifest.caps[2].traits).toEqual({ keys: 33 });
+    expect([...r.instances.keys.pins, ...r.instances.lights.pins, ...r.instances.moon.pins].sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 14, 18, 19, 20]);
+    const map = r.manifest.caps[2].config!.map as number[];
+    // Every key once: 0-24 the wide ones in reading order, 25-32 the top row, two places of the matrix empty.
+    expect(map.slice(0, 25)).toEqual(Array.from({ length: 25 }, (_, i) => i));
+    expect(map.filter((k) => k !== 255).sort((a, b) => a - b)).toEqual(Array.from({ length: 33 }, (_, i) => i));
+    const cpp = file(r, 'fr_board/fr_board.cpp');
+    expect(cpp).toContain('#include "fr/drv/keys_pcf8574.hpp"');
+    expect(cpp).toContain('fr::KeysService service{driver, kConfig};');
+  });
+
+  it('without a map every place of the matrix is a key; without int the columns are polled', () => {
+    const dir = fixture();
+    edit(dir, PROFILE(TERMINAL), (y) => {
+      delete y.caps.keys.config.map;
+      delete y.caps.keys.bind.int;
+    });
+    const r = gen(dir, TERMINAL, false);
+    expect(r.manifest.caps[2].traits).toEqual({ keys: 35 });
+    expect(r.instances.keys.driverConfig).toMatchObject({ irq: -1 });
+  });
+
+  it('refuses a map of another size than the matrix, and a key given twice', () => {
+    const dir = fixture();
+    edit(dir, PROFILE(TERMINAL), (y) => {
+      y.caps.keys.config.map = [0, 1, 2];
+    });
+    expect(messages(dir)).toEqual(['map has 3 entries for 35 switches (rows x columns; 255: no switch)']);
+    edit(dir, PROFILE(TERMINAL), (y) => {
+      y.caps.keys.config = { rows: 2, columns: 2, map: [7, 255, 255, 7] };
+    });
+    expect(messages(dir)).toEqual(['key 7 is in the map twice']);
   });
 });
 

@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 1000 360" role="img"><title>The chain of eight lights, seen from below</title><desc>The eight round boards from the side you solder, so the first light, over key 0 at the left as typed, is at the right. GPIO14 goes to the first board’s DIN, each DOUT to the next DIN, the last DOUT stays open. A 5 V rail and a GND rail run past all eight. The 5 V comes from the board’s 5V pin through a 1N4007, stripe toward the lights.</desc>
+<style>
+  .t, .th { font: 14px system-ui, sans-serif; fill: #1d2125; }
+  .ts { font: 12px system-ui, sans-serif; fill: #4a525b; }
+  .box, [class*='c-'] > rect, [class*='c-'] > circle { fill: #fbfaf7; stroke: #8a929b; }
+  .c-teal > rect { stroke: #2e8f8c; }
+  .c-sand > rect { fill: #e7e2d6; stroke: #6b737c; }
+  .c-amber > rect { fill: #efe0c0; stroke: #B0832B; }
+  .c-light > circle { fill: #eaf6f4; stroke: #2e8f8c; }
+</style>
+<path d="M130 84 H908" fill="none" stroke="#D85A30" stroke-width="2.2"/>
+<path d="M130 276 H908" fill="none" stroke="#3a4048" stroke-width="2.2"/>
+<path d="M830 84 V152" fill="none" stroke="#D85A30" stroke-width="1.8"/>
+<circle cx="830" cy="84" r="3" fill="#D85A30"/>
+<path d="M830 208 V276" fill="none" stroke="#3a4048" stroke-width="1.8"/>
+<circle cx="830" cy="276" r="3" fill="#3a4048"/>
+<g class="c-light"><circle cx="830" cy="180" r="38" stroke-width="1"/></g>
+<g class="box"><rect x="818" y="168" width="24" height="24" rx="3" stroke-width="0.8"/></g>
+<text class="ts" x="830" y="184" text-anchor="middle">0</text>
+<circle cx="830" cy="150" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<circle cx="830" cy="210" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<circle cx="860" cy="180" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<circle cx="800" cy="180" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<path d="M796 180 H764" fill="none" stroke="#1D9E75" stroke-width="1.8"/>
+<text class="ts" x="830" y="306" text-anchor="middle">key 0</text>
+<path d="M730 84 V152" fill="none" stroke="#D85A30" stroke-width="1.8"/>
+<circle cx="730" cy="84" r="3" fill="#D85A30"/>
+<path d="M730 208 V276" fill="none" stroke="#3a4048" stroke-width="1.8"/>
+<circle cx="730" cy="276" r="3" fill="#3a4048"/>
+<g class="c-light"><circle cx="730" cy="180" r="38" stroke-width="1"/></g>
+<g class="box"><rect x="718" y="168" width="24" height="24" rx="3" stroke-width="0.8"/></g>
+<text class="ts" x="730" y="184" text-anchor="middle">1</text>
+<circle cx="730" cy="150" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<circle cx="730" cy="210" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<circle cx="760" cy="180" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<circle cx="700" cy="180" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<path d="M696 180 H664" fill="none" stroke="#1D9E75" stroke-width="1.8"/>
+<text class="ts" x="730" y="306" text-anchor="middle">key 1</text>
+<path d="M630 84 V152" fill="none" stroke="#D85A30" stroke-width="1.8"/>
+<circle cx="630" cy="84" r="3" fill="#D85A30"/>
+<path d="M630 208 V276" fill="none" stroke="#3a4048" stroke-width="1.8"/>
+<circle cx="630" cy="276" r="3" fill="#3a4048"/>
+<g class="c-light"><circle cx="630" cy="180" r="38" stroke-width="1"/></g>
+<g class="box"><rect x="618" y="168" width="24" height="24" rx="3" stroke-width="0.8"/></g>
+<text class="ts" x="630" y="184" text-anchor="middle">2</text>
+<circle cx="630" cy="150" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<circle cx="630" cy="210" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<circle cx="660" cy="180" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<circle cx="600" cy="180" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<path d="M596 180 H564" fill="none" stroke="#1D9E75" stroke-width="1.8"/>
+<text class="ts" x="630" y="306" text-anchor="middle">key 2</text>
+<path d="M530 84 V152" fill="none" stroke="#D85A30" stroke-width="1.8"/>
+<circle cx="530" cy="84" r="3" fill="#D85A30"/>
+<path d="M530 208 V276" fill="none" stroke="#3a4048" stroke-width="1.8"/>
+<circle cx="530" cy="276" r="3" fill="#3a4048"/>
+<g class="c-light"><circle cx="530" cy="180" r="38" stroke-width="1"/></g>
+<g class="box"><rect x="518" y="168" width="24" height="24" rx="3" stroke-width="0.8"/></g>
+<text class="ts" x="530" y="184" text-anchor="middle">3</text>
+<circle cx="530" cy="150" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<circle cx="530" cy="210" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<circle cx="560" cy="180" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<circle cx="500" cy="180" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<path d="M496 180 H464" fill="none" stroke="#1D9E75" stroke-width="1.8"/>
+<text class="ts" x="530" y="306" text-anchor="middle">key 1•</text>
+<path d="M430 84 V152" fill="none" stroke="#D85A30" stroke-width="1.8"/>
+<circle cx="430" cy="84" r="3" fill="#D85A30"/>
+<path d="M430 208 V276" fill="none" stroke="#3a4048" stroke-width="1.8"/>
+<circle cx="430" cy="276" r="3" fill="#3a4048"/>
+<g class="c-light"><circle cx="430" cy="180" r="38" stroke-width="1"/></g>
+<g class="box"><rect x="418" y="168" width="24" height="24" rx="3" stroke-width="0.8"/></g>
+<text class="ts" x="430" y="184" text-anchor="middle">4</text>
+<circle cx="430" cy="150" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<circle cx="430" cy="210" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<circle cx="460" cy="180" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<circle cx="400" cy="180" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<path d="M396 180 H364" fill="none" stroke="#1D9E75" stroke-width="1.8"/>
+<text class="ts" x="430" y="306" text-anchor="middle">key 0•</text>
+<path d="M330 84 V152" fill="none" stroke="#D85A30" stroke-width="1.8"/>
+<circle cx="330" cy="84" r="3" fill="#D85A30"/>
+<path d="M330 208 V276" fill="none" stroke="#3a4048" stroke-width="1.8"/>
+<circle cx="330" cy="276" r="3" fill="#3a4048"/>
+<g class="c-light"><circle cx="330" cy="180" r="38" stroke-width="1"/></g>
+<g class="box"><rect x="318" y="168" width="24" height="24" rx="3" stroke-width="0.8"/></g>
+<text class="ts" x="330" y="184" text-anchor="middle">5</text>
+<circle cx="330" cy="150" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<circle cx="330" cy="210" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<circle cx="360" cy="180" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<circle cx="300" cy="180" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<path d="M296 180 H264" fill="none" stroke="#1D9E75" stroke-width="1.8"/>
+<text class="ts" x="330" y="306" text-anchor="middle">key −1•</text>
+<path d="M230 84 V152" fill="none" stroke="#D85A30" stroke-width="1.8"/>
+<circle cx="230" cy="84" r="3" fill="#D85A30"/>
+<path d="M230 208 V276" fill="none" stroke="#3a4048" stroke-width="1.8"/>
+<circle cx="230" cy="276" r="3" fill="#3a4048"/>
+<g class="c-light"><circle cx="230" cy="180" r="38" stroke-width="1"/></g>
+<g class="box"><rect x="218" y="168" width="24" height="24" rx="3" stroke-width="0.8"/></g>
+<text class="ts" x="230" y="184" text-anchor="middle">6</text>
+<circle cx="230" cy="150" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<circle cx="230" cy="210" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<circle cx="260" cy="180" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<circle cx="200" cy="180" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<path d="M196 180 H164" fill="none" stroke="#1D9E75" stroke-width="1.8"/>
+<text class="ts" x="230" y="306" text-anchor="middle">key −2</text>
+<path d="M130 84 V152" fill="none" stroke="#D85A30" stroke-width="1.8"/>
+<circle cx="130" cy="84" r="3" fill="#D85A30"/>
+<path d="M130 208 V276" fill="none" stroke="#3a4048" stroke-width="1.8"/>
+<circle cx="130" cy="276" r="3" fill="#3a4048"/>
+<g class="c-light"><circle cx="130" cy="180" r="38" stroke-width="1"/></g>
+<g class="box"><rect x="118" y="168" width="24" height="24" rx="3" stroke-width="0.8"/></g>
+<text class="ts" x="130" y="184" text-anchor="middle">7</text>
+<circle cx="130" cy="150" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<circle cx="130" cy="210" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<circle cx="160" cy="180" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<circle cx="100" cy="180" r="3.5" fill="#fbfaf7" stroke="#6b737c"/>
+<text class="ts" x="130" y="306" text-anchor="middle">key −1</text>
+<path d="M864 180 H926" fill="none" stroke="#1D9E75" stroke-width="1.8"/>
+<text class="ts" x="932" y="174">GPIO14</text>
+<text class="ts" x="932" y="192">data</text>
+<path d="M908 84 H960" fill="none" stroke="#D85A30" stroke-width="2.2"/>
+<text class="ts" x="896" y="60" text-anchor="middle">from the 5V pin</text>
+<rect x="908" y="77" width="28" height="14" fill="#3a4048"/><rect x="911" y="77" width="4" height="14" fill="#e7e2d6"/>
+<text class="ts" x="922" y="108" text-anchor="middle">1N4007</text>
+<text class="ts" x="916" y="280">GND</text>
+<text class="ts" x="86" y="172" text-anchor="end">open</text>
+<text class="ts" x="40" y="88">5 V rail</text>
+<text class="ts" x="40" y="280">GND rail</text>
+<text class="ts" x="480" y="40" text-anchor="middle">0 to 7 is the number the firmware uses; the data runs from board to board, DOUT to DIN</text>
+</svg>

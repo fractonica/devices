@@ -233,6 +233,9 @@ constexpr MemberInfo kSensorProperties[] = {
     {4, "streaming"},
     {5, "access"},
 };
+constexpr MemberInfo kKeysCommands[] = {{1, "inject"}};
+constexpr MemberInfo kKeysEvents[] = {{1, "down"}, {2, "up"}};
+constexpr MemberInfo kKeysProperties[] = {{1, "held"}};
 constexpr MemberInfo kNodeCommands[] = {
     {1, "identify"},
     {2, "describe"},
@@ -273,6 +276,7 @@ constexpr CapInfo kCaps[] = {
     {0x0014, "fr.face", {1, 0}, kFaceCommands, {}, kFaceProperties},
     {0x0015, "fr.pixels", {1, 0}, kPixelsCommands, kPixelsEvents, kPixelsProperties},
     {0x0016, "fr.sensor", {1, 0}, kSensorCommands, kSensorEvents, kSensorProperties},
+    {0x0017, "fr.keys", {1, 0}, kKeysCommands, kKeysEvents, kKeysProperties},
     {0x00F0, "fr.node", {1, 1}, kNodeCommands, kNodeEvents, {}},
     {0x00F1, "fr.ota", {1, 0}, {}, {}, {}},
     {0x00F2, "fr.diag", {1, 0}, kDiagCommands, kDiagEvents, {}},

@@ -21,6 +21,7 @@ standard:
   0x0014: fr.face          # design face-f1 D2
   0x0015: fr.pixels        # design pixels-p1 D1
   0x0016: fr.sensor        # design phone-p1 D2
+  0x0017: fr.keys          # design terminal-t1 D10
 system:
   0x00F0: fr.node
   0x00F1: fr.ota

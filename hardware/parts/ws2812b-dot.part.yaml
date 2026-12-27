@@ -1,0 +1,17 @@
+schema: fractonica/part@1
+id: ws2812b-dot
+name: WS2812B on a round board, 11 mm
+category: module
+summary: One addressable RGB LED on a round board 11 mm across; boards chain DOUT to DIN.
+specs:
+  size: "11 mm across, about 3 mm tall with the LED"
+  supply: "3.5-5.3 V; up to 60 mA at full white"
+  data: "a high must reach 0.7 x its own supply"
+inferred: [size]
+pins:
+  - { name: 5V, desc: "supply (may be marked + or VDD)" }
+  - { name: GND, desc: ground (may be marked −) }
+  - { name: DIN, desc: "data in (DI, or the arrow's tail)" }
+  - { name: DOUT, desc: "data out (DO, or the arrow's head), to the next board's DIN" }
+notes:
+  - "From a 3.3 V board: run the LEDs from 5 V through a 1N4007. They then get about 4.3 V, and 3.3 V counts as a high."
