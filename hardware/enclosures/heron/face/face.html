@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><title>HERON's face</title>
+<!-- face.html?awake or ?asleep draws one still at 1080 x 2340; with nothing, the face lives: it looks about, blinks and talks. -->
+<body style="margin:0;background:#000"><canvas id="c" width="1080" height="2340" style="display:block"></canvas><script src="face.js"></script><script>
+const g = c.getContext('2d'), rest = { x: .12, y: -.05, lid: 0, joy: .55, talk: 0, sleep: 0, wide: .35, t: 0 }, still = location.search.slice(1);
+if (still) heronFace(g, 1080, 2340, still === 'asleep' ? { x: 0, y: 0, lid: 1, joy: .35, talk: 0, sleep: 1, wide: 0, t: 0 } : rest);
+else {
+  c.style.height = '100vh'; c.style.margin = '0 auto';
+  let x = 0, y = 0, tx = 0, ty = 0, next = 0, blink = 2;
+  const step = ms => {
+    const t = ms / 1000;
+    if (t > next) { tx = Math.random() * 1.6 - .8; ty = Math.random() * .9 - .45; next = t + 1.2 + Math.random() * 2.5; }
+    if (t > blink + .28) blink = t + 2 + Math.random() * 4;
+    x += (tx - x) * .12; y += (ty - y) * .12;
+    const b = t > blink ? Math.sin(Math.min(1, (t - blink) / .28) * Math.PI) : 0, talk = Math.sin(t * .5) > .5 ? .5 + .4 * Math.sin(t * 7) * Math.sin(t * 3.1) : 0;
+    heronFace(g, 1080, 2340, { ...rest, x, y, lid: b, talk, t }); requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+</script></body>
