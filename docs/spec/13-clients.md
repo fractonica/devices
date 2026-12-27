@@ -806,6 +806,7 @@ An app runs in the page that is a device's screen: in a browser (§13.11) and in
   A device that is away is `DEVICE_OFFLINE`; closing and shutting down it learns when it is back.
 - **What is there for a time** (`for_s`, a sound, a widget) lies over the app, which is there again afterwards. Anything to stay, or the clock, closes it.
 - What should run is kept in `FR_HOME/device-apps/state.json` and by the page, so it outlives a restart of either, and the page needs no hub to have its app again.
+- A phone's app that was closed and opened again shows its own clock: when it is back (`device.online`) and says so, the hub launches the app that is in front on it once more.
 - A LAN client with the scope `devices` may call these three. `device_app_list`, `device_app_make`, `device_app_remove`, `device_app_set` and `folder_list` name folders of the hub's machine and stay closed.
 
 **The routes** take the device's token or the key of its screen, and speak of **its own** device only. For an app that neither runs there nor is shown by a Mixer that does: `403`.

@@ -20,6 +20,7 @@ import { screensOf } from '../screens/index.ts';
 import { sendShow } from '../screens/send.ts';
 import { isOnline, propertiesOf } from '../flow/refs.ts';
 import { dropMade } from './photos.ts';
+import { createResume } from './resume.ts';
 import { type BlinkClock, blinkClock, createWakes } from './wake.ts';
 
 /** The page fetches the app's own files first, or says after 10 s that it cannot. */
@@ -71,6 +72,7 @@ export class DeviceApps {
   #off: (() => void) | null = null;
   #clock: BlinkClock | null = null;
   #wakes: { stop(): void } | null = null;
+  #resume: { stop(): void } | null = null;
 
   constructor(hub: HubContext, kinds: readonly DeviceAppKind[] = DEVICE_APP_KINDS) {
     this.#hub = hub;
@@ -93,21 +95,21 @@ export class DeviceApps {
     this.#listen();
   }
 
-  /** From now on apps wake by themselves. */
+  /** From now on apps wake by themselves, and are there again on a device that was started anew. */
   async start(clock?: BlinkClock): Promise<void> {
     clock ??= await blinkClock();
     this.#clock = clock;
-    this.#wakes = createWakes({
-      apps: this,
-      clock,
-      device: (id) => (isOnline(this.#hub, id) ? this.#hub.registry.get(id) ?? null : null),
-      covered: (r) => !['clock', 'page', 'widget', undefined].includes(propertiesOf(this.#hub, r.device)?.[`${r.instance}.showing`] as string | undefined),
-    });
+    const device = (id: string) => (isOnline(this.#hub, id) ? this.#hub.registry.get(id) ?? null : null);
+    const showing = (r: Run) => propertiesOf(this.#hub, r.device)?.[`${r.instance}.showing`] as string | undefined;
+    this.#wakes = createWakes({ apps: this, clock, device, covered: (r) => !['clock', 'page', 'widget', undefined].includes(showing(r)) });
+    this.#resume = createResume({ apps: this, events: this.#hub.events, device, showing });
   }
 
   stop(): void {
     this.#wakes?.stop();
     this.#wakes = null;
+    this.#resume?.stop();
+    this.#resume = null;
   }
 
   #file(): string {

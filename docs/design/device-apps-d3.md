@@ -44,7 +44,15 @@ Both are the same thing written the same way: **the moments of a unit** (`packag
 - **W7. A device that was away** gets what is left of the time; a line without a time still comes within a Preon of its moment. A screen that says no is not asked again for that moment.
 - **W8.** What runs on a device says when it wakes and how long a woken one stays (`wakes`, `woken`, `until` of `device_app_list`).
 
-## 4. What was built and tried (2026-12-27)
+## 4. A program that is opened again
+
+- **O1. What is in front on a device is there again when its program is opened anew.** A phone's app that was closed shows its own clock and has no page that could ask, so the hub launches the
+  app once more when the device is back (`packages/hub/src/device-apps/resume.ts`): after 1.5 s, and twice more if it did not come up.
+- **O2. One that was only out of reach is left alone**: it still says it shows the page. So is one that shows something else, and an app that was closed stays closed.
+- **O3.** A browser's page asks by itself, as before.
+- Tried with a real hub and a screen of the test's (`device-apps.test.ts`).
+
+## 5. What was built and tried (2026-12-27)
 
 All of the above. Two new kinds of setting, `marks` and `wake`; no new op, so `REGISTRY_HASH` stays `ae95feeb3e5e`. Both are edited as a draft with Save: a period half chosen would make
 devices drop photos and fetch them again.

@@ -273,6 +273,47 @@ describe('several of a kind, their settings, and a Mixer', { timeout: 60_000 }, 
   });
 });
 
+describe('a device whose program was closed and opened again', { timeout: 60_000 }, () => {
+  /** Opened anew: the same device, with nothing on its screen. */
+  async function reopened(p: Page): Promise<Page> {
+    p.node.stop();
+    await eventually('it to be away', async () => (await hub.api.ok<{ presence: string }>('device_get', { device: p.node.deviceId! })).presence !== 'online', 30_000);
+    p.storage.removeItem('fractonica.screen.screen');
+    const q = page(p.storage);
+    q.node.start();
+    await online(q);
+    return q;
+  }
+  it('has the app that is in front again, and none that was closed', async () => {
+    const p = await paired();
+    await act('launch', p, 'mixer');
+    const before = (await list()).running.find((r) => r.app === 'mixer')!;
+    const q = await reopened(p);
+    expect(q.scr.front).toBeNull();
+    await eventually('it to be there', () => q.scr.front?.app === 'mixer');
+    expect((await list()).running.find((r) => r.app === 'mixer')).toMatchObject({ state: 'front', since: before.since });
+    expect(q.shows).toHaveLength(1);
+    await act('close', q, 'mixer');
+    const r = await reopened(q);
+    await pause(3000);
+    expect(r.scr.front).toBeNull();
+    expect(r.shows).toHaveLength(0);
+    await act('shutdown', r, 'mixer');
+  });
+  it('is left alone while it still shows it: it was only out of reach', async () => {
+    const p = await paired();
+    await act('launch', p, 'mixer');
+    const { length } = p.shows;
+    p.node.stop();
+    await eventually('it to be away', async () => (await hub.api.ok<{ presence: string }>('device_get', { device: p.node.deviceId! })).presence !== 'online', 30_000);
+    p.node.start();
+    await online(p);
+    await pause(3000);
+    expect(p.shows).toHaveLength(length);
+    await act('shutdown', p, 'mixer');
+  });
+});
+
 describe('an app that wakes', { timeout: 90_000 }, () => {
   it('comes to the front at its moment, over the one that is there, and goes again', async () => {
     const p = await paired();
