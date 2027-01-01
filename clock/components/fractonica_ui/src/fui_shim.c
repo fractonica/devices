@@ -14,15 +14,8 @@
  * a whole number of the next finer one, so the parts of the cut span finer
  * than `finest` are zero and frc_format_span leaves them out.
  *
- * fui_shim_format_helion_meaning, fui_shim_format_helion_shown: the paper
- * face writes what the Helion's name means under it (the owner's choice,
- * 2026-12-04, as the iOS app's NOW does). SPEC S15.7 names the 77 Helions
- * (frc_format_helion_name) and says nothing of what the names mean, and the
- * owner chose to show the last one, Jesus (77), as the Name, "YHWH", "he who
- * is", where the circle of names closes. The texts are the iOS app's
- * (ios/App/Model/ShimCoreGaps.swift, helionMeanings, closingName,
- * closingMeaning), letter for letter, so the two clients agree until the
- * core writes them.
+ * fui_shim_format_helion_meaning supplies the same glosses as the mobile
+ * apps. The core supplies the names for every Helion, including YHWH.
  *
  * fui_shim_glyph5_*: the two-stroke balanced QUINARY phase glyph (48
  * states). The owner replaced the pair of two-stroke ternary glyphs (SPEC S4,
@@ -66,7 +59,7 @@ int fui_shim_format_span_to(const frc_span_t *span, uint8_t max_parts, frc_unit_
 }
 
 /* What the name of each Helion means in Hebrew, in the core's order (Adam
- * ... Jesus): the usual glosses of the names of Luke 3:23-38. */
+ * ... YHWH): the usual glosses of the names of Luke 3:23-38. */
 static const char *const helion_meanings[77] = {
     "man, of the ground", "appointed", "mortal man", "possession", "praise of God",            /* Adam ... Mahalaleel */
     "descent", "dedicated", "man of the spear", "powerful", "rest",                            /* Jared ... Noah */
@@ -83,17 +76,8 @@ static const char *const helion_meanings[77] = {
     "he will add", "heard", "gift of YHWH", "small", "brightness",                             /* Josech ... Naggai */
     "reserved by YHWH", "comfort", "carried", "gift of YHWH", "he will add",                   /* Esli ... Joseph II */
     "he answers", "my king", "joined", "gift", "ascent",                                       /* Jannai ... Heli */
-    "he will add", "YHWH saves",                                                               /* Joseph III, Jesus */
+    "he will add", "he who is",                                                               /* Joseph III, YHWH */
 };
-
-/* The closing Helion: the last the core names (77, Jesus), shown as the Name. */
-static int closing(uint8_t number)
-{
-    char name[FRC_HELION_NAME_SIZE];
-
-    return number < 255 && frc_format_helion_name(number, name, sizeof name) > 0 &&
-           frc_format_helion_name((uint8_t)(number + 1), name, sizeof name) <= 0;
-}
 
 static int put(const char *text, char *buf, size_t size)
 {
@@ -109,11 +93,6 @@ static int put(const char *text, char *buf, size_t size)
     return (int)n;
 }
 
-int fui_shim_format_helion_shown(uint8_t number, char *buf, size_t size)
-{
-    return closing(number) ? put("YHWH", buf, size) : frc_format_helion_name(number, buf, size);
-}
-
 int fui_shim_format_helion_meaning(uint8_t number, char *buf, size_t size)
 {
     char name[FRC_HELION_NAME_SIZE];
@@ -124,7 +103,7 @@ int fui_shim_format_helion_meaning(uint8_t number, char *buf, size_t size)
         }
         return FRC_ERR_ARG;
     }
-    return put(closing(number) ? "he who is" : helion_meanings[number - 1], buf, size);
+    return put(helion_meanings[number - 1], buf, size);
 }
 
 /* ---- the two-stroke balanced quinary glyph (48 states) ------------------ */

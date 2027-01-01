@@ -32,10 +32,8 @@
  * The Helion's name (SPEC S15.7, frc_format_helion_name: "Jesse", 34) at the
  * top centre, in capitals the counts' size, its caps' top MARGIN from the
  * edge, and under it, small (14 px capitals, a 1 px pen), what the name means
- * in Hebrew ("gift"); both hold until the Helion ends. The last Helion (77,
- * Jesus) shows the Name instead, "YHWH", "he who is", where the circle of
- * names closes (the owner's choice, 2026-12-04, as the iOS app's NOW; the
- * texts are the shim's until the core writes them: fui_shim.c). The wave
+ * in Hebrew ("gift"); both hold until the Helion ends. The core names the last Helion
+ * YHWH and the shim supplies its meaning, "he who is". The wave
  * keeps 4 px clear of the meaning's cell and of the counts' (85 px from the
  * centre, fui_i_wave_goal), in both modes.
  *
@@ -203,7 +201,7 @@ void fui_i_now_corners(fui_painter_t *p)
         fui_str_t s;
 
         fui_i_str_init(&s, text, sizeof text);
-        FUI_I_CORE(&s, fui_shim_format_helion_shown(date.eta, at_, room_));
+        FUI_I_CORE(&s, frc_format_helion_name(date.eta, at_, room_));
         fui_i_text(p, &big, fui_i_px(lay->cx), y, FUI_ALIGN_CENTER, text, s.len, 0);
         fui_i_line_until(p, end);
         fui_i_str_init(&s, text, sizeof text);

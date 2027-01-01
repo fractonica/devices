@@ -1,17 +1,6 @@
-// shim-helion-meaning.ts - TEMPORARY SHIM: what the Helions' names mean, and the name their circle closes on.
-//
-// THIS FILE IS A SHIM. The names are the core's (frc_format_helion_name, SPEC 15.7, Adam .. Jesus). Not yet in the core:
-//   what a name means in Hebrew ("gift" for Jesse, 34). Requested: frc_format_helion_meaning(number, buf, size).
-//   the name the circle of names closes on, shown in place of the last (77, Jesus): "YHWH", "he who is" (the owner's
-//   choice, 2026-12-04). Requested: frc_format_helion_closing(buf, size), frc_format_helion_closing_meaning(buf, size).
-// When they exist, delete this file and call them.
-//
-// The list is copied letter for letter from the web repository's app/model/shim-helion-meaning.js, which has it from the
-// iOS app's ShimCoreGaps.helionMeanings (the e-paper clock's fui_shim.c has the same): keep them equal. The usual glosses
-// of the names of Luke 3.23-38; a few (Admin, Arphaxad, Menna, Melea, Maath, Esli) are of uncertain origin and carry the
-// traditional gloss. No Earth unit in any of them, so pure mode may show them.
+// Temporary glosses shared with the web and mobile clocks. The names come
+// from frc_format_helion_name for the full sequence from Adam to YHWH.
 
-/** The meanings, in the order of the core's names (Adam .. Jesus), lower case (shown in engraved caps). */
 const MEANINGS: readonly string[] = Object.freeze([
   'man, of the ground', 'appointed', 'mortal man', 'possession', 'praise of God', // Adam .. Mahalaleel
   'descent', 'dedicated', 'man of the spear', 'powerful', 'rest', // Jared .. Noah
@@ -28,15 +17,8 @@ const MEANINGS: readonly string[] = Object.freeze([
   'he will add', 'heard', 'gift of YHWH', 'small', 'brightness', // Josech .. Naggai
   'reserved by YHWH', 'comfort', 'carried', 'gift of YHWH', 'he will add', // Esli .. Joseph II
   'he answers', 'my king', 'joined', 'gift', 'ascent', // Jannai .. Heli
-  'he will add', 'YHWH saves', // Joseph III, Jesus
+  'he will add', 'he who is', // Joseph III, YHWH
 ]);
-
-/** The name shown in place of the last of the core's names, and what it means. */
-export const CLOSING_NAME = 'YHWH';
-export const CLOSING_MEANING = 'he who is';
-
-/** How many Helions have a name: the names of one Nuclide. */
-export const HELION_NAMES = MEANINGS.length;
 
 /** What the name of Helion `number` (1..77) means; null outside the list. */
 export function helionMeaning(number: number): string | null {

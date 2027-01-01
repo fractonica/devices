@@ -1670,8 +1670,7 @@ static void test_step(void)
     CHECK(page_has_row(&page, "34\xCE\xB7") && !page_has_row(&page, "29\xCE\xB9") && page_has_row(&page, "Jesse"));
     CHECK(page_has_row(&page, "gift"));
     CHECK_EQ(page.rows, 5);
-    /* the last Helion shows the Name, "YHWH", "he who is" (the owner's
-     * choice; the core's name there is "Jesus"): walk to 77η */
+    /* Walk to the closing Helion, YHWH. */
     {
         frc_date_t date;
         int walk;
@@ -1902,7 +1901,7 @@ static void test_paper_fonts(void)
             uint32_t cp;
 
             CHECK((part ? fui_shim_format_helion_meaning((uint8_t)k, text, sizeof text)
-                        : fui_shim_format_helion_shown((uint8_t)k, text, sizeof text)) > 0);
+                        : frc_format_helion_name((uint8_t)k, text, sizeof text)) > 0);
             while ((cp = fui_utf8_next(&p)) != 0) {
                 missing += !fui_font_has(&fui_font_line, cp >= 'a' && cp <= 'z' ? cp - ('a' - 'A') : cp);
             }
@@ -1913,11 +1912,11 @@ static void test_paper_fonts(void)
     CHECK(fui_shim_format_helion_meaning(1, text, sizeof text) > 0 && strcmp(text, "man, of the ground") == 0);
     CHECK(fui_shim_format_helion_meaning(76, text, sizeof text) > 0 && strcmp(text, "he will add") == 0);
     CHECK(fui_shim_format_helion_meaning(77, text, sizeof text) > 0 && strcmp(text, "he who is") == 0);
-    CHECK(fui_shim_format_helion_shown(77, text, sizeof text) == 4 && strcmp(text, "YHWH") == 0);
-    CHECK(fui_shim_format_helion_shown(76, text, sizeof text) > 0 && strcmp(text, "Joseph III") == 0);
+    CHECK(frc_format_helion_name(77, text, sizeof text) == 4 && strcmp(text, "YHWH") == 0);
+    CHECK(frc_format_helion_name(76, text, sizeof text) > 0 && strcmp(text, "Joseph III") == 0);
     CHECK(fui_shim_format_helion_meaning(0, text, sizeof text) == FRC_ERR_ARG && text[0] == '\0');
     CHECK(fui_shim_format_helion_meaning(78, text, sizeof text) == FRC_ERR_ARG && text[0] == '\0');
-    CHECK(fui_shim_format_helion_shown(78, text, sizeof text) == FRC_ERR_ARG && text[0] == '\0');
+    CHECK(frc_format_helion_name(78, text, sizeof text) == FRC_ERR_ARG && text[0] == '\0');
     CHECK(fui_shim_format_helion_meaning(34, text, 4) == FRC_ERR_BUFFER && text[0] == '\0');
     CHECK(fui_shim_format_helion_meaning(34, NULL, 0) == FRC_ERR_BUFFER);
     for (k = 1; k <= 77; k++) {

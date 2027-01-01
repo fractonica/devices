@@ -19,7 +19,7 @@ import { CoreError } from './core-types.ts';
 import { dateLine, dayMonthSeconds, duration, isoLocal, isoUtc, nextCivilSecond, signedDuration, when, zoneName } from './earth.ts';
 import { TimeError } from './errors.ts';
 import { type Clock, clockLevels, inCatalogue, nowOf, type ParsedInstant, parseLevel, parseQuarter, toInstant } from './instant.ts';
-import { CLOSING_MEANING, CLOSING_NAME, HELION_NAMES, helionMeaning } from './shim-helion-meaning.ts';
+import { helionMeaning } from './shim-helion-meaning.ts';
 import { quinaryAt, quinarySyncOdometer } from './shim-quinary-glyph.ts';
 
 const us = (t: bigint | null) => (t === null ? null : String(t));
@@ -75,9 +75,6 @@ export function readHelion(core: Core, t: bigint): HelionReading | null {
     return null;
   }
   const number = cat.dateAt(t).eta;
-  if (number === HELION_NAMES) {
-    return { number, name: CLOSING_NAME, meaning: CLOSING_MEANING };
-  }
   try {
     return { number, name: frc.formatHelionName(number), meaning: helionMeaning(number) };
   } catch {

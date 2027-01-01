@@ -1888,7 +1888,7 @@ export class Fractonica {
     return m.text('frc_format_ordinal', (buf, size) => m.x.frc_format_ordinal(u16(n, 'n'), buf, size));
   }
 
-  /** The name of the Helion numbered 1..77 in its Nuclide (SPEC 15.7, the date's `eta`): "Adam" .. "Jesus", "Joseph II". */
+  /** The name of the Helion numbered 1..77 in its Nuclide (SPEC 15.7, the date's `eta`): "Adam" .. "YHWH", "Joseph II". */
   formatHelionName(number) {
     const m = this.#m;
     m.begin();

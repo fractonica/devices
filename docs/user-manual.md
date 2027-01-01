@@ -1827,8 +1827,8 @@ refresh buttons, a picture button and a text field.
 
 paper-c6 shows the **Fractonica clock** by itself (instance `face`, design `docs/design/face-f1.md`): the wave and its
 two glyphs in the middle, the Helion's name across the top (`JESSE`: the 77 Helions of a Nuclide are named Adam to
-Jesus, SPEC §15.7) with what the name means in Hebrew small under it (`GIFT`; in the 77th Helion the Name, `YHWH`,
-`HE WHO IS`, in place of Jesus), and one row along the bottom: the Pentad's mark, the Nuclide (`ε#7`), the Helion (`34η`) and the
+YHWH, SPEC §15.7) with what the name means in Hebrew small under it (`GIFT`; in the 77th Helion the Name, `YHWH`,
+`HE WHO IS`), and one row along the bottom: the Pentad's mark, the Nuclide (`ε#7`), the Helion (`34η`) and the
 Preon (`29ι`); in Earth mode the civil time, small, in the top right corner. The board draws it from the core; the hub only
 gives it the time, which it takes from the hub's own messages. It moves on its **step**, by default every **Preon**
 (about every 8.4 minutes), exactly on the Preon's boundary, and its text goes no finer than the step.

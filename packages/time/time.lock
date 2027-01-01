@@ -4,16 +4,16 @@
   "spec": "3.1.0",
   "web": {
     "repository": "https://github.com/fractonica/web",
-    "commit": "73692fdd9921b8a604f4e14e0b4832d7ec8d799d"
+    "commit": "e9efc89df3313db4dbbed8031c854163ceff5628"
   },
   "files": {
     "vendor/fractonica.wasm": {
       "from": "public/fractonica.wasm",
-      "sha256": "e111d118da0a8764a9dbd1773651c022a0def0a990d6acee2e311ebc5594a22a"
+      "sha256": "21cb12b6c41d78fe608633523ed3ea234342f967931c1b09be08edefb0342a45"
     },
     "vendor/lib/fractonica.js": {
       "from": "public/lib/fractonica.js",
-      "sha256": "a2a3c7b00f79a94ac2ce275b0576957cb109fbd0063477cb8f0a3464f7d91ec7"
+      "sha256": "ba5c5c6333bfa44a5c183988b816eebe5111e2c3465a91a16366ed1b78ce397e"
     },
     "vendor/lib/fractonica.d.ts": {
       "from": "public/lib/fractonica.d.ts",

@@ -378,11 +378,6 @@ int fui_shim_format_span_to(const frc_span_t *span, uint8_t max_parts, frc_unit_
  *  "YHWH". FRC_ERR_ARG and "" outside 1..77. Wanted from the core as
  *  frc_format_helion_meaning (section 10). fui_shim.c */
 int fui_shim_format_helion_meaning(uint8_t number, char *buf, size_t size);
-/** The name the paper face shows for Helion `number`: the core's
- *  (frc_format_helion_name), but "YHWH" for the last of them (77, Jesus),
- *  where the circle of names closes (the owner's choice). Wanted from the
- *  core as frc_format_helion_closing (section 10). fui_shim.c */
-int fui_shim_format_helion_shown(uint8_t number, char *buf, size_t size);
 /** A buffer for every meaning: 22 bytes + NUL ("YHWH has been gracious"). */
 #define FUI_SHIM_HELION_MEANING_SIZE 24
 

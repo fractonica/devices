@@ -28,6 +28,7 @@ import {
   quinaryOutline,
   quinaryState,
   quinarySyncOdometer,
+  readHelion,
   readLadder,
   readNext,
   readNow,
@@ -73,6 +74,13 @@ function refuses(fn: () => unknown, reason: string, text?: RegExp): void {
 }
 
 describe('the vendored core', () => {
+  it('closes the Nuclide with YHWH in both the binding and the hub reading', () => {
+    const t = 1_792_230_000_000_000n;
+    expect(core.frc.formatHelionName(77)).toBe('YHWH');
+    expect(readHelion(core, t)).toEqual({ number: 77, name: 'YHWH', meaning: 'he who is' });
+    expect(readHelion(core, core.cat.cycleAt(t, 6).end!)).toMatchObject({ number: 1, name: 'Adam' });
+  });
+
   it('is the module time.lock pins: its sha256 and the versions it reports', () => {
     const lock = JSON.parse(readFileSync(join(PKG, 'time.lock'), 'utf8')) as { core: string; spec: string; files: Record<string, { sha256: string }> };
     for (const [rel, entry] of Object.entries(lock.files)) {
