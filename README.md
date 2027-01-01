@@ -1,14 +1,33 @@
 # Fractonica devices
 
-The Fractonica device framework: firmware for small ESP32 devices, the hub that runs them from a Mac, and the
-clock firmware that is to become one of them.
+Build an ESP32 node, connect it to a hub and control it through the dashboard, the CLI or a paired app.
+The hub can run on a Mac or a Linux board. The standalone clock firmware and simulator live in [clock/](clock/README.md).
+
+## Quick start
+
+For the dashboard and CLI, use Node.js 24.12 or later and pnpm 11. The workspace pins the pnpm version.
+The [setup guide](docs/GETTING-STARTED.md) covers USB tooling, Python, ESP-IDF and provisioning.
+
+```sh
+git clone https://github.com/fractonica/devices.git
+cd devices
+pnpm install --frozen-lockfile
+pnpm --filter @fractonica/dashboard build
+pnpm fr time
+```
+
+The time command works without a hub. For a local hub, run `pnpm fr hub start` and open
+[the dashboard](http://127.0.0.1:7420/). Use the [user manual](docs/user-manual.md) to pair a client
+or provision a board. Review [network access](#security) before starting a hub.
+
+## What runs where
 
 - **Node firmware** (`firmware/`): ESP-IDF v6.1, C++23 components `fr_*` (node runtime, network link, OTA,
   identity, diagnostics, an LVGL display backend), built per *profile* from a hardware library of boards, drivers
   and parts (`hardware/`).
 - **One schema** (`schema/`): the wire protocol and the capabilities in YAML. Codegen (`packages/codegen`) turns it
   into C++, TypeScript and golden vectors; `fr gen --check` keeps them in step.
-- **The hub** (`packages/hub`): a Node daemon on the Mac that owns the USB ports, provisions, flashes, updates over
+- **The hub** (`packages/hub`): a Node.js daemon that owns the USB ports, provisions, flashes, updates over
   the air, routes and logs, with a React dashboard (`packages/dashboard`).
 - **One operation registry** (`packages/protocol`), served as REST, as the `fr` CLI (`packages/cli`) and as MCP
   tools, plus an app SDK (`packages/sdk`) and a Claude Code plugin (`plugin/`).
@@ -17,17 +36,21 @@ clock firmware that is to become one of them.
   port** (7424) with a token each; `fr records` reads and writes them on the hub's own machine. An embedding worker
   can add search by meaning. It serves the API of the earlier Fractonica app's journal hub and can import that hub's
   data ([spec 12](docs/spec/12-records.md), [13](docs/spec/13-clients.md)).
-- **Apps on the network** use the same client port and token to see and drive the boards, and an app can itself be a
-  device of the fleet ([spec 13 §13.9–13.10](docs/spec/13-clients.md)): `Package.swift` is the node runtime for iOS
-  and macOS programs ([`firmware/components/fr_embed`](firmware/components/fr_embed/README.md)).
+- **Apps on the network** use the same client port and token to see and drive the boards. An app can itself be a
+  device of the fleet ([spec 13](docs/spec/13-clients.md)). Both [Apple](https://github.com/fractonica/ios)
+  and [Android](https://github.com/fractonica/android) apps use the [embedded node](firmware/components/fr_embed/README.md)
+  via SwiftPM and JNI respectively.
+- **Feed** combines journal entries and captures from boards. Choose **by Helion** to see entries grouped into
+  four quadrants, or **on the wave** to zoom out across longer periods. [Flows](docs/design/flow-f1.md)
+  can automate captures. [Linked hubs](docs/design/multi-hub-m2.md) can share a network.
 - **A browser as a device** ([spec 13 §13.11](docs/spec/13-clients.md)): open a page of the hub on any tablet, phone or
   laptop and it is a screen, a button and a speaker of the fleet. `fr screen` puts anything on it. It is made with
   `@fractonica/node` (`packages/node`), a device in TypeScript.
 - **Fractonica time** (`packages/time`): the temporal core's WebAssembly build, vendored from the web repository and
   locked, behind `fr time` (no hub needed), the hub's `time_*` operations and its `time.threshold` events.
 - **The clock** (`clock/`): the Fractonica clock firmware with its host simulator, a standalone ESP-IDF 5.5
-  project. It has run on an ESP32-C6 with a round GC9A01. Stage 5 of the merge plan folds it into the framework,
-  on ESP-IDF 6.1, as a face capability of the framework node.
+  project. It has run on an ESP32-C6 with a round GC9A01. For a clock on a framework node,
+  see the `fr.face` and `fr.rtc` capabilities.
 
 "Core" means two things here: the **temporal core** is the Fractonica clock library, the sibling repository
 [`core`](https://github.com/fractonica/core) (`../core`); the **node runtime** is the firmware component `fr_core`.
@@ -39,61 +62,41 @@ firmware/    ESP-IDF 6.1: apps (node, gateway, hwprobe), components fr_*, profil
 hardware/    boards, drivers, parts, wiring guides, enclosures (printed cases); bench/bench.example.yaml (an example HIL bench)
 schema/      protocol, registry and capabilities (the source of truth), golden vectors (generated)
 packages/    TypeScript: protocol, codegen, sdk, host, hub, cli, dashboard (with the Bench page: wiring guides,
-             parts), time (the temporal core's wasm build)
+             parts), time (the temporal core's wasm build), node and device-page (browser devices)
 apps/        example apps a hub runs (fr app new, fr app dev, fr app deploy)
 tests/       e2e and HIL gate scenarios (opt-in, need boards), the virtual-fleet sim
 tools/       host-test.mjs (host C++ suite, and on a Mac the Swift package), pytools (esptool sidecar)
 plugin/      the Claude Code plugin (fr mcp, skills)
 docs/        spec/, design/ (decision records the code cites), user-manual.md
-clock/       the clock firmware (ESP-IDF 5.5) and its simulator, until stage 5
+clock/       the clock firmware (ESP-IDF 5.5) and its simulator
 ```
 
-## Status
+## Development checks
 
-This repository was `fractonica/esp32` (the clock). On 2026-11-13 the framework's history from
-`fractonica/hardware` was merged in, filtered: the Linux boards (`hosts/`), six bench web apps, the research and
-spike notes and personal data were left out; they stay in the archived `fractonica/hardware`. The clock moved to
-`clock/`. The merge plan and review is `HARDWARE-REVIEW.md` in the owner's workspace (not published).
+```sh
+pnpm typecheck
+pnpm fr gen --check
+pnpm vitest run packages/dashboard
+pnpm test
+```
 
-Checked at the merge, on the owner's Mac (a record of that day: `web/bench` has since been folded into the dashboard, and the typecheck and test scripts no longer look in `web/`):
+The generator checks the schema outputs and compares vendored files with the sibling `web` checkout
+when present. [time.lock](packages/time/time.lock) records the WebAssembly and binding hashes for SPEC 3.1.0.
+The [dashboard tokens](packages/dashboard/src/design/tokens.lock) have a separate lock.
 
-- typecheck (root, dashboard, web/bench): clean. vitest, one package at a time: 2,432 of 2,432 passed in the seven
-  packages, and web/bench's 8. Timing-sensitive cases can fail under heavy machine load and pass when re-run alone.
-  On a fresh checkout the first CLI run fetches LVGL and builds the desktop renderer (about a minute here).
-  `fr gen --check`: 195 files, 0 stale. Host C++ suite (ASan + UBSan): 975 tests, all passing since stage 2 fixed a
-  race in `sim_node_strand_runs_its_jobs_in_post_order_one_at_a_time` (it then passed 20 runs in a row).
-- The hub's full count needs three things a fresh checkout does not have, or tests skip (everything else runs):
-  `build/host-tests/fr_net_node` (built by `node tools/host-test.mjs`) for the interop suites;
-  `build/host-fleet/fr_fleet` (built only by `node tools/host-test.mjs --fleet`; the plain run's
-  `build/host-tests/fr_fleet` is not the one used) for `fleet-hub.test.ts` and `fleet-gateway.test.ts`, 20 tests;
-  and a local `hardware/bench/lab.bench.yaml` (git-ignored; copy `bench.example.yaml`) for the HIL interop suite and
-  the T-HIL dry run, 10 tests. A fresh clone without any of them ran 1,409 hub tests and skipped 105.
-- ESP-IDF 6.1 build of profile `c6w-scale` (debug): 1,744,992 bytes, 0 compiler warnings, 11 % of its slot free.
-- The clock: `cd clock/sim && make test` passes (140 golden images, 943 firmware-loop checks); the ESP-IDF 5.5.1
-  build for the ESP32-C6 + GC9A01 is 273,344 bytes, 0 warnings.
-- Since the merge (stage 2 of the plan): the hub opens only the USB ports of boards it knows and leaves the others
-  to `idf.py`, esptool or a browser (`fr ports`, with lend, ignore and claim); it logs crashes and survives a failing
-  timer loop; it prunes finished jobs, keeps per-frame camera telemetry out of `hub.db`, rotates `hub.log` and
-  compacts on request (`fr hub compact`); `fr mcp` starts no hub unless asked and marks destructive tools; `fr` runs
-  from any directory through `packages/cli/bin/fr.mjs`; `fr serial idf <board>` runs `idf.py flash monitor` on a lent
-  port. A broken hand edit of `config.json` keeps the settings read before it. Setup is in
-  [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md).
-- Since stage 2 (stage 3 of the plan): the temporal core in the CLI and the hub. `packages/time` vendors the web
-  repository's `fractonica.wasm` and its binding byte for byte, pinned by `time.lock` (core 0.2.0, SPEC 2.2.0), and
-  `fr gen --check` reports drift from `../web` when that checkout is beside this one. `fr time` (now, `--earth`,
-  `--watch`, `stamp`, `parse`, `ladder`, `next`, `span`, `sync`) runs without a hub in about 100 ms here; the hub
-  serves `time_now`, `time_convert`, `time_ladder` and `time_next` (which `fr mcp` also answers itself) and publishes
-  `time.threshold` events. Its tests pin SPEC vectors A, B, C and the anchor. The SDK's `FractonicaError` is now
-  `HubError` (the old name stays as a deprecated alias).
-- Stage 4 of the plan: the dashboard redrawn in the site's Astrolabe language (fractonica.com), styled only from the
-  site's token table (vendored and locked like the core; no Tailwind), with the temporal core in the browser. Six
-  pages on a rail: Hub (the present as a small instrument, the fleet as beads, the hub's health), Devices and Device
-  (controls generated from the catalog), Provision (a new board in six steps around a ring of stage arcs, builds,
-  preview-then-deploy OTA), Live, Bench (the old `web/bench` app, folded in) and Settings. PURE / EARTH as on the
-  site: pure mode shows only Fractonica units.
-- Not done yet (stages 5 and 6 of the plan): the clock on the framework (with pushing time to
-  devices, devices reporting their core version, and `fr rtc` becoming `fr rtc`), a setup command with prebuilt
-  firmware images (a first board still needs ESP-IDF 6.1 and a build), CI.
+For host firmware tests run `node tools/host-test.mjs`. Some hub integration tests need the resulting
+`build/host-tests/fr_net_node`. Fleet tests need `node tools/host-test.mjs --fleet`. Hardware tests
+require a separately configured bench. See [AGENTS.md](AGENTS.md) for prerequisites and test coverage.
+
+## The Fractonica repositories
+
+| Repository | What it contains |
+|---|---|
+| [core](https://github.com/fractonica/core) | C99 clock library and the [clock specification](https://github.com/fractonica/core/blob/main/docs/SPEC.md) |
+| [web](https://github.com/fractonica/web) | Browser clock, WebAssembly module and JavaScript bindings for [fractonica.com](https://fractonica.com) |
+| [ios](https://github.com/fractonica/ios) | SwiftUI clock and journal for iPhone, iPad and Mac, plus Fractonica Device for iOS |
+| [android](https://github.com/fractonica/android) | Fractonica and Fractonica Device for Android, built with Kotlin and Compose |
+| **[devices](https://github.com/fractonica/devices)** (this repo) | Hub, dashboard, CLI, SDK, node runtime, ESP32 firmware and the [standalone clock](https://github.com/fractonica/devices/tree/main/clock) |
 
 ## Security
 
