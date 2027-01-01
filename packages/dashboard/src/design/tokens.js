@@ -90,6 +90,17 @@ const ASTROLABE = Object.freeze({
     markSpacing: Object.freeze([19, 26, 33]), // px, repeating
     vignette: 0.7, //    plate -> void over this share of the longer side
   }),
+  /** The Earth seen from the Moon on a dark plate (drawing/earth.js), as the iPhone's: land by day and sea by night
+   * are `light`, the rest `dark`. Canvas only (no CSS variables). */
+  globe: Object.freeze({
+    light: '#e9ecf0',
+    dark: '#0a0c10',
+    penumbra: 0.28, //   how far the Moon's shadow turns a colour into the other, in its penumbra
+    umbra: 1, //         and in its umbra
+    limb: '#48525e',
+    mirror: '#8d96a3', // the line the mirrored Earth is folded on
+    mark: '#e9ecf0',
+  }),
 });
 
 const BASALT = Object.freeze({
@@ -138,6 +149,15 @@ const BASALT = Object.freeze({
   glow: ASTROLABE.glow,
   alpha: ASTROLABE.alpha,
   ground: ASTROLABE.ground,
+  globe: Object.freeze({
+    light: '#ece2cc',
+    dark: '#120f0c',
+    penumbra: 0.28,
+    umbra: 1,
+    limb: '#6a5e4d',
+    mirror: '#9d917b',
+    mark: '#ece2cc',
+  }),
 });
 
 /**

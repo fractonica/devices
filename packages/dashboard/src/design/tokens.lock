@@ -2,12 +2,12 @@
   "schema": "fractonica.tokens-lock/1",
   "web": {
     "repository": "https://github.com/fractonica/web",
-    "commit": "73692fdd9921b8a604f4e14e0b4832d7ec8d799d"
+    "commit": "9925f1c25dbceaf81a931eb0d2777acb8ed7aed7"
   },
   "files": {
     "tokens.js": {
       "from": "public/app/design/tokens.js",
-      "sha256": "c9cb79cd06184184f0e5378f5aa4cab192c565b22a593f2f01a972740a2b6921"
+      "sha256": "11f379f095a55e16fec5b1c0c6b32d7249c7e572d365826281591b934a9eecc1"
     }
   }
 }
