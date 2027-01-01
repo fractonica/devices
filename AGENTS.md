@@ -176,7 +176,9 @@ The dashboard (`packages/dashboard`, stage 4) is drawn in the site's Astrolabe l
   hub can issue (`state/hub-issued.ts`) is never a form, it renders `HubRuns`. No button under `pages/device` says
   "Send". The camera panel reads the `/app` token the hub injects into the dashboard's index (`api/app-token.ts`) and
   streams through `api/stream.ts` (only `@fractonica/sdk/wire`, `/camera`, `/audio` and `/samples` are bundled).
-- **The Feed** (`pages/feed.tsx`): an entry is drawn by `pages/feed/draw.tsx`: `TYPES[<type>]` if there is one, else by
+- **The Feed** (`pages/feed.tsx`): a block for each Helion, its wave over four columns, an entry in the quadrant it came
+  in (`state/feed-helions.ts`: a quadrant holds its first instant; every boundary is the core's); or, chosen on the page, one continuous wave with the longer periods over it
+  (`pages/feed/strip.tsx`, `state/feed-wave.ts`: a quarter is named by both its ends). An entry is drawn by `pages/feed/draw.tsx`: `TYPES[<type>]` if there is one, else by
   its medium. A drawing for a type of the owner's own is one line there.
 - **A view** (`src/views/`, design phone-p1 D8, [08 §8.14](docs/spec/08-hub.md)) is one instrument shown live. The same
   component stands on the instrument's page, on the wall (`pages/wall.tsx`) and in a window (`pages/view.tsx`, no shell).

@@ -1,6 +1,7 @@
 /*
- * feed.css - the Feed page (pages/feed.tsx): the filters as chips, the rows on hairlines (time, who, what), and the
- * clock's moments as quiet engraved lines. Tokens only (styles/base.css header).
+ * feed.css - the Feed page (pages/feed.tsx): the filters as chips, then a block for each Helion: its wave from edge to
+ * edge and under each quarter of the wave the entries that came in it. An opened entry widens its quadrant, and the wave
+ * with it (--q1 … --q4). Tokens only (styles/base.css header).
  */
 
 .feed-filters {
@@ -26,25 +27,246 @@
   padding-bottom: var(--sp-4);
 }
 
-/* ------------------------------------------------------------------ a row */
-
-.feed-row {
-  display: grid;
-  grid-template-columns: 11em minmax(6rem, 9rem) minmax(0, 1fr);
-  column-gap: var(--sp-4);
+.feed-nuclide {
+  display: flex;
   align-items: baseline;
-  padding: 10px 0 9px;
-  border-bottom: var(--hair) solid var(--c-etch2);
+  gap: var(--sp-3);
+  padding: var(--sp-5) 0 var(--sp-2);
+  font-size: var(--fs-value);
+  font-weight: inherit;
+  color: var(--c-bone);
+}
+
+.feed-gap {
+  padding: var(--sp-3) 0;
+  border-top: var(--hair) solid var(--c-etch2);
+  text-align: center;
+  font-size: var(--fs-earth);
+  color: var(--c-ash);
+}
+
+.feed-outside {
+  padding: var(--sp-4) 0;
+  border-top: var(--hair) solid var(--c-etch2);
+}
+
+/* --------------------------------------------------------------- a Helion */
+
+.feed-helion {
+  --q1: 1fr;
+  --q2: 1fr;
+  --q3: 1fr;
+  --q4: 1fr;
+  padding: var(--sp-4) 0 var(--sp-5);
+  border-top: var(--hair) solid var(--c-etch2);
+}
+
+.feed-helion:has(.feed-quadrant:nth-child(1) [data-open]) {
+  --q1: 3fr;
+}
+
+.feed-helion:has(.feed-quadrant:nth-child(2) [data-open]) {
+  --q2: 3fr;
+}
+
+.feed-helion:has(.feed-quadrant:nth-child(3) [data-open]) {
+  --q3: 3fr;
+}
+
+.feed-helion:has(.feed-quadrant:nth-child(4) [data-open]) {
+  --q4: 3fr;
+}
+
+.feed-helion-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-4);
+}
+
+.feed-helion-name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  font-size: var(--fs-title);
+  font-weight: inherit;
+  color: var(--c-bone);
+}
+
+.feed-helion-aside {
+  margin-left: auto;
+}
+
+.feed-wave,
+.feed-quadrants {
+  display: grid;
+  grid-template-columns: minmax(0, var(--q1)) minmax(0, var(--q2)) minmax(0, var(--q3)) minmax(0, var(--q4));
+}
+
+.feed-wave {
+  margin-top: var(--sp-3);
+}
+
+.feed-wave-quarter {
+  position: relative;
+  height: 52px;
+}
+
+.feed-wave-quarter svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.feed-wave-quarter path,
+.feed-mark path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.feed-wave-quarter .base {
+  stroke: var(--c-etch2);
+  stroke-width: 0.75px;
+}
+
+.feed-wave-quarter .line {
+  stroke: var(--c-etch3);
+  stroke-width: 1.25px;
+}
+
+.feed-wave-quarter[data-state='lit'] .line {
+  stroke: var(--c-lumen);
+  stroke-width: 2px;
+}
+
+.feed-wave-quarter[data-state='ahead'] .line,
+.feed-wave-quarter[data-now] > svg:first-child .line {
+  stroke: var(--c-etch3);
+  stroke-width: 1.25px;
+  stroke-dasharray: 2 4;
+}
+
+/* the running quarter up to now, over the dashes of what is ahead */
+.feed-wave-quarter .feed-wave-done {
+  position: absolute;
+  inset: 0;
+}
+
+.feed-bead {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--c-lumen);
+  box-shadow: 0 0 0 3px var(--c-void);
+  transform: translate(-50%, -50%);
+}
+
+.feed-bead[data-now] {
+  background: var(--c-void);
+  border: 1.5px solid var(--c-bone);
+}
+
+.feed-across {
+  padding-top: var(--sp-3);
+}
+
+.feed-across .feed-curve {
+  max-width: none;
+}
+
+/* -------------------------------------------------------------- a quadrant */
+
+/* its left edge falls from the moment on the wave it begins at */
+.feed-quadrant {
+  min-width: 0;
+  padding: var(--sp-3) var(--sp-3) 0 10px;
+  border-left: var(--hair) solid var(--c-etch2);
+}
+
+.feed-quadrant[data-state='lit'] {
+  border-left-color: var(--c-lumen-dim);
+}
+
+.feed-quadrant-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--sp-2);
+  font-size: var(--fs-earth);
+}
+
+.feed-quadrant-time {
+  color: var(--c-ash);
+  white-space: nowrap;
+}
+
+.feed-quadrant-time .earth,
+.feed-time .earth {
+  margin-left: 0.5em;
+}
+
+.feed-quadrant[data-state='ahead'] {
+  opacity: 0.55;
+}
+
+.feed-mark {
+  display: none;
+  flex: none;
+  align-self: center;
+  width: 32px;
+  height: 14px;
+  overflow: visible;
+}
+
+.feed-mark path {
+  stroke: var(--c-etch3);
+  stroke-width: 1px;
+}
+
+.feed-mark path[data-lit] {
+  stroke: var(--c-lumen);
+  stroke-width: 2.5px;
+}
+
+.feed-note {
+  font-size: var(--fs-earth);
+  color: var(--c-ash);
+}
+
+/* --------------------------------------------------------------- an entry */
+
+/* short ones stand side by side, so two pictures of one moment are seen as that */
+.feed-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--sp-4) var(--sp-3);
+  padding-top: var(--sp-3);
+}
+
+.feed-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
   font-size: var(--fs-data);
 }
 
-/* a picture alone has no line of text to stand on: its foot would pull the time down */
-.feed-row:has(> .feed-entry > .feed-media:first-child) {
-  align-items: start;
+.feed-item[data-words],
+.feed-item:has([data-open], .feed-curve, .feed-levels, .feed-value, audio) {
+  flex: 1 0 100%;
 }
 
-html[data-mode='earth'] .feed-row {
-  grid-template-columns: 15em minmax(6rem, 9rem) minmax(0, 1fr);
+.feed-by {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--sp-2);
+  font-size: var(--fs-earth);
+  color: var(--c-ash);
 }
 
 .feed-time {
@@ -52,12 +274,7 @@ html[data-mode='earth'] .feed-row {
   white-space: nowrap;
 }
 
-.feed-time .ui-ftime-stack {
-  align-items: flex-start;
-}
-
 .feed-who {
-  color: var(--c-bone);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -71,7 +288,7 @@ html[data-mode='earth'] .feed-row {
 }
 
 .feed-title {
-  font-size: var(--fs-value);
+  font-size: var(--fs-data);
   color: var(--c-bone);
   overflow-wrap: anywhere;
 }
@@ -88,12 +305,19 @@ html[data-mode='earth'] .feed-row {
   overflow-wrap: anywhere;
 }
 
-/* the type of an entry, when its owner gave it one, under who sent it */
-.feed-type {
-  display: block;
+.feed-words {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+}
+
+.feed-text[data-folded] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  line-clamp: 6;
   overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--c-ash);
 }
 
 .feed-value {
@@ -160,6 +384,14 @@ html[data-mode='earth'] .feed-row {
   text-align: center;
   color: var(--c-bone);
   background: color-mix(in srgb, var(--c-void) 62%, transparent);
+}
+
+.feed-playing {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  width: 100%;
 }
 
 .feed-media video {
@@ -259,28 +491,296 @@ html[data-mode='earth'] .feed-row {
   vector-effect: non-scaling-stroke;
 }
 
-/* ---------------------------------------------------------------- a moment */
+/* ------------------------------------------------------------ on the wave */
 
-.feed-moment {
-  display: grid;
-  grid-template-columns: 11em minmax(var(--sp-3), 1fr) auto minmax(var(--sp-3), 1fr);
+.feed-strip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding-top: var(--sp-3);
+}
+
+.feed-strip-bar {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  column-gap: var(--sp-4);
-  padding: 11px 0 10px;
-  font-size: var(--fs-data);
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-4);
 }
 
-html[data-mode='earth'] .feed-moment {
-  grid-template-columns: 15em minmax(var(--sp-3), 1fr) auto minmax(var(--sp-3), 1fr);
+.feed-periods {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-4);
 }
 
-.feed-moment .feed-time {
+.feed-period-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-4);
+}
+
+.feed-period-key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 6px 0;
+}
+
+.feed-period-key i {
+  width: 22px;
+  border-top: var(--wave-w) solid var(--wave);
+}
+
+.feed-period-key[aria-pressed='false'] {
+  opacity: 0.45;
+}
+
+/* each period in its own stroke: the longer it is, the broader and the quieter, so the entries' wave stays in front */
+.feed-strip [data-level='6'] {
+  --wave: var(--c-lumen);
+  --wave-w: 2px;
+}
+
+.feed-strip [data-level='5'] {
+  --wave: var(--c-lumen-mid);
+  --wave-w: 1px;
+}
+
+.feed-strip [data-level='4'] {
+  --wave: var(--c-bone);
+  --wave-w: 1.5px;
+}
+
+.feed-strip [data-level='3'] {
+  --wave: var(--c-ash);
+  --wave-w: 3px;
+}
+
+.feed-strip [data-level='2'] {
+  --wave: var(--c-etch3);
+  --wave-w: 5px;
+}
+
+.feed-strip [data-level='1'],
+.feed-strip [data-level='0'] {
+  --wave: var(--c-etch2);
+  --wave-w: 7px;
+}
+
+.feed-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--c-etch3) transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.feed-strip-inner {
+  position: relative;
+}
+
+.feed-ruler {
+  position: relative;
+  height: 24px;
+}
+
+/* clip, not hidden: hidden would hold the label to the part instead of to what is seen of it */
+.feed-ruler-part {
+  position: absolute;
+  top: 0;
+  bottom: 4px;
+  overflow: clip;
+  border-left: var(--hair) solid var(--c-ash);
+  border-bottom: var(--wave-w) solid var(--wave);
+  white-space: nowrap;
+  font-size: var(--fs-earth);
+  line-height: 17px;
+  color: var(--c-bone);
+}
+
+.feed-ruler-part > span {
+  position: sticky;
+  left: 0;
+  padding: 0 6px;
+}
+
+.feed-ruler-part .earth {
+  margin-left: 0.6em;
+}
+
+.feed-waves {
+  position: relative;
+}
+
+.feed-waves svg {
+  position: absolute;
+  top: 0;
+  height: 100%;
+}
+
+.feed-waves path {
+  fill: none;
+  stroke: var(--wave);
+  stroke-width: var(--wave-w);
+  stroke-linejoin: round;
+}
+
+.feed-waves path[data-ahead] {
+  opacity: 0.35;
+}
+
+.feed-waves .base,
+.feed-waves .mark {
+  stroke: var(--c-etch2);
+  stroke-width: 1px;
+}
+
+.feed-waves .mark {
+  stroke: var(--c-etch3);
+  stroke-dasharray: 2 5;
+}
+
+.feed-now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding-left: 6px;
+  border-left: var(--hair) solid var(--c-lumen);
+}
+
+.feed-on-wave {
+  position: absolute;
+  min-width: 11px;
+  height: 11px;
+  border-radius: 6px;
+  background: var(--c-lumen);
+  box-shadow: 0 0 0 3px var(--c-void);
+  transform: translate(-50%, -50%);
+}
+
+.feed-on-wave[data-face] {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--c-void);
+  box-shadow: none;
+  font-size: 17px;
+  line-height: 26px;
+  text-align: center;
+}
+
+.feed-on-wave[aria-pressed='true'],
+.feed-on-wave:hover {
+  z-index: 1;
+  box-shadow: 0 0 0 1.5px var(--c-lumen);
+}
+
+.feed-on-wave-count {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  transform: translateX(-50%);
+  font-size: var(--fs-label);
+  line-height: 14px;
+  color: var(--c-bone);
+}
+
+.feed-cards {
+  position: relative;
+}
+
+.feed-slot {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding-left: 7px;
+  overflow: clip;
+  border-left: var(--hair) solid var(--c-etch2);
+}
+
+.feed-slot[data-lit] {
+  border-left-color: var(--c-lumen-dim);
+}
+
+.feed-slot-cards {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--sp-2) 6px;
+  padding-top: 6px;
+}
+
+.feed-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 70px;
+  text-align: left;
+  font-size: var(--fs-earth);
+  line-height: 17px;
+  color: var(--c-bone);
+}
+
+.feed-card-words {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.feed-card-words[data-alone] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  line-clamp: 6;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.feed-card img {
+  display: block;
+  width: 100%;
+  height: 118px;
+  object-fit: cover;
+  border: var(--hair) solid var(--c-etch2);
+  border-radius: var(--radius);
+  background: var(--c-etch1);
+}
+
+.feed-card:hover img {
+  border-color: var(--c-etch3);
+}
+
+.feed-card[aria-pressed='true'] img {
+  border-color: var(--c-lumen);
+}
+
+.feed-card-rest {
   color: var(--c-ash);
 }
 
-.feed-moment-rule {
-  height: 0;
+.feed-chosen {
+  padding-top: var(--sp-3);
   border-top: var(--hair) solid var(--c-etch2);
+}
+
+/* the strip stays in sight over it; the room is there before the picture is */
+.feed-chosen .feed-still[data-open] {
+  width: auto;
+}
+
+.feed-chosen .feed-still[data-open] img,
+.feed-chosen video {
+  width: auto;
+  height: 56vh;
+}
+
+.feed-chosen-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 /* ------------------------------------------------------------------- phone */
@@ -307,23 +807,29 @@ html[data-mode='earth'] .feed-moment {
     flex: none;
   }
 
-  .feed-row,
-  html[data-mode='earth'] .feed-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: var(--sp-2);
+  /* the wave stays whole over the entries; the quadrants stand under each other, each marked with its quarter of it */
+  .feed-helion {
+    --q1: 1fr !important;
+    --q2: 1fr !important;
+    --q3: 1fr !important;
+    --q4: 1fr !important;
   }
 
-  .feed-entry {
-    grid-column: 1 / -1;
-  }
-
-  .feed-moment,
-  html[data-mode='earth'] .feed-moment {
+  .feed-quadrants {
     grid-template-columns: minmax(0, 1fr);
-    row-gap: 4px;
+    row-gap: var(--sp-4);
+    padding-top: var(--sp-3);
   }
 
-  .feed-moment-rule {
+  .feed-quadrant {
+    padding: 0 0 0 var(--sp-3);
+  }
+
+  .feed-quadrant:not([data-state='lit']):not(:has(.feed-note)) {
     display: none;
+  }
+
+  .feed-mark {
+    display: block;
   }
 }

@@ -1,5 +1,5 @@
-// The Feed page's own logic (designs feed-f1 F5, F6, flow-f1 D3): what the filters ask the hub for, and the timeline the
-// answers make: records newest first, the clock's moments between them. Pure, so the tests run in node; the page
+// The Feed page's own logic (designs feed-f1 F5, F6, flow-f1 D3): what the filters ask the hub for, and an
+// entry's words, files and drawings. How the entries stand under their Helions is feed-helions.ts. Pure, so the tests run in node; the page
 // (pages/feed.tsx) and its entries (pages/feed/draw.tsx) render what these return.
 
 import type { FeedMoment, RecordView } from '@fractonica/protocol/client';
@@ -40,33 +40,6 @@ export function feedQuery(f: FeedFilter, sinceUs: bigint | null): OpInput<'feed_
 /** A capability as a chip says it: "battery", "analog in". */
 export const capWord = (cap: string): string => cap.replace(/^fr\./, '').replaceAll('_', ' ');
 
-export type FeedItem =
-  | { key: string; sort: 'moment'; time: number; moment: FeedMoment }
-  | { key: string; sort: 'record'; time: number; record: RecordView };
-
-/** The pages as one timeline, newest first; at one instant the records come before the moment they began at. */
-export function feedItems(pages: readonly { records: readonly RecordView[]; moments: readonly FeedMoment[] }[]): FeedItem[] {
-  const seen = new Set<string>();
-  const items: FeedItem[] = [];
-  for (const page of pages) {
-    for (const r of page.records) {
-      if (!seen.has(r.id)) {
-        seen.add(r.id);
-        items.push({ key: r.id, sort: 'record', time: r.time, record: r });
-      }
-    }
-    for (const m of page.moments) {
-      const key = `m:${m.time}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        items.push({ key, sort: 'moment', time: m.time, moment: m });
-      }
-    }
-  }
-  const rank = (i: FeedItem) => (i.sort === 'moment' ? 1 : 0);
-  return items.sort((a, b) => b.time - a.time || rank(a) - rank(b));
-}
-
 export interface FeedMedia {
   /** What to show: a still's hash (null for a sound or a file). */
   still: string | null;
@@ -74,6 +47,8 @@ export interface FeedMedia {
   play: { hash: string; what: 'video' | 'audio' } | null;
   /** The whole picture, for a photo. */
   photo: string | null;
+  /** Width over height of the picture, when the record says it: its place is kept while it loads. */
+  ratio?: number;
   name: string;
 }
 
@@ -91,6 +66,7 @@ export function mediaOf(r: RecordView): FeedMedia[] {
         still: video ? (poster ?? b.hash) : image ? b.hash : null,
         play: video ? { hash: b.hash, what: 'video' as const } : audio ? { hash: b.hash, what: 'audio' as const } : null,
         photo: image ? b.hash : null,
+        ...(typeof b.width === 'number' && typeof b.height === 'number' && b.width > 0 && b.height > 0 ? { ratio: b.width / b.height } : {}),
         name: typeof b.name === 'string' ? b.name : b.role,
       };
     });

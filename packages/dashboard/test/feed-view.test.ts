@@ -1,5 +1,5 @@
 // The Feed page (src/pages/feed.tsx, feed/draw.tsx, state/feed-view.ts; designs feed-f1 F5, F6, flow-f1 D3): what the
-// filters ask the hub, how pages of records and moments become one timeline, the curve's geometry, a record's files and
+// filters ask the hub, how pages of records and moments become Helions with four quadrants, the curve's geometry, a record's files and
 // words; and the page rendered to a string: every medium drawn, a type it never heard of as its medium, nothing Earth in
 // pure mode, Earth's translations after ⊕ in Earth mode.
 
@@ -11,7 +11,9 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FeedMoment, RecordView } from '@fractonica/protocol/client';
 import { loadCore } from '@fractonica/time';
 
-import { curveAt, curveParts, curveScale, entryWords, feedFilterIsEmpty, feedItems, feedQuery, levelStrokes, mediaOf, momentWords, NO_FEED_FILTER, typeWord } from '../src/state/feed-view.ts';
+import { curveAt, curveParts, curveScale, entryWords, feedFilterIsEmpty, feedQuery, levelStrokes, mediaOf, momentWords, NO_FEED_FILTER, typeWord } from '../src/state/feed-view.ts';
+import { clustersOf, cyclesIn, entriesOf, heightAt, periodsOf, rulerOf, type Scale, timeAt, waveLine, xOf } from '../src/state/feed-wave.ts';
+import { type FeedHelion, feedHelions, feedUs, waveY } from '../src/state/feed-helions.ts';
 
 const h = vi.hoisted(() => ({ core: null as unknown, mode: 'pure' as 'pure' | 'earth' }));
 vi.mock('../src/time/hooks.ts', () => ({ useFractonica: () => h.core, useCoreError: () => null, useNowFor: () => null, useReading: () => null }));
@@ -45,13 +47,53 @@ describe('the filters', () => {
 });
 
 describe('the timeline', () => {
-  it('is newest first, a record above the moment it came at, nothing twice', () => {
-    const pages = [
-      { records: [rec({ id: 'e2', time: T + 50 }), curve('c1', 'desk', [])], moments: [moment({ time: T })] },
-      { records: [curve('c1', 'desk', []), rec({ id: 'e1', time: T - 50 })], moments: [moment({ time: T }), moment({ time: T - 90 })] },
-    ];
-    expect(feedItems(pages).map((i) => i.key)).toEqual(['e2', 'c1', `m:${T}`, 'e1', `m:${T - 90}`]);
-    expect(feedItems([])).toEqual([]);
+  let core: Awaited<ReturnType<typeof loadCore>>;
+  let points: bigint[];
+  let cycle: bigint;
+  const level = 6;
+  const s = (us: bigint) => Number(us) / 1e6;
+  beforeAll(async () => {
+    core = await loadCore();
+    cycle = core.cat.cycleAt(feedUs(T), level).cycle;
+    points = core.cat.cyclePoints(level, cycle) as bigint[];
+  });
+  const helions = (blocks: ReturnType<typeof feedHelions>) => blocks.filter((b): b is FeedHelion => b.sort === 'helion');
+  const ids = (h: FeedHelion) => h.quadrants.map((q) => q.records.map((r) => r.record.id));
+
+  it('puts an entry in the quadrant it came in; one at a boundary opens the quadrant after it', () => {
+    const at = (id: string, us: bigint) => rec({ id, time: s(us) });
+    const page = { records: [at('last', points[4]! - 1n), at('valley', points[3]!), at('node', points[2]!), at('before', points[2]! - 1n), at('peak2', points[1]! + 60_000_000n), at('peak', points[1]!), at('start', points[0]!)], moments: [] };
+    const [h, ...rest] = helions(feedHelions(core, [page, page], null, false));
+    expect(rest).toEqual([]);
+    expect(ids(h!)).toEqual([['start'], ['peak', 'peak2', 'before'], ['node'], ['valley', 'last']]);
+    expect(h!.count).toBe(7);
+    expect(h!.quadrants[1]!.records.map((r) => r.onset)).toEqual([true, false, false]);
+    expect(h!.quadrants.map((q) => q.word)).toEqual(['', 'Peak', 'Node', 'Valley']);
+    expect(h).toMatchObject({ number: core.cat.dateAt(points[0]!).eta, start: points[0], end: points[4] });
+    expect([0, 0.25, 0.5, 0.75].map((p) => Math.round(waveY(p)))).toEqual([50, 4, 50, 96]);
+  });
+
+  it('is newest first, counts the Helions left out and keeps the longer periods\u2019 moments', () => {
+    const start = (n: bigint) => core.cat.cycleByIndex(level, n).start!;
+    const records = [rec({ id: 'new', time: s(start(cycle + 3n)) }), rec({ id: 'old', time: s(start(cycle)) })];
+    const moments = [moment({ time: s(start(cycle + 1n)), level: 4, unit: 'Nuclide' }), moment({ time: s(start(cycle)), level: 5, unit: null, symbol: 'ζ' }), moment({ time: s(start(cycle + 3n)) })];
+    const blocks = feedHelions(core, [{ records, moments }], null, false);
+    expect(blocks.map((b) => b.key)).toEqual([`h:${cycle + 3n}`, `g:${cycle}`, `h:${cycle}`]);
+    expect(blocks[1]).toMatchObject({ helions: 2, notes: ['a new Nuclide begins'] });
+    expect(helions(blocks).map((h) => h.quadrants[0]!.notes)).toEqual([[], ['a new ζ begins']]);
+    // the oldest Helion of a page that goes on is not known whole: it waits
+    expect(helions(feedHelions(core, [{ records, moments }], null, true)).map((h) => h.cycle)).toEqual([cycle + 3n]);
+    expect(helions(feedHelions(core, [{ records: records.slice(1), moments }], null, true))).toHaveLength(1);
+    // the running one is there with nothing in it
+    expect(helions(feedHelions(core, [{ records, moments }], start(cycle + 4n), false)).map((h) => h.count)).toEqual([0, 1, 1]);
+    expect(feedHelions(core, [], null, false)).toEqual([]);
+  });
+
+  it('runs a curve of a whole Helion under its wave, and keeps what the catalogue does not reach', () => {
+    const c = { ...curve('c', 'desk', [], s(points[0]!)), end: s(points[4]!) };
+    const blocks = feedHelions(core, [{ records: [c, rec({ id: 'far', time: -9e10 })], moments: [] }], null, false);
+    expect(helions(blocks)[0]!.across).toMatchObject([{ from: 0, to: 1 }]);
+    expect(blocks.at(-1)).toMatchObject({ sort: 'outside', records: [{ id: 'far' }] });
   });
 
   it('says a moment by its Helion or by the longer period it belongs to', () => {
@@ -59,6 +101,63 @@ describe('the timeline', () => {
     expect(momentWords(moment({ time: T, quarter: 'peak', word: 'Peak' }))).toBe('Peak of Helion 35 David');
     expect(momentWords(moment({ time: T, unit: 'Nuclide' }))).toBe('a new Nuclide begins');
     expect(momentWords(moment({ time: T, unit: null, symbol: 'ζ', quarter: 'node', word: 'Node' }))).toBe('Node of the ζ');
+  });
+});
+
+describe('the continuous wave', () => {
+  let core: Awaited<ReturnType<typeof loadCore>>;
+  const t = feedUs(T);
+  beforeAll(async () => {
+    core = await loadCore();
+  });
+
+  it('knows the periods, and each cycle joins the next', () => {
+    expect(periodsOf(core).map((p) => p.name)).toEqual(['Alpha', 'Beta', 'Gamma', 'Delta', 'Nuclide', 'ζ', 'Helion']);
+    for (const { level } of periodsOf(core)) {
+      const [c] = cyclesIn(core, level, t, t);
+      const run = cyclesIn(core, level, c!.points[0]! - 1n, c!.points[4]!);
+      expect(run.length, String(level)).toBe(3);
+      expect(run[0]!.points[4]).toBe(run[1]!.points[0]);
+      // up at the Peak, through the middle at the Node, down in the Valley
+      expect(c!.points.slice(0, 4).map((p) => Math.round(heightAt(run, p) * 1e6) / 1e6 + 0)).toEqual([0, 1, 0, -1]);
+    }
+    const date = core.cat.dateAt(t);
+    const number = (level: number) => cyclesIn(core, level, t, t)[0]!.number;
+    expect([number(4), number(3), number(2)]).toEqual([date.epsilon, date.delta, date.gamma]);
+    expect(cyclesIn(core, 6, t, t)[0]).toMatchObject({ number: date.eta, name: core.frc.formatHelionName(date.eta) });
+  });
+
+  it('names a quarter by both its ends, a narrow cycle by its number, and leaves the finest unsaid', () => {
+    const nuclide = periodsOf(core)[4]!;
+    const cycles = cyclesIn(core, 4, t, t);
+    const c = cycles[0]!;
+    const scale = (px: number): Scale => ({ t0: c.points[0]!, usPerPx: Number(c.points[4]! - c.points[0]!) / px });
+    const words = (px: number) => rulerOf(core, nuclide, cycles, scale(px)).map((r) => r.text);
+    const quarters = ['begins → Peak', 'Peak → Node', 'Node → Valley', 'Valley → End'];
+    expect(words(1000)).toEqual(quarters.map((q) => `Nuclide ${c.number}, ${q}`));
+    expect(words(500)).toEqual(quarters);
+    expect([words(200), words(50), words(12)]).toEqual([[`Nuclide ${c.number}`], [`${c.number}`], ['']]);
+    expect(rulerOf(core, nuclide, cycles, scale(1000)).map((r) => Math.round(r.x))).toEqual([0, 250, 500, 750]);
+  });
+
+  it('draws only what is in sight, from edge to edge', () => {
+    const cycles = cyclesIn(core, 3, t, t);
+    const s: Scale = { t0: t, usPerPx: 5e7 }; // a Delta is some 360 000 px here
+    const xs = [...waveLine(cycles, s, 0, 1000, 100, 50).matchAll(/[ML]([\d.-]+) ([\d.-]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    expect(xs[0]![0]).toBe(0);
+    expect(xs.at(-1)![0]).toBe(1000);
+    expect(xs.every(([, y]) => y! >= 50 && y! <= 150)).toBe(true);
+    expect(timeAt(s, xOf(s, t + 5_000_000_000n))).toBe(t + 5_000_000_000n);
+  });
+
+  it('gathers entries that would lie on each other, and loses none', () => {
+    const whole = { ...curve('c', 'desk', []), time: Number(cyclesIn(core, 6, t, t)[0]!.points[0]!) / 1e6 };
+    const records = [rec({ id: 'c3', time: T + 900 }), rec({ id: 'c2', time: T + 10 }), rec({ id: 'c1', time: T }), whole];
+    const entries = entriesOf(feedHelions(core, [{ records, moments: [] }], null, false));
+    expect(entries.map((r) => r.id)).toEqual(['c', 'c1', 'c2', 'c3']);
+    const s: Scale = { t0: t, usPerPx: 1e6 };
+    expect(clustersOf(entries.slice(1), s, 26).map((c) => c.records.map((r) => r.id))).toEqual([['c1', 'c2'], ['c3']]);
+    expect(clustersOf(entries.slice(1), s, 1)).toHaveLength(3);
   });
 });
 
@@ -142,13 +241,26 @@ describe('the page', () => {
     h.mode = 'pure';
     const html = render(all());
     const thumb = (c: string) => `/records/blobs/${c.repeat(64)}?thumb=320`;
-    for (const w of ['Night walk', 'Cold.', thumb('f'), 'Porch', thumb('a'), thumb('b'), 'MOON PHOTO', 'a video, 800×600', thumb('d'), 'a timelapse of 12 pictures', thumb('2'), 'a recording', 'feed-levels', `/records/blobs/${'3'.repeat(64)}`, 'battery voltage', 'ALARM', 'Too low', 'It fell at 34η.', 'voltage', 'HELION 35 DAVID BEGINS', 'BATTERY']) {
+    for (const w of ['Night walk', 'Cold.', thumb('f'), 'Porch', thumb('a'), thumb('b'), 'MOON PHOTO', 'a video, 800×600', thumb('d'), 'a timelapse of 12 pictures', thumb('2'), 'a recording', 'feed-levels', `/records/blobs/${'3'.repeat(64)}`, 'battery voltage', 'ALARM', 'Too low', 'It fell at 34η.', 'voltage', 'data-helion=', 'PEAK', 'NODE', 'VALLEY', 'BATTERY']) {
       expect(html, w).toContain(w);
     }
     expect(html.match(/filmed for/g)).toHaveLength(2);
     // A type that only repeats what is seen is not said beside it, and a note of a flow is the flow's.
     expect(html).not.toContain('>PHOTO<');
     expect(html).toContain('>low');
+  });
+
+  it('lays the same entries on the wave when that is chosen, in the core’s units only', () => {
+    h.mode = 'pure';
+    vi.stubGlobal('localStorage', { getItem: () => 'wave', setItem: () => {} });
+    const html = render(all());
+    vi.unstubAllGlobals();
+    for (const w of ['feed-strip', 'Nuclide', '→', 'data-level="4"', 'data-level="6"', 'feed-card-rest', 'BY HELION']) {
+      expect(html, w).toContain(w);
+    }
+    expect(html.match(/class="feed-card"/g)!.length).toBeGreaterThan(0);
+    expect(html).not.toContain('class="feed-helion"');
+    expect(html.replace(/ (style|d|viewBox)="[^"]*"/g, '')).not.toMatch(/⊕|\d{1,2}:\d{2}|\d{4}-\d{2}-\d{2}|%/);
   });
 
   it('is in the core’s units only', () => {

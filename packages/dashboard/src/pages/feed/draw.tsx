@@ -2,22 +2,26 @@
 // (`feed.<type>`) and a medium: what it is made of. A type with a look of its own is one line in TYPES; any other is
 // drawn as its medium, so a new type shows at once. The row around it (when, which board, title and text) is the page's.
 
-import { type ReactNode, useState } from 'react';
+import { createContext, type ReactNode, useContext, useState } from 'react';
 
 import { feedMedium, type FeedMedium, feedType, feedWords, type RecordView } from '@fractonica/protocol/client';
 
 import { memberValueText, memberWords } from '../../state/cap-words.ts';
 import { blobUrl, levelStrokes, mediaOf } from '../../state/feed-view.ts';
-import { Earth, engrave, Reading, Span, useFractonica, useHubText } from '../../ui/index.ts';
+import { Button, Earth, engrave, Reading, Span, useFractonica, useHubText } from '../../ui/index.ts';
 import { Curve } from './curve.tsx';
 
 /** One entry: its record, and its title as the page shows it (for labels). */
 export type Draw = (p: { r: RecordView; title: string }) => ReactNode;
 
+/** Whether an entry is shown opened: what plays begins at once (the one entry a person chose on the wave). */
+export const Opened = createContext(false);
+
 /** A record's files: photos, videos behind their poster, sounds; anything else by its name. */
 export function Files({ r, title }: { r: RecordView; title: string }) {
-  const [open, setOpen] = useState<string | null>(null);
   const media = mediaOf(r);
+  const opened = useContext(Opened);
+  const [open, setOpen] = useState<string | null>(() => (opened ? (media[0]?.play?.hash ?? media[0]?.photo ?? null) : null));
   if (!media.length) {
     return null;
   }
@@ -30,12 +34,19 @@ export function Files({ r, title }: { r: RecordView; title: string }) {
           return <audio key={id} controls preload="none" src={blobUrl(m.play.hash)} aria-label={label} />;
         }
         if (m.play && open === id) {
-          return <video key={id} controls autoPlay playsInline src={blobUrl(m.play.hash)} poster={m.still ? blobUrl(m.still, 640) : undefined} aria-label={label} />;
+          return (
+            <div key={id} className="feed-playing" data-open="">
+              <video controls autoPlay playsInline src={blobUrl(m.play.hash)} poster={m.still ? blobUrl(m.still, 640) : undefined} aria-label={label} />
+              <Button variant="quiet" onClick={() => setOpen(null)}>
+                Close
+              </Button>
+            </div>
+          );
         }
         if (m.play || m.photo) {
           return (
             <button key={id} type="button" className="feed-still" data-open={open === id ? '' : undefined} aria-pressed={open === id} aria-label={m.play ? `Play ${label}` : label} onClick={() => setOpen((o) => (o === id ? null : id))}>
-              {m.still ? <img src={blobUrl(m.still, open === id ? 1280 : 320)} alt="" loading="lazy" /> : null}
+              {m.still ? <img src={blobUrl(m.still, open === id ? 1280 : 320)} alt="" loading="lazy" style={m.ratio ? { aspectRatio: m.ratio } : undefined} /> : null}
               {m.play ? <span className="feed-still-word caps">{engrave('play')}</span> : null}
             </button>
           );
